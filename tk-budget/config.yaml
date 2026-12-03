@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.6.0"
+version: "0.6.1"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/<owner>/ha-timekprnext
@@ -16,9 +16,10 @@ services:
 # Kids are not configured: every timekpr user reported by a PC appears automatically.
 # Core API proxy, to read the Google Family Link sensors.
 homeassistant_api: true
-# Dashboard links http://<ha-host>:8099/connect/<kid>/<host> redirect to the PC's rdp:// or vnc:// URL.
+# Dashboard links http://<ha-host>:8199/connect/<kid>/<host> redirect to the PC's rdp:// or vnc:// URL.
+# Host side 8199, because 8099 is often taken by other add-ons; inside the add-on it stays 8099.
 ports:
-  "8099/tcp": 8099
+  "8099/tcp": 8199
 ports_description:
   "8099/tcp": Remote-connect redirect links for the dashboard
 options:

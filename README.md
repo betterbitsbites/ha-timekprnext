@@ -89,8 +89,8 @@ The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Waylan
 - **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
 - **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
 - **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina.
-- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `http://<ha-host>:8099/connect/<kid>/<host>` and tk-budget answers with a 302 to the current connect URL. The add-on option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings.
-- **Port 8099 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
+- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `http://<ha-host>:8199/connect/<kid>/<host>` and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (since add-on 0.6.1; 8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in the card.
+- **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
 
 ### Apply feedback (hourglass)
 
@@ -103,7 +103,11 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 ### Upgrade to add-on 0.6.0 / agent 0.3.0
 
-Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.3.0) and update the add-on to 0.6.0. Presence, remote links and the hourglass need both; with an old agent the sensor "Presence" shows the sessions without state, kind or link and the hourglass does not wait for that PC. Add `[remote]` to `/etc/tk-agent.conf` if the host name is not what your PC can reach (see `packaging/tk-agent.conf.example`). In the add-on's Network settings port 8099 appears after the update.
+Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.3.0) and update the add-on to 0.6.0. Presence, remote links and the hourglass need both; with an old agent the sensor "Presence" shows the sessions without state, kind or link and the hourglass does not wait for that PC. Add `[remote]` to `/etc/tk-agent.conf` if the host name is not what your PC can reach (see `packaging/tk-agent.conf.example`). In the add-on's Network settings the port appears after the update.
+
+### Upgrade to add-on 0.6.1
+
+The host-side link port moves from 8099 to 8199, because 8099 is often already used by another add-on ("port 8099 is already in use", the add-on did not start). If you set a host port yourself in the add-on's Network settings, it stays. Otherwise change the links in your card from `:8099` to `:8199`.
 
 ### Upgrade to add-on 0.5.0 / agent 0.2.0
 
@@ -139,7 +143,7 @@ journalctl -u tk-agent -f
 
 Entity ids for kid `kid-a` (`-` becomes `_`). tk-budget ≥ 0.3.1 sets them via `default_entity_id`; HA applies that only when it first creates an entity. Devices created by 0.3.0 got ids like `sensor.screen_time_kid_a_remaining_total`: delete the device in HA and restart tk-budget to get the ids below (budget and settings are kept in tk-budget).
 
-The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in with a connect link per PC (replace `<ha-host>` with your HA host name or IP; the link goes through port 8099, see Presence and remote links).
+The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in with a connect link per PC (replace `<ha-host>` with your HA host name or IP; the link goes through port 8199, see Presence and remote links).
 
 ```yaml
 type: vertical-stack
@@ -161,7 +165,7 @@ cards:
 
       {% if w | count == 0 %}kid-a is not logged in.{% endif %}
 
-      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.link %} - [connect](http://<ha-host>:8099{{ p.link }}){% endif %}
+      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.link %} - [connect](http://<ha-host>:8199{{ p.link }}){% endif %}
 
       {% endfor %}
   - type: tile

@@ -41,7 +41,7 @@ discussed"; the calls below are mine.
 The HA markdown card sanitizes links and is likely to drop `vnc://`/`rdp://` hrefs. tk-budget therefore
 serves a tiny HTTP redirect on the add-on port `link_port` (default 8099, mapped in `config.yaml`):
 `GET /connect/<kid>/<host>` → `302 Location: <connect URL>` if that host currently reports one for that
-kid (scheme `rdp` or `vnc` only), else 404. The dashboard link is `http://<ha-host>:8099/connect/<kid>/<host>`;
+kid (scheme `rdp` or `vnc` only), else 404. The dashboard link is `http://<ha-host>:8199/connect/<kid>/<host>` (host side 8199 since 0.6.1, mapped to 8099 inside);
 the browser hands the custom scheme to the Linux desktop's handler (KRDC or Remmina). No other data is
 served. `link` in `where` is the path `/connect/<kid>/<host>`.
 
