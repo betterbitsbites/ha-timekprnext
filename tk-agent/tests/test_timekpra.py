@@ -117,3 +117,19 @@ def test_play_rt_of_logged_out_user_is_none():
 def test_play_rt_missing_count_raises():
     with pytest.raises(TimekpraError):
         Timekpra(FakeRunner("# Configuration for user x:\nACTUAL_PLAYTIME_LEFT_DAY: 5\n")).play_rt("x")
+
+
+def test_play_activities_from_full_info():
+    run = FakeRunner("PLAYTIME_ENABLED: False\nPLAYTIME_ACTIVITIES: .*java.*;.*steam.*[Steam]\nPLAYTIME_LEFT_DAY: 0\n")
+    assert Timekpra(run).play_activities("kid") == ".*java.*;.*steam.*[Steam]"
+    assert run.calls == [["--getuserinfo", "kid"]]
+
+
+def test_play_activities_empty_in_fixture():
+    run = FakeRunner((FIXTURES / "getuserinfo.txt").read_text())
+    assert Timekpra(run).play_activities("tkprobe") == ""
+
+
+def test_play_activities_missing_raises():
+    with pytest.raises(TimekpraError):
+        Timekpra(FakeRunner("TIME_LEFT_DAY: 5\n")).play_activities("kid")

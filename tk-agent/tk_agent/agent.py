@@ -48,6 +48,7 @@ from tk_protocol.payloads import Action, Applied, Event, Remaining, Settings, Se
 
 from .config import Config
 from .meter import UsageMeter
+from .playing import find_playing, parse_activities
 from .sessions import GRAPHICAL, Session, connect_url, inactive, primary
 from .timekpra import LOCKOUT_TYPES
 
@@ -70,6 +71,11 @@ class TimekpraLike(Protocol):
     def play_left_s(self, user: str) -> int | None: ...
     def play_rt(self, user: str) -> tuple[int, int] | None: ...
     def set_play_left_s(self, user: str, seconds: int) -> None: ...
+    def play_activities(self, user: str) -> str: ...
+
+
+class ProcsLike(Protocol):
+    def processes(self, user: str) -> list[tuple[str, str]]: ...
 
 
 class SessionsLike(Protocol):
@@ -110,7 +116,7 @@ def _locked(fn):
 class Agent:
     def __init__(self, cfg: Config, bus: Bus, timekpra: TimekpraLike,
                  meter_factory: Callable[[str], UsageMeter], clock: Clock,
-                 sessions: SessionsLike | None = None) -> None:
+                 sessions: SessionsLike | None = None, procs: ProcsLike | None = None) -> None:
         self.cfg = cfg
         self._bus = bus
         self._tk = timekpra
@@ -118,6 +124,9 @@ class Agent:
         self._sessions = sessions
         self._sess_sent: dict[str, Sessions] = {}  # last published per user (empty after start)
         self._sess_warned: set[str] = set()
+        self._procs = procs
+        self._activities: dict[str, int] = {}  # PlayTime activities timekpr counted this tick
+        self._playing_warned: set[str] = set()
         self._lock = threading.RLock()
         self._meter_factory = meter_factory
         self._users: list[str] = []  # last good timekpr user list (valid names only)
@@ -229,6 +238,7 @@ class Agent:
         meter, pmeter = self._meters[user], self._play_meters[user]
         left = self._tk.time_left_s(user)
         play_left = None
+        self._activities[user] = 0
         if left is not None:
             used = meter.observe(left)
             rt = self._read_play(user, self._tk.play_rt)
@@ -237,6 +247,7 @@ class Agent:
                 # and never more than the total time used meanwhile (play ticks 1:1 with it). A total
                 # cut or PlayTime switched off drops play left at once; that drop is no play.
                 play_left, activities = rt
+                self._activities[user] = activities
                 pmeter.observe(play_left, count=activities > 0, max_used=used)
         week, day = meter.current_week(), meter.current_day()
         pweek, pday = pmeter.current_week(), pmeter.current_day()
@@ -334,6 +345,20 @@ class Agent:
             self._play_meters[user].wrote(back)
         return back
 
+    def _playing(self, user: str) -> str:
+        """Names of the PlayTime activities running now; scanned only while timekpr counts one."""
+        if self._procs is None or not self._activities.get(user):
+            return ""
+        try:
+            names = find_playing(parse_activities(self._tk.play_activities(user)), self._procs.processes(user))
+        except Exception as e:
+            if user not in self._playing_warned:
+                self._playing_warned.add(user)
+                log.warning("cannot list the PlayTime activities of %s (%s); not reporting them", user, e)
+            return ""
+        self._playing_warned.discard(user)
+        return ", ".join(n.replace(",", " ") for n in names)[:255]
+
     def _report_sessions(self, user: str) -> None:
         if self._sessions is None:
             return
@@ -354,7 +379,8 @@ class Agent:
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
-                          kind=kind, connect=connect_url(self.cfg, user, p))  # type: ignore[arg-type]
+                          kind=kind, connect=connect_url(self.cfg, user, p),  # type: ignore[arg-type]
+                          playing=self._playing(user) if live else "")
         if self._sess_sent.get(user) != report:
             self._bus.publish(topics.sessions(self.cfg.host_id, user), report.to_json(), retain=True)
             self._sess_sent[user] = report

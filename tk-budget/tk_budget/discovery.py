@@ -190,6 +190,13 @@ def entities(kid: str) -> list[tuple[str, dict]]:
              json_attributes_template="{{ {'where': value_json.where} | tojson }}")
     out.append((_topic("sensor", kid, "presence"), p))
 
+    p = _base(kid, "sensor", "playing", "Playing")
+    p.update(state_topic=st, icon="mdi:gamepad-square",
+             value_template="{{ value_json.playing[:255] }}",  # HA rejects states over 255 chars
+             json_attributes_topic=st,
+             json_attributes_template="{{ {'playing_by_host': value_json.playing_by_host} | tojson }}")
+    out.append((_topic("sensor", kid, "playing"), p))
+
     for obj, name, op, icon in (("end_inactive_sessions", "End inactive sessions", "end_inactive",
                                  "mdi:account-lock"),
                                 ("logout", "Log out everywhere", "logout", "mdi:logout")):

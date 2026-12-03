@@ -32,6 +32,8 @@ class FakeTimekpra:
         self.play_enabled = True  # False: PlayTime off in timekpr, play left reads 0, writes ignored
         self.play_consumed = 0
         self.playing = False  # a PlayTime activity runs (ACTUAL_ACTIVE_PLAYTIME_ACTIVITY_COUNT > 0)
+        self.activities = ""  # PLAYTIME_ACTIVITIES of --getuserinfo
+        self.activities_calls = 0
         self.rt_calls = 0  # play_rt() calls (one --getuserinfort each)
         self.writes: list[tuple[str, int]] = []
         self.lockouts: list[tuple[str, str]] = []
@@ -75,6 +77,10 @@ class FakeTimekpra:
         self.rt_calls += 1
         left = self.play_left_s(user)
         return None if left is None else (left, 1 if self.playing else 0)
+
+    def play_activities(self, user: str) -> str:
+        self.activities_calls += 1
+        return self.activities
 
     def set_play_left_s(self, user: str, seconds: int) -> None:
         self.play_writes.append((user, seconds))
@@ -512,7 +518,7 @@ def test_sessions_published_retained_once_and_on_change(senv):
     agent.tick()
     agent.tick()
     assert json.loads(bus.retained[topics.sessions(HOST, KID)]) == {
-        "count": 1, "locked": 1, "state": "locked", "kind": "wayland", "connect": ""}
+        "count": 1, "locked": 1, "state": "locked", "kind": "wayland", "connect": "", "playing": ""}
     assert [r for t, _, r in bus.published if t == topics.sessions(HOST, KID)] == [True]
     assert published_sessions(bus) == [(1, 1)]
     fs.by_user[USER] = [sess("5", locked=True), sess("8")]
@@ -1216,3 +1222,70 @@ def test_usage_driven_remaining_does_not_wake(env):
     assert not agent.wake.is_set()
     agent.tick()
     assert acks(bus) == [(3, True)]
+
+
+# --- what is played -------------------------------------------------------------------------
+
+class FakeProcs:
+    def __init__(self, procs=None) -> None:
+        self.procs = procs or []
+        self.calls = 0
+        self.error: Exception | None = None
+
+    def processes(self, user: str) -> list[tuple[str, str]]:
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return list(self.procs)
+
+
+@pytest.fixture
+def penv(env):
+    agent, bus, tk, clock = env
+    fs, fp = FakeSessions(), FakeProcs()
+    fs.by_user[USER] = [sess("1")]
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, fs, fp)
+    agent.start()
+    return agent, bus, tk, fp
+
+
+def last_playing(bus):
+    return Sessions.from_json(bus.retained[topics.sessions(HOST, KID)]).playing
+
+
+def test_playing_reported_while_an_activity_runs(penv, caplog):
+    agent, bus, tk, fp = penv
+    tk.activities = ".*java.*;.*Factorio.*[Factorio]"
+    fp.procs = [("/usr/lib/jvm/bin/java", "java -jar mc.jar"), ("/usr/bin/bash", "bash")]
+    agent.tick()
+    assert last_playing(bus) == "" and fp.calls == 0  # timekpr counts no activity: no scan
+    tk.run(60, playing=True)
+    agent.tick()
+    assert last_playing(bus) == "java"
+    fp.procs.append(("/opt/Factorio/bin/factorio", "factorio"))
+    tk.run(60, playing=True)
+    agent.tick()
+    assert last_playing(bus) == "Factorio, java"
+    tk.run(60, playing=False)
+    agent.tick()
+    assert last_playing(bus) == ""
+
+
+def test_playing_scan_failure_reports_nothing_and_warns_once(penv, caplog):
+    agent, bus, tk, fp = penv
+    tk.activities = ".*java.*"
+    fp.error = PermissionError("no /proc")
+    for _ in range(3):
+        tk.run(60, playing=True)
+        agent.tick()
+    assert last_playing(bus) == ""
+    assert len([r for r in caplog.records if "PlayTime activities" in r.getMessage()]) == 1
+
+
+def test_playing_without_scanner_reports_nothing(senv):
+    agent, bus, tk, clock, fs = senv
+    fs.by_user[USER] = [sess("1")]
+    tk.activities = ".*java.*"
+    tk.run(60, playing=True)
+    agent.tick()
+    assert last_playing(bus) == "" and tk.activities_calls == 0

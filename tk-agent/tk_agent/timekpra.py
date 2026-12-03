@@ -18,6 +18,7 @@ LOCKOUT_TYPES = ("lock", "shutdown", "terminate", "suspend")
 _TIME_LEFT_RE = re.compile(r"^ACTUAL_TIME_LEFT_DAY:\s*(\S+)\s*$", re.MULTILINE)
 _PLAY_LEFT_RE = re.compile(r"^ACTUAL_PLAYTIME_LEFT_DAY:\s*(\S+)\s*$", re.MULTILINE)
 _PLAY_COUNT_RE = re.compile(r"^ACTUAL_ACTIVE_PLAYTIME_ACTIVITY_COUNT:\s*(\S+)\s*$", re.MULTILINE)
+_PLAY_ACTIVITIES_RE = re.compile(r"^PLAYTIME_ACTIVITIES:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
 _USERLIST_HEADER_RE =re.compile(r"^\d+ users? in total:$")
 
 Runner = Callable[[list[str]], str]
@@ -68,6 +69,13 @@ class Timekpra:
             return None
         return (_int_field(out, user, _PLAY_LEFT_RE, "ACTUAL_PLAYTIME_LEFT_DAY"),
                 _int_field(out, user, _PLAY_COUNT_RE, "ACTUAL_ACTIVE_PLAYTIME_ACTIVITY_COUNT"))
+
+    def play_activities(self, user: str) -> str:
+        """The raw `PLAYTIME_ACTIVITIES` value (`mask[description];...`, "" if none set)."""
+        m = _PLAY_ACTIVITIES_RE.search(self._run(["--getuserinfo", _user(user)]))
+        if not m:
+            raise TimekpraError(f"PLAYTIME_ACTIVITIES missing in timekpra output for {user}")
+        return m.group(1)
 
     def _realtime(self, user: str) -> str | None:
         out = self._run(["--getuserinfort", _user(user)])

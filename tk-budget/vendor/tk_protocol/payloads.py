@@ -128,13 +128,15 @@ class Cmd(_Payload):
 
 @dataclass(frozen=True)
 class Sessions(_Payload):
-    """Sessions of one kid on one host: `count` open, `locked` of them locked."""
+    """Sessions of one kid on one host: `count` open, `locked` of them locked. `playing`: the
+    PlayTime activities running now, comma-separated ("" if none or unknown)."""
 
     count: int
     locked: int
     state: Literal["active", "locked", "away", "none"] = "none"
     kind: Literal["wayland", "x11", "tty", "none"] = "none"
     connect: str = ""
+    playing: str = ""
 
     def __post_init__(self) -> None:
         _non_negative(count=self.count, locked=self.locked)

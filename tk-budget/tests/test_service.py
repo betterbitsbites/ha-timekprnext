@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 28
+    assert len(ents) == 29
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -236,6 +236,7 @@ def test_discovery_has_all_entities():
         "tk_kid-a_play_minus_15": "button",
         "tk_kid-a_applying": "binary_sensor",
         "tk_kid-a_presence": "sensor",
+        "tk_kid-a_playing": "sensor",
     }
     for uid, component in expected.items():
         topic, payload = by_id[uid]
@@ -747,8 +748,8 @@ def test_play_entities():
 
 # --- revisions, apply feedback and presence -------------------------------------
 
-def presence(bus, host, count=1, locked=0, st="active", kind="wayland", connect="", kid=KID):
-    s = Sessions(count, locked, state=st, kind=kind, connect=connect)
+def presence(bus, host, count=1, locked=0, st="active", kind="wayland", connect="", kid=KID, playing=""):
+    s = Sessions(count, locked, state=st, kind=kind, connect=connect, playing=playing)
     bus.publish(topics.sessions(host, kid), s.to_json(), retain=True)
 
 
@@ -879,9 +880,9 @@ def test_where_and_presence_for_two_hosts(env):
     st = state(bus)
     assert st["where"] == [
         {"host": "pc1", "state": "active", "kind": "wayland", "connect": "rdp://full%20address=s:pc1.lan",
-         "link": "/connect/kid-a/pc1"},
+         "link": "/connect/kid-a/pc1", "playing": ""},
         {"host": "pc2", "state": "locked", "kind": "x11", "connect": "vnc://pc2.lan:5900",
-         "link": "/connect/kid-a/pc2"},
+         "link": "/connect/kid-a/pc2", "playing": ""},
     ]
     assert st["presence"] == "pc1: active (Wayland) · pc2: locked (X11)"
 
@@ -924,6 +925,31 @@ def test_malformed_ack_ignored(env):
     bus.publish(topics.applied("pc1", KID), "garbage", retain=True)
     bus.publish(discovery.set_topic(KID, "weekly_total_min"), "200")
     assert state(bus)["applying"] is False
+
+
+def test_playing_over_hosts(env):
+    bus, *_ = env
+    report(bus, "pc1", 60)
+    assert state(bus)["playing"] == "none" and state(bus)["playing_by_host"] == {}
+    presence(bus, "pc1", playing="java")
+    presence(bus, "pc2", playing="Factorio, java")
+    presence(bus, "pc3", count=0, st="none", kind="none", playing="stale")
+    st = state(bus)
+    assert st["playing"] == "Factorio, java"
+    assert st["playing_by_host"] == {"pc1": "java", "pc2": "Factorio, java"}
+    assert [w["playing"] for w in st["where"]] == ["java", "Factorio, java"]
+    bus.publish("timekpr/pc2/status", "offline", retain=True)
+    assert state(bus)["playing"] == "java"
+
+
+def test_playing_entity():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    t, p = by_id["tk_kid-a_playing"]
+    assert t == "homeassistant/sensor/tk_kid-a/playing/config"
+    assert p["name"] == "Playing" and p["icon"] == "mdi:gamepad-square"
+    assert "value_json.playing" in p["value_template"] and "255" in p["value_template"]
+    assert p["json_attributes_topic"] == discovery.state_topic(KID)
+    assert "playing_by_host" in p["json_attributes_template"]
 
 
 def test_presence_entities():

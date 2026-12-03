@@ -70,6 +70,7 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
   ```
 
   The option names are taken from our timekpr notes and `spike/probe-play.sh`, not from a captured `timekpra --help`; `--setalloweddays` and its value format in particular are unverified, so check them with `timekpra --help`. Allowed hours (`--setallowedhours`) are a separate restriction: HA does not lift them, so only restrict hours there on purpose. PlayTime also needs the global switch `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (then `systemctl restart timekpr`).
+- **What is played:** the sensor "Playing" names the PlayTime activities running now on any PC (`none` if none), e.g. `Factorio, java`; its attribute `playing_by_host` has them per PC, and each `where` entry of "Presence" has `playing`. The name is the activity's description in timekpr (`mask[description]`) if it has one, else the program name. The agent looks only while timekpr counts a running activity, and matches the masks like timekpr does: against the real executable path, or, if no executable matches, against the command line (timekpr's "enhanced activity monitor"). Masks like `.*java.*` or `.*wine.*` match every Java or Wine program, not only games.
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 - **Play limits are verified on real hardware only once** `sudo spike/probe-play.sh write` (test user only) has been run. Until then, watch the agent log (`journalctl -u tk-agent`) for "PlayTime seems off".
 
@@ -116,6 +117,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to add-on 0.7.0 / agent 0.4.0
+
+New sensor "Playing" (what PlayTime activity runs now). It needs both: rebuild and install the package on every PC (`makepkg -si`) and update the add-on. With an older agent the sensor shows `none`.
 
 ### Upgrade to add-on 0.5.0 / agent 0.2.0
 
@@ -255,6 +260,8 @@ cards:
           - entity: button.tk_kid_a_adjust_minus_15
             name: −15 min
             icon: mdi:minus-circle
+      - entity: sensor.tk_kid_a_playing
+        name: Playing now
       - entity: sensor.tk_kid_a_play_today
         name: Play today
       - entity: sensor.tk_kid_a_remaining_play

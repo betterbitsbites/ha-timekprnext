@@ -98,6 +98,13 @@ def test_sessions_presence_roundtrip_with_empty_connect():
     assert Sessions.from_json(s2.to_json()) == s2
 
 
+def test_sessions_playing_roundtrip_and_default():
+    s = Sessions(count=1, locked=0, state="active", kind="wayland", playing="java, Minecraft")
+    assert Sessions.from_json(s.to_json()) == s
+    assert Sessions.from_json('{"count":1,"locked":0}').playing == ""
+    assert Sessions.from_json('{"count":1,"locked":0,"playing":""}').playing == ""
+
+
 def test_sessions_bad_kind_and_state():
     with pytest.raises(ValueError):
         Sessions.from_json('{"count":1,"locked":0,"kind":"mir"}')

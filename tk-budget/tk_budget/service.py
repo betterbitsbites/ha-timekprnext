@@ -320,8 +320,14 @@ class BudgetService:
     @staticmethod
     def _where(kid: str, live: dict[str, Sessions]) -> list[dict]:
         return [{"host": h, "state": s.state, "kind": s.kind, "connect": s.connect,
-                 "link": f"/connect/{kid}/{h}" if s.connect else ""}
+                 "link": f"/connect/{kid}/{h}" if s.connect else "", "playing": s.playing}
                 for h, s in sorted(live.items()) if s.count > 0]
+
+    @staticmethod
+    def _playing(where: list[dict]) -> str:
+        """PlayTime activities running now on any PC, e.g. "Factorio, java"; "none" if none."""
+        names = {n.strip() for w in where for n in w["playing"].split(",") if n.strip()}
+        return ", ".join(sorted(names)) or "none"
 
     @staticmethod
     def _presence(where: list[dict]) -> str:
@@ -396,6 +402,8 @@ class BudgetService:
             "applying": self._applying(kid, rev, live),
             "where": where,
             "presence": self._presence(where),
+            "playing": self._playing(where),
+            "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             "sessions": sum(by_host.values()),
             "sessions_locked": sum(v.locked for v in live.values()),
             "sessions_by_host": by_host,

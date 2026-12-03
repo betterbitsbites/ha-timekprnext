@@ -14,6 +14,7 @@ from tk_protocol.clock import SystemClock
 from .agent import Agent
 from .config import load
 from .meter import UsageMeter
+from .playing import ProcScanner
 from .sessions import Loginctl
 from .timekpra import Timekpra
 
@@ -35,7 +36,7 @@ def main() -> None:
                   will_topic=topics.status(cfg.host_id), will_payload="offline")
     # meter names: `<user>` (total) and `<user>.play` (PlayTime), each in `<state_dir>/<name>.json`
     agent = Agent(cfg, bus, Timekpra(),
-                  lambda name: UsageMeter(os.path.join(cfg.state_dir, f"{name}.json"), clock), clock, Loginctl())
+                  lambda name: UsageMeter(os.path.join(cfg.state_dir, f"{name}.json"), clock), clock, Loginctl(), ProcScanner())
     agent.start()
     log.info("tk-agent %s running for all timekpr users", cfg.host_id)
     while True:
