@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from tk_protocol.clock import week_key
 
-__all__ = ["Limit", "UsageLedger", "effective", "limit", "remaining_total_s", "week_key"]
+__all__ = ["Limit", "UsageLedger", "capped_play_s", "effective", "limit", "remaining_total_s", "week_key"]
 
 
 def remaining_total_s(weekly_budget_min: int, adjustment_s: int, used_s: int) -> int:
@@ -63,6 +63,15 @@ class UsageLedger:
 
     def day_used_s(self, kid: str, day: str) -> dict[str, int]:
         return {h: v for (h, k, d), v in self._day.items() if k == kid and d == day}
+
+    def week_by_host(self, kid: str, week: str) -> dict[str, int]:
+        return {h: v for (h, k, w), v in self._week.items() if k == kid and w == week}
+
+
+def capped_play_s(play_by_host: dict[str, int], total_by_host: dict[str, int]) -> int:
+    """Play summed over hosts, each at most the total use on that host: play is part of the
+    total, so anything above it was counted wrong (agents before 0.3.1 could over-count)."""
+    return sum(min(p, total_by_host.get(h, 0)) for h, p in play_by_host.items())
 
 
 def _raise_to(table: dict[tuple[str, str, str], int], key: tuple[str, str, str], value: int) -> bool:

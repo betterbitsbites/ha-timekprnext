@@ -19,7 +19,7 @@ from tk_protocol.clock import Clock
 from tk_protocol.payloads import Action, Applied, Cmd, Remaining, Sessions, Settings, Usage
 
 from . import discovery
-from .engine import UsageLedger, effective, limit, week_key
+from .engine import UsageLedger, capped_play_s, effective, limit, week_key
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -338,6 +338,18 @@ class BudgetService:
         s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid))
         self._bus.publish(topics.settings(kid), s.to_json(), retain=True)
 
+    def _play_week_s(self, kid: str, week: str, today) -> int:
+        """Week play per host, without what a day of that host reported above its total use
+        (agents before 0.3.1 could over-count play), and at most the host's week total."""
+        play, total = self._play_ledger.week_by_host(kid, week), self._ledger.week_by_host(kid, week)
+        excess: dict[str, int] = {}
+        for i in range(today.weekday() + 1):  # Monday .. today: the days of this week so far
+            day = (today - timedelta(days=i)).isoformat()
+            day_total = self._store.daily_totals(kid, day)
+            for host, p in self._store.play_daily_totals(kid, day).items():
+                excess[host] = excess.get(host, 0) + max(0, p - day_total.get(host, 0))
+        return capped_play_s({h: max(0, p - excess.get(h, 0)) for h, p in play.items()}, total)
+
     def _publish(self, kid: str, force: bool) -> None:
         today = self._clock.now().date()
         day = today.isoformat()
@@ -363,9 +375,10 @@ class BudgetService:
         play_day_min = int(self._store.get_setting(kid, "daily_play_min", "0") or 0)
         play_week_on = self._store.get_setting(kid, discovery.PLAY_WEEK_KEY) == "ON"
         play_day_on = self._store.get_setting(kid, discovery.PLAY_DAY_KEY) == "ON"
-        play_today_s = sum(self._store.play_daily_totals(kid, day).values())
+        play_today_s = capped_play_s(self._store.play_daily_totals(kid, day), totals)
+        play_week_s = self._play_week_s(kid, week, today)
         play_week_lim = limit("play_week", play_week_on, play_week_min,
-                              self._store.get_play_adjustment_s(kid, week), self._play_ledger.used_s(kid, week))
+                              self._store.get_play_adjustment_s(kid, week), play_week_s)
         play_day_lim = limit("play_day", play_day_on, play_day_min,
                              self._store.get_play_day_adjustment_s(kid, day), play_today_s)
         play_limited, play_rem = effective([play_week_lim, play_day_lim])

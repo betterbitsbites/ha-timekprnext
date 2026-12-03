@@ -111,7 +111,11 @@ The host-side link port moves from 8099 to 8199, because 8099 is often already u
 
 ### Upgrade to agent 0.3.1
 
-Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Rebuild and install the package on every PC (`makepkg -si`). Play time already over-counted stays in this week's total (totals never decrease); turn "Play week limit active" off until Monday, or add time with Play +15.
+Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Rebuild and install the package on every PC (`makepkg -si`). With add-on 0.6.2 or later, play time already over-counted is repaired at once (see below).
+
+### Upgrade to add-on 0.6.2
+
+tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
 ### Upgrade to add-on 0.5.0 / agent 0.2.0
 

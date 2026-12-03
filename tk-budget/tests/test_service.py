@@ -568,9 +568,13 @@ def test_session_entities():
 
 # --- play limits ----------------------------------------------------------------
 
-def play_report(bus, host, play_s, play_day_s=None, total_s=0, kid=KID):
-    u = Usage(week="2026-W47", total_s=total_s, day="2026-11-16", total_day_s=total_s,
-              play_s=play_s, play_day_s=play_s if play_day_s is None else play_day_s)
+def play_report(bus, host, play_s, play_day_s=None, total_s=None, kid=KID):
+    """Usage with play; the total defaults to the play time (play is part of the total)."""
+    play_day_s = play_s if play_day_s is None else play_day_s
+    total_day_s = play_day_s if total_s is None else total_s
+    total_s = play_s if total_s is None else total_s
+    u = Usage(week="2026-W47", total_s=total_s, day="2026-11-16", total_day_s=total_day_s,
+              play_s=play_s, play_day_s=play_day_s)
     bus.publish(topics.usage(host, kid), u.to_json(), retain=True)
 
 
@@ -657,6 +661,42 @@ def test_adjust_total_does_not_touch_play(env):
     set_play(bus, weekly=120)
     bus.publish(topics.cmd(KID), Cmd(op="adjust_total", minutes=15).to_json())
     assert state(bus)["limits"]["play_week"]["allowance_s"] == 7200
+
+
+def test_play_never_more_than_total_on_the_same_host(env):
+    """An over-counted play report (old agent) is capped by that host's total use."""
+    bus, *_ = env
+    set_play(bus, weekly=120, daily=60)
+    play_report(bus, "pc1", 80000, play_day_s=76000, total_s=3600)
+    play_report(bus, "pc2", 600, total_s=600)
+    st = state(bus)
+    assert st["limits"]["play_week"]["remaining_s"] == 7200 - 3600 - 600
+    assert st["play_today_s"] == 3600 + 600
+    assert st["limits"]["play_day"]["remaining_s"] == 0
+
+
+def test_play_cap_per_host_not_across_hosts(env):
+    """Total use on one PC does not make room for play counted on another."""
+    bus, *_ = env
+    set_play(bus, weekly=120)
+    play_report(bus, "pc1", 0, total_s=5000)
+    play_report(bus, "pc2", 3000, total_s=1000)
+    assert state(bus)["limits"]["play_week"]["remaining_s"] == 7200 - 1000
+
+
+def test_play_over_count_of_an_earlier_day_removed_from_week(env):
+    """A day where play exceeded total (old agent) only keeps that day's total in the week."""
+    bus, store, clock, _ = env
+    set_play(bus, weekly=120)
+    # Monday: 1000 s total, 1000 s play; the agent's day report then claims 5000 s play
+    play_report(bus, "pc1", 1000, total_s=1000)
+    store.record_play_daily(KID, "2026-11-16", "pc1", 5000)  # stored over-count of Monday
+    clock.set(clock.now() + timedelta(days=1))  # Tuesday: 3000 s total, week play report 6000 s
+    u = Usage(week="2026-W47", total_s=4000, day="2026-11-17", total_day_s=3000,
+              play_s=6000, play_day_s=1000)
+    bus.publish(topics.usage("pc1", KID), u.to_json(), retain=True)
+    # week play 6000 - Monday's excess (5000 - 1000) = 2000; within the week total 4000
+    assert state(bus)["limits"]["play_week"]["remaining_s"] == 7200 - 2000
 
 
 def test_play_ledger_restored_after_restart(env, tmp_path):

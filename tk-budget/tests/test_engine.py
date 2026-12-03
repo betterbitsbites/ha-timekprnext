@@ -92,3 +92,10 @@ def test_effective_ignores_inactive():
 
 def test_effective_none_active():
     assert effective([limit("week", False, 600, 0, 0)]) == (False, 0)
+
+
+def test_capped_play_per_host():
+    from tk_budget.engine import capped_play_s
+    assert capped_play_s({"pc1": 80000, "pc2": 600}, {"pc1": 3600, "pc2": 900}) == 3600 + 600
+    assert capped_play_s({"pc1": 500}, {}) == 0  # no total known for that host: no play either
+    assert capped_play_s({}, {"pc1": 100}) == 0
