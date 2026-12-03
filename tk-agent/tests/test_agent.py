@@ -966,6 +966,36 @@ def test_play_read_is_one_realtime_call_per_tick(env):
     assert tk.rt_calls == 3
 
 
+def test_total_cut_while_playing_not_counted_as_play(env):
+    """A new total limit lowers timekpr's play left at once (total cap); only real time is play."""
+    agent, bus, tk, _ = env
+    agent.start()
+    send_remaining(bus, 0, limited=False)  # no limits: play is released once, then left alone
+    agent.tick()
+    tk.run(100, playing=True)
+    agent.tick()
+    send_remaining(bus, 60)  # e.g. a 5 min daily limit switched on while a game runs
+    agent.tick()
+    assert tk.left == 60
+    tk.run(30, playing=True)
+    agent.tick()
+    assert usage(bus).play_s == 130 and usage(bus).play_day_s == 130
+
+
+def test_playtime_switched_off_while_playing_not_counted(env):
+    """PlayTime off in timekpr reads play left 0: that drop is no play."""
+    agent, bus, tk, _ = env
+    agent.start()
+    send_remaining(bus, 0, limited=False)
+    agent.tick()
+    tk.run(100, playing=True)
+    agent.tick()
+    tk.play_enabled = False
+    tk.run(50, playing=True)
+    agent.tick()
+    assert usage(bus).play_s <= 150
+
+
 # --- presence ---------------------------------------------------------------------------
 
 def x11_loginctl(fixture="show-session-x11-locked.txt"):

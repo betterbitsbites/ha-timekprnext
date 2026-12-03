@@ -33,6 +33,14 @@ def test_external_increase_is_not_negative_usage(state, clock):
     assert m.week_total_s("2026-W47") == 0
 
 
+def test_max_used_caps_counted_drop_and_moves_baseline(state, clock):
+    m = UsageMeter(state, clock)
+    m.wrote(80000)
+    assert m.observe(60, max_used=30) == 30  # a cut to 60 s: only 30 s were really used
+    assert m.observe(40, max_used=100) == 20  # the baseline moved to 60, not to 80000 - 30
+    assert m.week_total_s("2026-W47") == 50
+
+
 def test_observe_without_write_measures_from_previous_observation(state, clock):
     m = UsageMeter(state, clock)
     assert m.observe(5000) == 0  # first ever reading: nothing to compare with

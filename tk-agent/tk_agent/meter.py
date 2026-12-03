@@ -35,14 +35,17 @@ class UsageMeter:
         self._s["baseline_day"] = self._s["day"]
         self._save()
 
-    def observe(self, time_left_s: int, count: bool = True) -> int:
+    def observe(self, time_left_s: int, count: bool = True, max_used: int | None = None) -> int:
         """Count usage since the last baseline; returns it (≥ 0). With `count=False` only the
-        baseline moves to `time_left_s` (the drop is known not to be usage)."""
+        baseline moves to `time_left_s` (the drop is known not to be usage). `max_used` caps the
+        counted part (the rest of the drop is known not to be usage)."""
         self._roll()
         base = self._s["baseline"]
         used = 0
         if count and base is not None and self._s["baseline_day"] == self._s["day"]:
             used = max(0, base - int(time_left_s))
+            if max_used is not None:
+                used = min(used, max(0, int(max_used)))
         self._s["week_total_s"] += used
         self._s["day_total_s"] += used
         self._s["baseline"] = int(time_left_s)

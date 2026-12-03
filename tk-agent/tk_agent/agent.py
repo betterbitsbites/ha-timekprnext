@@ -230,12 +230,14 @@ class Agent:
         left = self._tk.time_left_s(user)
         play_left = None
         if left is not None:
-            meter.observe(left)
+            used = meter.observe(left)
             rt = self._read_play(user, self._tk.play_rt)
             if rt is not None:
-                # play left also falls with the total cap: it is play only while an activity runs
+                # play left also falls with the total cap: it is play only while an activity runs,
+                # and never more than the total time used meanwhile (play ticks 1:1 with it). A total
+                # cut or PlayTime switched off drops play left at once; that drop is no play.
                 play_left, activities = rt
-                pmeter.observe(play_left, count=activities > 0)
+                pmeter.observe(play_left, count=activities > 0, max_used=used)
         week, day = meter.current_week(), meter.current_day()
         pweek, pday = pmeter.current_week(), pmeter.current_day()
         u = Usage(week=week, total_s=meter.week_total_s(week), day=day, total_day_s=meter.day_total_s(day),

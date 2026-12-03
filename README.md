@@ -109,6 +109,10 @@ Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.3.0) and 
 
 The host-side link port moves from 8099 to 8199, because 8099 is often already used by another add-on ("port 8099 is already in use", the add-on did not start). If you set a host port yourself in the add-on's Network settings, it stays. Otherwise change the links in your card from `:8099` to `:8199`.
 
+### Upgrade to agent 0.3.1
+
+Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Rebuild and install the package on every PC (`makepkg -si`). Play time already over-counted stays in this week's total (totals never decrease); turn "Play week limit active" off until Monday, or add time with Play +15.
+
 ### Upgrade to add-on 0.5.0 / agent 0.2.0
 
 Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.2.0) and update the add-on to 0.5.0. On PCs still running agent 0.1.x the total limits keep working, but **play limits are not enforced** there and no sessions are reported.
