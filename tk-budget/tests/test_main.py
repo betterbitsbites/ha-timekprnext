@@ -97,7 +97,7 @@ def test_link_port_option(tmp_path):
 def test_config_yaml_maps_link_port():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.10.0"' in text
+    assert 'version: "0.11.0"' in text
     # Inside the add-on the port stays 8099 (saved options keep link_port: 8099);
     # only the host side moves to the less common 8199.
     assert "link_port: 8099" in text and "link_port: port" in text
@@ -111,3 +111,19 @@ def test_start_links_bind_failure_is_logged_not_fatal(caplog):
         with caplog.at_level(logging.ERROR, logger="tk_budget"):
             assert start_links(lambda kid, host: None, busy.getsockname()[1]) is None
     assert any("remote links disabled" in r.getMessage() for r in caplog.records)
+
+
+def test_link_base_url_option(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({}))
+    assert load_options(str(p))["link_base_url"] == "http://homeassistant.local:8199"
+    p.write_text(json.dumps({"link_base_url": " http://192.168.1.5:8199/ "}))
+    assert load_options(str(p))["link_base_url"] == "http://192.168.1.5:8199"
+    p.write_text(json.dumps({"link_base_url": ""}))
+    assert load_options(str(p))["link_base_url"] == ""
+
+
+def test_config_yaml_has_link_base_url():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
+    assert "link_base_url: http://homeassistant.local:8199" in text and "link_base_url: str?" in text

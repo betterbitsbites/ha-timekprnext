@@ -46,7 +46,18 @@ def load_options(path: str) -> dict:
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
         "familylink": _load_familylink(opts.get("familylink")),
         "link_port": int(opts.get("link_port") or 8099),
+        "link_base_url": _link_base_url(opts.get("link_base_url")),
     }
+
+
+DEFAULT_LINK_BASE_URL = "http://homeassistant.local:8199"
+
+
+def _link_base_url(v: object) -> str:
+    """Where dashboards reach the redirect server; missing = default, "" = relative links."""
+    if v is None:
+        return DEFAULT_LINK_BASE_URL
+    return str(v).strip().rstrip("/")
 
 
 def _load_familylink(raw: object) -> dict[str, str]:
@@ -110,7 +121,7 @@ def main() -> None:
     bus = PahoBus(broker["host"], broker["port"], broker["username"], broker["password"],
                   client_id="tk-budget", will_topic=discovery.STATUS_TOPIC, will_payload="offline")
     phone = opts["familylink"]
-    service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys())
+    service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])

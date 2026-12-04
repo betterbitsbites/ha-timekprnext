@@ -35,6 +35,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
 2. Install **tk-budget**, set the options:
    - `db_path`: keep `/data/tk-budget.db` (statistics live there and are kept with add-on backups)
    - `familylink`: optional, kids with a Google Family Link sensor (see below)
+   - `link_base_url`: how your devices reach the add-on's redirect links, default `http://homeassistant.local:8199` (see Presence and remote links)
    - `broker_host` / `broker_port` / `broker_user` / `broker_password`: leave empty; only to use a broker other than the Mosquitto add-on
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches below, Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described below.
 4. For each kid: set a limit and turn on its switch.
@@ -89,7 +90,7 @@ Agents run an action as soon as the message arrives; only the session count refr
 
 ### Presence and remote links
 
-The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`/connect/<kid>/<host>`, empty without a URL). The example card below shows it with a connect link per PC.
+The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The example card below shows it with a connect link per PC.
 
 - **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
 - **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
@@ -121,6 +122,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to add-on 0.11.0
+
+New option `link_base_url` (default `http://homeassistant.local:8199`): how dashboards reach the redirect links. The `link` of each "Presence" `where` entry is now a full URL, so cards use `{{ p.link }}` as is instead of `http://<ha-host>:8199{{ p.link }}`. Set it to your HA host name or IP and the host-side port if `homeassistant.local` does not resolve on your devices; leave it empty to get the old path-only links.
 
 ### Upgrade to add-on 0.10.0
 
@@ -172,7 +177,7 @@ journalctl -u tk-agent -f
 
 Entity ids for kid `kid-a` (`-` becomes `_`). tk-budget ≥ 0.3.1 sets them via `default_entity_id`; HA applies that only when it first creates an entity. Devices created by 0.3.0 got ids like `sensor.screen_time_kid_a_remaining_total`: delete the device in HA and restart tk-budget to get the ids below (budget and settings are kept in tk-budget).
 
-The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; each tile shows only while its limit is on (and not paused for this week); the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in, what PlayTime activity runs there, and a connect link per PC (replace `<ha-host>` with your HA host name or IP; the link goes through port 8199, see Presence and remote links).
+The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; each tile shows only while its limit is on (and not paused for this week); the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in, what PlayTime activity runs there, and a connect link per PC (the link is complete: the add-on option `link_base_url` sets host and port, see Presence and remote links).
 
 ```yaml
 type: vertical-stack
@@ -194,7 +199,7 @@ cards:
 
       {% if w | count == 0 %}kid-a is not logged in.{% endif %}
 
-      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.playing %} - playing {{ p.playing }}{% endif %}{% if p.link %} - [connect](http://<ha-host>:8199{{ p.link }}){% endif %}
+      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.playing %} - playing {{ p.playing }}{% endif %}{% if p.link %} - [connect]({{ p.link }}){% endif %}
 
       {% endfor %}
   - type: conditional

@@ -39,7 +39,9 @@ def _locked(fn):
 
 
 class BudgetService:
-    def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = ()) -> None:
+    def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
+                 link_base: str = "") -> None:
+        self._link_base = link_base.rstrip("/")  # e.g. http://homeassistant.local:8199; "" = path only
         self._phone_kids = frozenset(phone_kids)
         self._bus = bus
         self._store = store
@@ -330,10 +332,9 @@ class BudgetService:
             log.info("%s: rev %d not applied within %d s on %s", kid, rev, APPLY_TIMEOUT_S, ", ".join(late))
         return False
 
-    @staticmethod
-    def _where(kid: str, live: dict[str, Sessions]) -> list[dict]:
+    def _where(self, kid: str, live: dict[str, Sessions]) -> list[dict]:
         return [{"host": h, "state": s.state, "kind": s.kind, "connect": s.connect,
-                 "link": f"/connect/{kid}/{h}" if s.connect else "", "playing": s.playing}
+                 "link": f"{self._link_base}/connect/{kid}/{h}" if s.connect else "", "playing": s.playing}
                 for h, s in sorted(live.items()) if s.count > 0]
 
     @staticmethod

@@ -1136,3 +1136,18 @@ def test_week_mode_entities():
         assert t == f"homeassistant/select/tk_kid-a/{obj}/config"
         assert p["name"] == name and p["options"] == ["on", "off this week", "off"]
         assert p["command_topic"] == discovery.set_topic(KID, obj)
+
+
+# --- full link URLs from the add-on option ------------------------------------------------------
+
+def test_link_with_base_url(tmp_path):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    svc = BudgetService(bus, store, FixedClock(MONDAY), link_base="http://homeassistant.local:8199")
+    svc.start()
+    report(bus, "pc1", 60)
+    presence(bus, "pc1", connect="rdp://pc1.lan")
+    presence(bus, "pc2", connect="")
+    by_host = {w["host"]: w["link"] for w in state(bus)["where"]}
+    assert by_host == {"pc1": "http://homeassistant.local:8199/connect/kid-a/pc1", "pc2": ""}
