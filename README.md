@@ -166,7 +166,7 @@ journalctl -u tk-agent -f
 
 Entity ids for kid `kid-a` (`-` becomes `_`). tk-budget ≥ 0.3.1 sets them via `default_entity_id`; HA applies that only when it first creates an entity. Devices created by 0.3.0 got ids like `sensor.screen_time_kid_a_remaining_total`: delete the device in HA and restart tk-budget to get the ids below (budget and settings are kept in tk-budget).
 
-The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in with a connect link per PC (replace `<ha-host>` with your HA host name or IP; the link goes through port 8199, see Presence and remote links).
+The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; each tile shows only while its limit is on (and not paused for this week); the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in, what PlayTime activity runs there, and a connect link per PC (replace `<ha-host>` with your HA host name or IP; the link goes through port 8199, see Presence and remote links).
 
 ```yaml
 type: vertical-stack
@@ -188,59 +188,95 @@ cards:
 
       {% if w | count == 0 %}kid-a is not logged in.{% endif %}
 
-      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.link %} - [connect](http://<ha-host>:8199{{ p.link }}){% endif %}
+      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.playing %} - playing {{ p.playing }}{% endif %}{% if p.link %} - [connect](http://<ha-host>:8199{{ p.link }}){% endif %}
 
       {% endfor %}
-  - type: tile
-    entity: sensor.tk_kid_a_week_left_pct
-    name: Week (min left)
-    state_content:
-      - state
-      - remaining_min
-    features:
-      - type: bar-gauge
-        min: 0
-        max: 100
-  - type: tile
-    entity: sensor.tk_kid_a_today_left_pct
-    name: Today (min left)
-    state_content:
-      - state
-      - remaining_min
-    features:
-      - type: bar-gauge
-        min: 0
-        max: 100
-  - type: tile
-    entity: sensor.tk_kid_a_combined_left_pct
-    name: PC + phone (min left)
-    state_content:
-      - state
-      - remaining_min
-    features:
-      - type: bar-gauge
-        min: 0
-        max: 100
-  - type: tile
-    entity: sensor.tk_kid_a_play_week_left_pct
-    name: Play week (min left)
-    state_content:
-      - state
-      - remaining_min
-    features:
-      - type: bar-gauge
-        min: 0
-        max: 100
-  - type: tile
-    entity: sensor.tk_kid_a_play_today_left_pct
-    name: Play today (min left)
-    state_content:
-      - state
-      - remaining_min
-    features:
-      - type: bar-gauge
-        min: 0
-        max: 100
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: switch.tk_kid_a_limit_active
+        state: "on"
+      - condition: state
+        entity: switch.tk_kid_a_week_paused
+        state: "off"
+    card:
+      type: tile
+      entity: sensor.tk_kid_a_week_left_pct
+      name: Week (min left)
+      state_content:
+        - state
+        - remaining_min
+      features:
+        - type: bar-gauge
+          min: 0
+          max: 100
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: switch.tk_kid_a_daily_limit_active
+        state: "on"
+    card:
+      type: tile
+      entity: sensor.tk_kid_a_today_left_pct
+      name: Today (min left)
+      state_content:
+        - state
+        - remaining_min
+      features:
+        - type: bar-gauge
+          min: 0
+          max: 100
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: switch.tk_kid_a_combined_limit_active
+        state: "on"
+    card:
+      type: tile
+      entity: sensor.tk_kid_a_combined_left_pct
+      name: PC + phone (min left)
+      state_content:
+        - state
+        - remaining_min
+      features:
+        - type: bar-gauge
+          min: 0
+          max: 100
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: switch.tk_kid_a_play_limit_active
+        state: "on"
+      - condition: state
+        entity: switch.tk_kid_a_play_week_paused
+        state: "off"
+    card:
+      type: tile
+      entity: sensor.tk_kid_a_play_week_left_pct
+      name: Play week (min left)
+      state_content:
+        - state
+        - remaining_min
+      features:
+        - type: bar-gauge
+          min: 0
+          max: 100
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: switch.tk_kid_a_daily_play_active
+        state: "on"
+    card:
+      type: tile
+      entity: sensor.tk_kid_a_play_today_left_pct
+      name: Play today (min left)
+      state_content:
+        - state
+        - remaining_min
+      features:
+        - type: bar-gauge
+          min: 0
+          max: 100
   - type: entities
     title: Screen time kid-a
     entities:
@@ -252,6 +288,8 @@ cards:
         name: Phone today
       - entity: switch.tk_kid_a_limit_active
         name: Weekly limit active
+      - entity: switch.tk_kid_a_week_paused
+        name: Weekly limit off this week
       - entity: number.tk_kid_a_weekly_total_budget
         name: Weekly limit
       - entity: switch.tk_kid_a_daily_limit_active
@@ -278,6 +316,8 @@ cards:
         name: Remaining play
       - entity: switch.tk_kid_a_play_limit_active
         name: Weekly play limit active
+      - entity: switch.tk_kid_a_play_week_paused
+        name: Weekly play limit off this week
       - entity: number.tk_kid_a_weekly_play_budget
         name: Weekly play limit
       - entity: switch.tk_kid_a_daily_play_active
