@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 31
+    assert len(ents) == 33
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -1098,3 +1098,41 @@ def test_play_week_paused_entity():
     assert p["name"] == "Weekly play limit off this week" and p["icon"] == "mdi:gamepad-variant-outline"
     assert p["command_topic"] == discovery.set_topic(KID, "play_week_paused")
     assert "value_json.play_week_paused" in p["value_template"]
+
+
+# --- one three-way control per weekly limit -----------------------------------------------------
+
+@pytest.mark.parametrize("mode_key, switch_key, paused_key, state_on, state_paused", [
+    ("week_mode", "limit_active", "week_paused", "week_limited", "week_paused"),
+    ("play_week_mode", "play_limit_active", "play_week_paused", "play_week_limited", "play_week_paused"),
+])
+def test_week_mode_sets_switch_and_pause(env, mode_key, switch_key, paused_key, state_on, state_paused):
+    bus, *_ = env
+    set_mode = lambda v: bus.publish(discovery.set_topic(KID, mode_key), v)  # noqa: E731
+    set_mode("off")
+    assert (state(bus)[state_on], state(bus)[state_paused]) == (False, False)
+    set_mode("off this week")
+    assert (state(bus)[state_on], state(bus)[state_paused]) == (True, True)
+    set_mode("on")
+    assert (state(bus)[state_on], state(bus)[state_paused]) == (True, False)
+    rev = state(bus)["rev"]
+    set_mode("sometimes")
+    assert state(bus)["rev"] == rev
+
+
+def test_week_mode_blocks_and_lifts_the_limit(env):
+    bus, *_ = env
+    report(bus, "pc1", 36000, day_s=0)
+    bus.publish(discovery.set_topic(KID, "week_mode"), "off this week")
+    assert not remaining(bus).limited
+    bus.publish(discovery.set_topic(KID, "week_mode"), "on")
+    assert remaining(bus).limited and remaining(bus).total_s == 0
+
+
+def test_week_mode_entities():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    for obj, name in (("week_mode", "Weekly limit"), ("play_week_mode", "Weekly play limit")):
+        t, p = by_id[f"tk_kid-a_{obj}"]
+        assert t == f"homeassistant/select/tk_kid-a/{obj}/config"
+        assert p["name"] == name and p["options"] == ["on", "off this week", "off"]
+        assert p["command_topic"] == discovery.set_topic(KID, obj)

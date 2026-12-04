@@ -19,6 +19,10 @@ PLAY_WEEK_KEY = "play_limit_active"  # "ON"/"OFF"; weekly play-time limit
 PLAY_DAY_KEY = "daily_play_active"  # "ON"/"OFF"; daily play-time limit
 WEEK_PAUSED_KEY = "week_paused"  # "ON"/"OFF"; weekly limit off for the current week only
 PLAY_WEEK_PAUSED_KEY = "play_week_paused"  # "ON"/"OFF"; weekly play limit off for the current week only
+WEEK_MODES = ("on", "off this week", "off")  # one control per weekly limit: switch + pause together
+# select key -> (switch key, pause key)
+WEEK_MODE_KEYS = {"week_mode": (LIMIT_KEY, WEEK_PAUSED_KEY),
+                  "play_week_mode": (PLAY_WEEK_KEY, PLAY_WEEK_PAUSED_KEY)}
 MAX_DAILY_MIN = 24 * 60
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
@@ -202,6 +206,15 @@ def entities(kid: str) -> list[tuple[str, dict]]:
              payload_off="OFF", value_template="{{ 'ON' if value_json.play_week_paused else 'OFF' }}",
              icon="mdi:gamepad-variant-outline")
     out.append((_topic("switch", kid, PLAY_WEEK_PAUSED_KEY), p))
+
+    for obj, name, on, paused, icon in (
+            ("week_mode", "Weekly limit", "week_limited", "week_paused", "mdi:calendar-week"),
+            ("play_week_mode", "Weekly play limit", "play_week_limited", "play_week_paused", "mdi:gamepad-variant")):
+        p = _base(kid, "select", obj, name)
+        p.update(state_topic=st, command_topic=set_topic(kid, obj), options=list(WEEK_MODES), icon=icon,
+                 value_template=f"{{{{ 'off' if not value_json.{on} else 'off this week' "
+                                f"if value_json.{paused} else 'on' }}}}")
+        out.append((_topic("select", kid, obj), p))
 
     p = _base(kid, "sensor", "playing", "Playing")
     p.update(state_topic=st, icon="mdi:gamepad-square",

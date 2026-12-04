@@ -97,7 +97,7 @@ def test_link_port_option(tmp_path):
 def test_config_yaml_maps_link_port():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.9.0"' in text
+    assert 'version: "0.10.0"' in text
     # Inside the add-on the port stays 8099 (saved options keep link_port: 8099);
     # only the host side moves to the less common 8199.
     assert "link_port: 8099" in text and "link_port: port" in text

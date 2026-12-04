@@ -244,6 +244,13 @@ class BudgetService:
                 return
             minutes = max(0, min(discovery.MAX_DAILY_MIN, minutes))
             self._store.set_setting(kid, key, str(minutes))
+        elif key in discovery.WEEK_MODE_KEYS:
+            if payload not in discovery.WEEK_MODES:
+                log.warning("ignoring %s %r", key, payload)
+                return
+            switch_key, paused_key = discovery.WEEK_MODE_KEYS[key]
+            self._store.set_setting(kid, switch_key, "OFF" if payload == "off" else "ON")
+            self._store.set_setting(kid, paused_key, self._week() if payload == "off this week" else "")
         elif key in (discovery.WEEK_PAUSED_KEY, discovery.PLAY_WEEK_PAUSED_KEY):
             if payload not in ("ON", "OFF"):
                 log.warning("ignoring %s %r", key, payload)
