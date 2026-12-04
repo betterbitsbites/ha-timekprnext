@@ -97,7 +97,7 @@ def test_link_port_option(tmp_path):
 def test_config_yaml_maps_link_port():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.11.0"' in text
+    assert 'version: "0.12.0"' in text
     # Inside the add-on the port stays 8099 (saved options keep link_port: 8099);
     # only the host side moves to the less common 8199.
     assert "link_port: 8099" in text and "link_port: port" in text
@@ -127,3 +127,34 @@ def test_config_yaml_has_link_base_url():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
     assert "link_base_url: http://homeassistant.local:8199" in text and "link_base_url: str?" in text
+
+
+# --- "Add to dashboard" --------------------------------------------------------------------------
+
+def test_dashboard_options(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({}))
+    o = load_options(str(p))
+    assert (o["dashboard_kids"], o["dashboard_style"], o["dashboard_language"], o["dashboard_title"]) == \
+        ([], "builtin", "en", None)
+    p.write_text(json.dumps({"dashboard_kids": [" kid-a ", "kid-a", "Bad Name", ""], "dashboard_style": "mushroom",
+                             "dashboard_language": "de", "dashboard_title": " Kids "}))
+    o = load_options(str(p))
+    assert (o["dashboard_kids"], o["dashboard_style"], o["dashboard_language"], o["dashboard_title"]) == \
+        (["kid-a"], "mushroom", "de", "Kids")
+    p.write_text(json.dumps({"dashboard_style": "fancy", "dashboard_language": "fr"}))
+    o = load_options(str(p))
+    assert (o["dashboard_style"], o["dashboard_language"]) == ("builtin", "en")
+
+
+def test_config_yaml_dashboard_options_and_translations():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "config.yaml").read_text()
+    for line in ("dashboard_kids: []", "dashboard_style: builtin", "dashboard_language: en",
+                 "dashboard_style: list(builtin|mushroom)", "dashboard_language: list(en|de)",
+                 "dashboard_title: str?"):
+        assert line in text
+    assert "name: Add to dashboard" in (root / "translations" / "en.yaml").read_text()
+    assert "dashboard_kids:" in (root / "translations" / "de.yaml").read_text()
+    assert "websocket-client" in (root / "Dockerfile").read_text()

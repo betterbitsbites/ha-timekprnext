@@ -36,6 +36,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    - `db_path`: keep `/data/tk-budget.db` (statistics live there and are kept with add-on backups)
    - `familylink`: optional, kids with a Google Family Link sensor (see below)
    - `link_base_url`: how your devices reach the add-on's redirect links, default `http://homeassistant.local:8199` (see Presence and remote links)
+   - `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: optional, the add-on's own dashboard (see Dashboard)
    - `broker_host` / `broker_port` / `broker_user` / `broker_password`: leave empty; only to use a broker other than the Mosquitto add-on
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches below, Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described below.
 4. For each kid: set a limit and turn on its switch.
@@ -90,12 +91,12 @@ Agents run an action as soon as the message arrives; only the session count refr
 
 ### Presence and remote links
 
-The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The example card below shows it with a connect link per PC.
+The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The dashboard cards show it with a connect link per PC (see Dashboard).
 
 - **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
 - **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
 - **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina.
-- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `http://<ha-host>:8199/connect/<kid>/<host>` and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (since add-on 0.6.1; 8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in the card.
+- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `<link_base_url>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (since add-on 0.6.1; 8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in `link_base_url`.
 - **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
 
 ### Apply feedback (hourglass)
@@ -105,7 +106,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 - It waits only for PCs that are online, where the kid is logged in, and whose agent has acknowledged before (agent 0.3.0 or later). PCs with an older agent, PCs without a session and offline PCs are not waited for.
 - At most 120 s after the change (in practice up to about 150 s, as the check runs every 30 s); then it goes off and the add-on log says on which PCs the revision was not applied.
 - It works from the first change on, once a PC with agent 0.3.0 has received a remaining value and the kid is logged in there. A PC where the kid only has a text or ssh session that timekpr does not track may not acknowledge; the hourglass then ends after the 120 s timeout.
-- The example card shows an hourglass while it is on.
+- The dashboard cards show an hourglass while it is on.
 
 ### Upgrade to add-on 0.6.0 / agent 0.3.0
 
@@ -122,6 +123,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to add-on 0.12.0
+
+New options `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: the add-on creates and maintains the dashboard "Screen time" with a card per listed kid (see Dashboard). The long example card in this README is replaced by the generated files in `docs/cards/`.
 
 ### Upgrade to add-on 0.11.0
 
@@ -173,203 +178,19 @@ journalctl -u tk-agent -f
 
 `/etc/tk-agent.conf` is installed with mode 600 (it holds the MQTT password) and kept on upgrades. The optional `[remote]` section sets the host and ports of the remote-desktop links (see Presence and remote links). Kids are the timekpr users: add a kid to timekpr on a PC and it appears in HA after the next report (≤ 45 s).
 
-## Example dashboard card
+## Dashboard
 
-Entity ids for kid `kid-a` (`-` becomes `_`). tk-budget ≥ 0.3.1 sets them via `default_entity_id`; HA applies that only when it first creates an entity. Devices created by 0.3.0 got ids like `sensor.screen_time_kid_a_remaining_total`: delete the device in HA and restart tk-budget to get the ids below (budget and settings are kept in tk-budget).
+**Add to dashboard (recommended).** List kids (their Linux user names) in the add-on option `dashboard_kids` ("Add to dashboard"). tk-budget then creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per listed kid and keeps it current: new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
 
-The card below is one whole card element. The five tiles show the percent left per limit (week, today, combined, play week, play today) with a bar (tile feature `bar-gauge`) and the remaining minutes as secondary text; each tile shows only while its limit is on (and not paused for this week); the combined and phone rows exist only for kids with a Family Link mapping, remove them otherwise. At the top a conditional card shows an hourglass while "Applying" is on, and a markdown card lists where the kid is logged in, what PlayTime activity runs there, and a connect link per PC (the link is complete: the add-on option `link_base_url` sets host and port, see Presence and remote links).
+- `dashboard_style`: `builtin` (Home Assistant's own cards) or `mushroom` (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
+- `dashboard_language`: `en` or `de`
+- `dashboard_title`: optional; default "Screen time" / "Bildschirmzeit"
 
-```yaml
-type: vertical-stack
-cards:
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: binary_sensor.tk_kid_a_applying
-        state: "on"
-    card:
-      type: tile
-      entity: binary_sensor.tk_kid_a_applying
-      name: Applying
-      icon: mdi:timer-sand
-  - type: markdown
-    content: >-
-      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
-      {% set kinds = {'wayland': 'Wayland', 'x11': 'X11', 'tty': 'Text'} %}
+A kid listed before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
 
-      {% if w | count == 0 %}kid-a is not logged in.{% endif %}
+**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
-      {% for p in w %}**{{ p.host }}**: {{ 'logged in' if p.state == 'none' else p.state }}{% if p.kind in kinds %} ({{ kinds[p.kind] }}){% endif %}{% if p.playing %} - playing {{ p.playing }}{% endif %}{% if p.link %} - [connect]({{ p.link }}){% endif %}
-
-      {% endfor %}
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: switch.tk_kid_a_limit_active
-        state: "on"
-      - condition: state
-        entity: switch.tk_kid_a_week_paused
-        state: "off"
-    card:
-      type: tile
-      entity: sensor.tk_kid_a_week_left_pct
-      name: Week (min left)
-      state_content:
-        - state
-        - remaining_min
-      features:
-        - type: bar-gauge
-          min: 0
-          max: 100
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: switch.tk_kid_a_daily_limit_active
-        state: "on"
-    card:
-      type: tile
-      entity: sensor.tk_kid_a_today_left_pct
-      name: Today (min left)
-      state_content:
-        - state
-        - remaining_min
-      features:
-        - type: bar-gauge
-          min: 0
-          max: 100
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: switch.tk_kid_a_combined_limit_active
-        state: "on"
-    card:
-      type: tile
-      entity: sensor.tk_kid_a_combined_left_pct
-      name: PC + phone (min left)
-      state_content:
-        - state
-        - remaining_min
-      features:
-        - type: bar-gauge
-          min: 0
-          max: 100
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: switch.tk_kid_a_play_limit_active
-        state: "on"
-      - condition: state
-        entity: switch.tk_kid_a_play_week_paused
-        state: "off"
-    card:
-      type: tile
-      entity: sensor.tk_kid_a_play_week_left_pct
-      name: Play week (min left)
-      state_content:
-        - state
-        - remaining_min
-      features:
-        - type: bar-gauge
-          min: 0
-          max: 100
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: switch.tk_kid_a_daily_play_active
-        state: "on"
-    card:
-      type: tile
-      entity: sensor.tk_kid_a_play_today_left_pct
-      name: Play today (min left)
-      state_content:
-        - state
-        - remaining_min
-      features:
-        - type: bar-gauge
-          min: 0
-          max: 100
-  - type: entities
-    title: Screen time kid-a
-    entities:
-      - entity: sensor.tk_kid_a_remaining_total
-        name: Remaining (effective)
-      - entity: sensor.tk_kid_a_total_today
-        name: Used today
-      - entity: sensor.tk_kid_a_phone_today
-        name: Phone today
-      - entity: switch.tk_kid_a_limit_active
-        name: Weekly limit active
-      - entity: switch.tk_kid_a_week_paused
-        name: Weekly limit off this week
-      - entity: number.tk_kid_a_weekly_total_budget
-        name: Weekly limit
-      - entity: switch.tk_kid_a_daily_limit_active
-        name: Daily limit active
-      - entity: number.tk_kid_a_daily_total_limit
-        name: Daily limit
-      - entity: switch.tk_kid_a_combined_limit_active
-        name: Combined limit active
-      - entity: number.tk_kid_a_daily_combined_limit
-        name: Combined limit
-      - type: buttons
-        entities:
-          - entity: button.tk_kid_a_adjust_plus_15
-            name: +15 min
-            icon: mdi:plus-circle
-          - entity: button.tk_kid_a_adjust_minus_15
-            name: −15 min
-            icon: mdi:minus-circle
-      - entity: sensor.tk_kid_a_playing
-        name: Playing now
-      - entity: sensor.tk_kid_a_play_today
-        name: Play today
-      - entity: sensor.tk_kid_a_remaining_play
-        name: Remaining play
-      - entity: switch.tk_kid_a_play_limit_active
-        name: Weekly play limit active
-      - entity: switch.tk_kid_a_play_week_paused
-        name: Weekly play limit off this week
-      - entity: number.tk_kid_a_weekly_play_budget
-        name: Weekly play limit
-      - entity: switch.tk_kid_a_daily_play_active
-        name: Daily play limit active
-      - entity: number.tk_kid_a_daily_play_limit
-        name: Daily play limit
-      - type: buttons
-        entities:
-          - entity: button.tk_kid_a_play_plus_15
-            name: Play +15 min
-            icon: mdi:plus-circle
-          - entity: button.tk_kid_a_play_minus_15
-            name: Play −15 min
-            icon: mdi:minus-circle
-      - entity: sensor.tk_kid_a_sessions
-        name: Sessions
-      - type: buttons
-        entities:
-          - entity: button.tk_kid_a_end_inactive_sessions
-            name: End inactive sessions
-            icon: mdi:account-lock
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.tk_kid_a_end_inactive_sessions
-              confirmation:
-                text: End kid-a's inactive sessions on all PCs?
-          - entity: button.tk_kid_a_logout
-            name: Log out everywhere
-            icon: mdi:logout
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: button.tk_kid_a_logout
-              confirmation:
-                text: Log kid-a out on all PCs?
-      - entity: select.tk_kid_a_time_up_action
-        name: When time is up
-```
+What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on).
 
 ## Development
 

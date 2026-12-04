@@ -1,0 +1,290 @@
+type: vertical-stack
+cards:
+  - type: custom:mushroom-title-card
+    title: Bildschirmzeit kid-a
+    subtitle: |-
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% set de = {'active': 'aktiv', 'locked': 'gesperrt', 'away': 'weggeschaltet', 'none': 'angemeldet'} %}
+      {% for p in w %}{{ p.host }} {{ de.get(p.state, p.state) }}{% if not loop.last %} · {% endif %}{% else %}nirgends angemeldet{% endfor %}
+  - type: custom:mushroom-chips-card
+    alignment: start
+    chips:
+      - type: conditional
+        conditions:
+          - entity: binary_sensor.tk_kid_a_applying
+            state: "on"
+        chip:
+          type: template
+          icon: mdi:timer-sand
+          icon_color: amber
+          content: "wird übertragen …"
+      - type: conditional
+        conditions:
+          - entity: sensor.tk_kid_a_playing
+            state_not: "none"
+        chip:
+          type: template
+          icon: mdi:gamepad-square
+          icon_color: blue
+          content: "{{ states('sensor.tk_kid_a_playing') }}"
+      - type: template
+        icon: mdi:monitor
+        content: "{{ states('sensor.tk_kid_a_total_today') }} min PC"
+      - type: template
+        icon: mdi:cellphone
+        content: "{{ states('sensor.tk_kid_a_phone_today') }} min Handy"
+      - type: template
+        icon: mdi:gamepad-variant
+        content: "{{ states('sensor.tk_kid_a_play_today') }} min Spiel"
+  - type: custom:mushroom-template-card
+    primary: |-
+      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
+      {{ 'unbegrenzt' if rest in ['unknown', 'unavailable'] else rest ~ ' min heute noch' }}
+    secondary: |-
+      {% set ns = namespace(name='', low=none) %}
+      {% for n, e in [('Woche', 'sensor.tk_kid_a_week_left_pct'), ('Tageslimit', 'sensor.tk_kid_a_today_left_pct'), ('PC + Handy', 'sensor.tk_kid_a_combined_left_pct')] %}
+      {% set r = state_attr(e, 'remaining_min') %}
+      {% if states(e) not in ['unknown', 'unavailable'] and r is not none and (ns.low is none or r < ns.low) %}{% set ns.low = r %}{% set ns.name = n %}{% endif %}
+      {% endfor %}
+      {% set play = states('sensor.tk_kid_a_remaining_play') %}
+      {{ ('begrenzt durch ' ~ ns.name ~ ' · ') if ns.name else '' }}Playtime {{ 'unbegrenzt' if play in ['unknown', 'unavailable'] else play ~ ' min' }}
+    icon: |-
+      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
+      {{ 'mdi:timer-off-outline' if rest not in ['unknown', 'unavailable'] and rest | int(0) == 0 else 'mdi:timer-sand' }}
+    icon_color: |-
+      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
+      {% if rest in ['unknown', 'unavailable'] %}grey{% elif rest | int(0) == 0 %}red{% elif rest | int(0) < 15 %}amber{% else %}green{% endif %}
+    multiline_secondary: true
+    tap_action:
+      action: more-info
+      entity: sensor.tk_kid_a_remaining_total
+  - type: markdown
+    content: |-
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% for p in w if p.link %}[🐧 {{ p.host }} aufschalten]({{ p.link }}){% if not loop.last %} · {% endif %}{% endfor %}
+    visibility:
+      - condition: state
+        entity: sensor.tk_kid_a_presence
+        state_not: not logged in
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_week_left_pct
+          name: Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_today_left_pct
+          name: Heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_combined_left_pct
+          name: PC + Handy
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_week_left_pct
+          name: Playtime Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_today_left_pct
+          name: Playtime heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+  - type: custom:mushroom-chips-card
+    alignment: center
+    chips:
+      - type: template
+        icon: mdi:plus
+        content: "15 min"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_plus_15
+      - type: template
+        icon: mdi:minus
+        content: "15 min"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_minus_15
+      - type: template
+        icon: mdi:gamepad-variant
+        content: "+15"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_plus_15
+      - type: template
+        icon: mdi:gamepad-variant-outline
+        content: "−15"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_minus_15
+  - type: custom:mushroom-title-card
+    subtitle: Einstellungen
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-template-card
+        entity: select.tk_kid_a_week_mode
+        primary: Wochenlimit
+        secondary: "{{ {'on': 'an', 'off this week': 'diese Woche aus', 'off': 'aus'}.get(states('select.tk_kid_a_week_mode'), states('select.tk_kid_a_week_mode')) }}"
+        icon: mdi:calendar-week
+        icon_color: "{{ 'amber' if is_state('select.tk_kid_a_week_mode', 'on') else 'grey' }}"
+        tap_action:
+          action: perform-action
+          perform_action: select.select_next
+          target:
+            entity_id: select.tk_kid_a_week_mode
+          data:
+            cycle: true
+        hold_action:
+          action: more-info
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_weekly_total_budget
+        name: min / Woche
+        icon: mdi:calendar-clock
+        display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: switch.tk_kid_a_daily_limit_active
+        name: Tageslimit
+        icon_color: amber
+        tap_action:
+          action: toggle
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_daily_total_limit
+        name: min / Tag
+        icon: mdi:clock-outline
+        display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: switch.tk_kid_a_combined_limit_active
+        name: PC + Handy
+        icon_color: amber
+        tap_action:
+          action: toggle
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_daily_combined_limit
+        name: min / Tag
+        icon: mdi:clock-outline
+        display_mode: buttons
+      - type: custom:mushroom-template-card
+        entity: select.tk_kid_a_play_week_mode
+        primary: Playtime Woche
+        secondary: "{{ {'on': 'an', 'off this week': 'diese Woche aus', 'off': 'aus'}.get(states('select.tk_kid_a_play_week_mode'), states('select.tk_kid_a_play_week_mode')) }}"
+        icon: mdi:gamepad-variant
+        icon_color: "{{ 'amber' if is_state('select.tk_kid_a_play_week_mode', 'on') else 'grey' }}"
+        tap_action:
+          action: perform-action
+          perform_action: select.select_next
+          target:
+            entity_id: select.tk_kid_a_play_week_mode
+          data:
+            cycle: true
+        hold_action:
+          action: more-info
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_weekly_play_budget
+        name: min / Woche
+        icon: mdi:calendar-clock
+        display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: switch.tk_kid_a_daily_play_active
+        name: Playtime Tag
+        icon_color: amber
+        tap_action:
+          action: toggle
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_daily_play_limit
+        name: min / Tag
+        icon: mdi:clock-outline
+        display_mode: buttons
+      - type: custom:mushroom-select-card
+        entity: select.tk_kid_a_time_up_action
+        name: Bei Zeitende
+        icon: mdi:power
+      - type: custom:mushroom-template-card
+        primary: Sitzungen
+        secondary: "{{ states('sensor.tk_kid_a_sessions') }} offen"
+        icon: mdi:account-multiple
+        icon_color: "{{ 'blue' if states('sensor.tk_kid_a_sessions') | int(0) > 0 else 'grey' }}"
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_end_inactive_sessions
+        name: Inaktive beenden
+        icon: mdi:account-lock
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_end_inactive_sessions
+          confirmation:
+            text: "Gesperrte Sitzungen von kid-a auf allen PCs beenden?"
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_logout
+        name: "Überall abmelden"
+        icon: mdi:logout
+        icon_color: red
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_logout
+          confirmation:
+            text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."

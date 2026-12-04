@@ -7,7 +7,7 @@ name = "tk-budget"
 version = "0.1.0"
 description = "Central shared time budget for Timekpr-nExT clients (Home Assistant add-on)"
 requires-python = ">=3.11"
-dependencies = ["paho-mqtt>=2.0"]
+dependencies = ["paho-mqtt>=2.0", "websocket-client>=1.6"]
 
 [tool.setuptools]
 packages = ["tk_budget"]

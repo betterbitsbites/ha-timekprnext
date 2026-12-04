@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 import urllib.request
 from typing import Mapping
@@ -17,7 +18,8 @@ from typing import Mapping
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
-from . import discovery
+from . import cards, discovery
+from .dashboard import DashboardKeeper, HaWebSocket
 from .familylink import Fetch, PhonePoller
 from .links import LinkServer
 from .service import BudgetService
@@ -26,6 +28,8 @@ from .store import Store
 OPTIONS_PATH = os.environ.get("TK_BUDGET_OPTIONS", "/data/options.json")
 SUPERVISOR_MQTT_URL = "http://supervisor/services/mqtt"
 TICK_S = 30
+DASHBOARD_FIRST_S = 20  # give HA time to register the discovered entities
+DASHBOARD_EVERY_S = 300
 
 log = logging.getLogger("tk_budget")
 
@@ -47,7 +51,30 @@ def load_options(path: str) -> dict:
         "familylink": _load_familylink(opts.get("familylink")),
         "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
+        "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
+        "dashboard_style": _one_of(opts.get("dashboard_style"), cards.STYLES),
+        "dashboard_language": _one_of(opts.get("dashboard_language"), cards.LANGS),
+        "dashboard_title": _blank_to_none(opts.get("dashboard_title")),
     }
+
+
+def _one_of(v: object, allowed: tuple[str, ...]) -> str:
+    s = str(v or "").strip()
+    return s if s in allowed else allowed[0]
+
+
+def _dashboard_kids(raw: object) -> list[str]:
+    """"Add to dashboard": kids in the given order, invalid names skipped with a warning."""
+    out: list[str] = []
+    for item in raw if isinstance(raw, list) else []:
+        kid = str(item or "").strip()
+        if not kid:
+            continue
+        if not discovery.valid_kid(kid):
+            log.warning("ignoring dashboard kid %r", item)
+        elif kid not in out:
+            out.append(kid)
+    return out
 
 
 DEFAULT_LINK_BASE_URL = "http://homeassistant.local:8199"
@@ -112,6 +139,30 @@ def start_links(lookup, port: int) -> LinkServer | None:
     return srv
 
 
+def start_dashboard(opts: Mapping, env: Mapping[str, str]) -> threading.Thread | None:
+    """Keep the add-on's dashboard current in the background (option "Add to dashboard")."""
+    kids = opts["dashboard_kids"]
+    if not kids:
+        return None
+    token = env.get("SUPERVISOR_TOKEN")
+    if not token:
+        log.error("dashboard disabled: SUPERVISOR_TOKEN is not set")
+        return None
+    keeper = DashboardKeeper(kids, opts["dashboard_style"], opts["dashboard_language"], opts["dashboard_title"],
+                             connect=lambda: HaWebSocket(token))
+
+    def loop() -> None:
+        time.sleep(DASHBOARD_FIRST_S)
+        while True:
+            keeper.run_once()
+            time.sleep(DASHBOARD_EVERY_S)
+
+    t = threading.Thread(target=loop, name="dashboard", daemon=True)
+    t.start()
+    log.info("dashboard: %s cards (%s) for %s", opts["dashboard_style"], opts["dashboard_language"], ", ".join(kids))
+    return t
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     opts = load_options(OPTIONS_PATH)
@@ -125,6 +176,7 @@ def main() -> None:
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
+    start_dashboard(opts, os.environ)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")
     log.info("Family Link kids: %s", ", ".join(phone) or "none")
     while True:

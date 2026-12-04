@@ -1,0 +1,368 @@
+"""Dashboard cards for one kid, as Lovelace config dicts (no I/O).
+
+`card(kid, eid, style, lang)` builds one whole card element: `style` is "builtin" (HA's own cards
+only) or "mushroom" (needs Mushroom from HACS); `lang` is "en" or "de". `eid(obj)` maps a
+discovery object (e.g. "remaining_total") to the entity id HA uses for it, or None if HA does not
+have it (Family Link entities exist only for mapped kids). Ids come from HA's entity registry, so
+cards also work for entities HA named before tk-budget set `default_entity_id`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Callable
+
+STYLES = ("builtin", "mushroom")
+LANGS = ("en", "de")
+
+EidFn = Callable[[str], "str | None"]
+
+T = {
+    "en": {
+        "title": "Screen time {kid}", "nowhere": "not logged in", "applying": "applying …",
+        "states": {"active": "active", "locked": "locked", "away": "away", "none": "logged in"},
+        "min_pc": "min PC", "min_phone": "min phone", "min_play": "min play",
+        "unlimited": "unlimited", "left_today": "min left today", "bound_by": "limited by",
+        "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
+        "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
+        "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
+        "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
+        "weekly_limit": "Weekly limit", "min_week": "min / week", "min_day": "min / day",
+        "weekly_play": "Weekly play", "daily_play": "Daily play", "time_up_action": "When time is up",
+        "sessions": "Sessions", "open": "open", "end_inactive": "End inactive", "logout": "Log out everywhere",
+        "confirm_end": "End {kid}'s locked sessions on all PCs?",
+        "confirm_logout": "Log {kid} out on all PCs? Unsaved work is lost.",
+        "min_per_week": "Minutes per week", "min_per_day": "Minutes per day",
+        "min_per_day_combined": "Minutes per day (PC + phone)", "play_min_week": "Play minutes per week",
+        "play_min_day": "Play minutes per day",
+    },
+    "de": {
+        "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "applying": "wird übertragen …",
+        "states": {"active": "aktiv", "locked": "gesperrt", "away": "weggeschaltet", "none": "angemeldet"},
+        "min_pc": "min PC", "min_phone": "min Handy", "min_play": "min Spiel",
+        "unlimited": "unbegrenzt", "left_today": "min heute noch", "bound_by": "begrenzt durch",
+        "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
+        "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
+        "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
+        "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
+        "weekly_limit": "Wochenlimit", "min_week": "min / Woche", "min_day": "min / Tag",
+        "weekly_play": "Playtime Woche", "daily_play": "Playtime Tag", "time_up_action": "Bei Zeitende",
+        "sessions": "Sitzungen", "open": "offen", "end_inactive": "Inaktive beenden",
+        "logout": "Überall abmelden",
+        "confirm_end": "Gesperrte Sitzungen von {kid} auf allen PCs beenden?",
+        "confirm_logout": "{kid} auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren.",
+        "min_per_week": "Minuten pro Woche", "min_per_day": "Minuten pro Tag",
+        "min_per_day_combined": "Minuten pro Tag (PC + Handy)", "play_min_week": "Playtime-Minuten pro Woche",
+        "play_min_day": "Playtime-Minuten pro Tag",
+    },
+}
+
+UNKNOWN = "['unknown', 'unavailable']"
+
+
+def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
+    """obj -> the entity id tk-budget asks HA for (`default_entity_id`), from the discovery payloads."""
+    from . import discovery
+    payloads = discovery.entities(kid) + (discovery.combined_entities(kid) if phone else [])
+    prefix = f"tk_{kid}_"
+    return {p["unique_id"].removeprefix(prefix): p["default_entity_id"] for _, p in payloads}
+
+
+def ids_from_registry(kid: str, registry: list[dict]) -> dict[str, str]:
+    """obj -> entity id from HA's entity registry (`config/entity_registry/list`), by unique id."""
+    prefix = f"tk_{kid}_"
+    known = default_ids(kid, phone=True)  # also keeps kid "a" from taking kid "a_b"'s entities
+    out = {}
+    for e in registry:
+        uid = str(e.get("unique_id") or "")
+        obj = uid.removeprefix(prefix)
+        if e.get("platform") == "mqtt" and uid.startswith(prefix) and obj in known and not e.get("disabled_by"):
+            out[obj] = e["entity_id"]
+    return out
+
+
+def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict:
+    if style not in STYLES:
+        raise ValueError(f"unknown card style {style!r}")
+    if lang not in LANGS:
+        raise ValueError(f"unknown card language {lang!r}")
+    return (_mushroom if style == "mushroom" else _builtin)(kid, _Ids(eid), T[lang])
+
+
+class _Ids:
+    def __init__(self, eid: EidFn) -> None:
+        self._eid = eid
+
+    def __call__(self, obj: str) -> str:
+        e = self._eid(obj)
+        if not e:
+            raise KeyError(obj)
+        return e
+
+    def has(self, obj: str) -> bool:
+        return bool(self._eid(obj))
+
+
+# --- shared pieces -------------------------------------------------------------------------------
+
+def _press(entity: str, confirm: str | None = None) -> dict:
+    a: dict = {"action": "perform-action", "perform_action": "button.press", "target": {"entity_id": entity}}
+    if confirm:
+        a["confirmation"] = {"text": confirm}
+    return a
+
+
+def _state(entity: str, state: str, key: str = "state") -> dict:
+    return {"condition": "state", "entity": entity, key: state}
+
+
+def _bound_by(e: _Ids, t: dict) -> str:
+    """Jinja: name of the binding PC limit (smallest remaining of those on) into ns.name."""
+    pairs = [(t["week"], e("week_left_pct")), (t["daily_limit"], e("today_left_pct"))]
+    if e.has("combined_left_pct"):
+        pairs.append((t["combined"], e("combined_left_pct")))
+    lst = ", ".join(f"('{n}', '{s}')" for n, s in pairs)
+    return ("{% set ns = namespace(name='', low=none) %}\n"
+            f"{{% for n, e in [{lst}] %}}\n"
+            "{% set r = state_attr(e, 'remaining_min') %}\n"
+            f"{{% if states(e) not in {UNKNOWN} and r is not none and (ns.low is none or r < ns.low) %}}"
+            "{% set ns.low = r %}{% set ns.name = n %}{% endif %}\n"
+            "{% endfor %}")
+
+
+def _tiles(e: _Ids, t: dict) -> dict:
+    """Bars for the limits that are on (weekly ones also hidden while paused for this week)."""
+    rows = [("week_left_pct", t["week"], _state(e("week_mode"), "on")),
+            ("today_left_pct", t["today"], _state(e("daily_limit_active"), "on"))]
+    if e.has("combined_left_pct"):
+        rows.append(("combined_left_pct", t["combined"], _state(e("combined_limit_active"), "on")))
+    rows += [("play_week_left_pct", t["play_week"], _state(e("play_week_mode"), "on")),
+             ("play_today_left_pct", t["play_today"], _state(e("daily_play_active"), "on"))]
+    return {"type": "grid", "columns": 2, "square": False, "cards": [
+        {"type": "conditional", "conditions": [cond],
+         "card": {"type": "tile", "entity": e(obj), "name": name, "state_content": "remaining_min",
+                  "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
+        for obj, name, cond in rows]}
+
+
+def _where_states(t: dict) -> str:
+    return "{" + ", ".join(f"'{k}': '{v}'" for k, v in t["states"].items()) + "}"
+
+
+# --- built-in -----------------------------------------------------------------------------------
+
+def _builtin(kid: str, e: _Ids, t: dict) -> dict:
+    rest, play = e("remaining_total"), e("remaining_play")
+    md = (f"{{% set rest = states('{rest}') %}}\n"
+          f"{{% set play = states('{play}') %}}\n"
+          f"{_bound_by(e, t)}\n"
+          f"{{% if rest in {UNKNOWN} %}}\n"
+          f"# {t['unlimited']}\n"
+          f"{t['no_pc_limit']}\n"
+          "{% else %}\n"
+          "# {{ rest }} min\n"
+          f"{t['left_on_pc']}{{% if ns.name %}} · {t['bound_by']} **{{{{ ns.name }}}}**{{% endif %}}\n"
+          "{% if rest | int(0) == 0 %}\n"
+          f"<ha-alert alert-type=\"warning\">{t['time_up']}</ha-alert>\n"
+          "{% endif %}\n"
+          "{% endif %}\n"
+          "\n"
+          f"🎮 {t['play']}: **{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}**\n"
+          "\n"
+          f"{{% set w = state_attr('{e('presence')}', 'where') or [] %}}\n"
+          f"{{% set de = {_where_states(t)} %}}\n"
+          f"{{% if w | count == 0 %}}💤 {t['nowhere']}{{% endif %}}\n"
+          "{% for p in w %}\n"
+          "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}"
+          f"{{% if p.link %}} · [{t['connect']}]({{{{ p.link }}}}){{% endif %}}\n"
+          "{% endfor %}")
+    buttons = [("adjust_plus_15", "+15", "mdi:plus-circle-outline"),
+               ("adjust_minus_15", "−15", "mdi:minus-circle-outline"),
+               ("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
+               ("play_minus_15", f"{t['play']} −15", "mdi:gamepad-variant-outline")]
+    settings: list = [{"entity": e("week_mode"), "name": t["weekly_limit"]},
+                      _row_if(e("week_mode"), "off", e("weekly_total_budget"), t["min_per_week"], negate=True),
+                      {"entity": e("daily_limit_active"), "name": t["daily_limit"]},
+                      _row_if(e("daily_limit_active"), "on", e("daily_total_limit"), t["min_per_day"])]
+    if e.has("combined_limit_active"):
+        settings += [{"entity": e("combined_limit_active"), "name": t["combined"]},
+                     _row_if(e("combined_limit_active"), "on", e("daily_combined_limit"),
+                             t["min_per_day_combined"])]
+    settings += [{"entity": e("play_week_mode"), "name": t["weekly_play"]},
+                 _row_if(e("play_week_mode"), "off", e("weekly_play_budget"), t["play_min_week"], negate=True),
+                 {"entity": e("daily_play_active"), "name": t["daily_play"]},
+                 _row_if(e("daily_play_active"), "on", e("daily_play_limit"), t["play_min_day"]),
+                 {"entity": e("time_up_action"), "name": t["time_up_action"]},
+                 {"type": "buttons", "entities": [
+                     {"entity": e("end_inactive_sessions"), "name": t["end_inactive"], "icon": "mdi:account-lock",
+                      "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
+                     {"entity": e("logout"), "name": t["logout"], "icon": "mdi:logout",
+                      "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]}]
+    return {"type": "vertical-stack", "cards": [
+        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account", "badges": [
+            {"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
+             "visibility": [_state(e("applying"), "on")]},
+            {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square", "show_state": True,
+             "visibility": [_state(e("playing"), "none", "state_not")]}]},
+        {"type": "markdown", "content": md},
+        _tiles(e, t),
+        {"type": "grid", "columns": 4, "square": False, "cards": [
+            {"type": "button", "name": name, "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
+            for obj, name, icon in buttons]},
+        {"type": "entities", "title": t["settings"], "state_color": True, "show_header_toggle": False,
+         "entities": settings}]}
+
+
+def _row_if(cond_entity: str, state: str, entity: str, name: str, negate: bool = False) -> dict:
+    return {"type": "conditional",
+            "conditions": [_state(cond_entity, state, "state_not" if negate else "state")],
+            "row": {"entity": entity, "name": name}}
+
+
+# --- Mushroom -----------------------------------------------------------------------------------
+
+def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
+    rest, play, presence = e("remaining_total"), e("remaining_play"), e("presence")
+    chips: list = [
+        {"type": "conditional", "conditions": [{"entity": e("applying"), "state": "on"}],
+         "chip": {"type": "template", "icon": "mdi:timer-sand", "icon_color": "amber", "content": t["applying"]}},
+        {"type": "conditional", "conditions": [{"entity": e("playing"), "state_not": "none"}],
+         "chip": {"type": "template", "icon": "mdi:gamepad-square", "icon_color": "blue",
+                  "content": f"{{{{ states('{e('playing')}') }}}}"}},
+        {"type": "template", "icon": "mdi:monitor", "content": f"{{{{ states('{e('total_today')}') }}}} {t['min_pc']}"}]
+    if e.has("phone_today"):
+        chips.append({"type": "template", "icon": "mdi:cellphone",
+                      "content": f"{{{{ states('{e('phone_today')}') }}}} {t['min_phone']}"})
+    chips.append({"type": "template", "icon": "mdi:gamepad-variant",
+                  "content": f"{{{{ states('{e('play_today')}') }}}} {t['min_play']}"})
+    status = {
+        "type": "custom:mushroom-template-card",
+        "primary": (f"{{% set rest = states('{rest}') %}}\n"
+                    f"{{{{ '{t['unlimited']}' if rest in {UNKNOWN} else rest ~ ' {t['left_today']}' }}}}"),
+        "secondary": (f"{_bound_by(e, t)}\n"
+                      f"{{% set play = states('{play}') %}}\n"
+                      f"{{{{ ('{t['bound_by']} ' ~ ns.name ~ ' · ') if ns.name else '' }}}}{t['play']} "
+                      f"{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}"),
+        "icon": (f"{{% set rest = states('{rest}') %}}\n"
+                 f"{{{{ 'mdi:timer-off-outline' if rest not in {UNKNOWN} and rest | int(0) == 0 "
+                 "else 'mdi:timer-sand' }}"),
+        "icon_color": (f"{{% set rest = states('{rest}') %}}\n"
+                       f"{{% if rest in {UNKNOWN} %}}grey{{% elif rest | int(0) == 0 %}}red"
+                       "{% elif rest | int(0) < 15 %}amber{% else %}green{% endif %}"),
+        "multiline_secondary": True,
+        "tap_action": {"action": "more-info", "entity": rest}}
+    links = {"type": "markdown",
+             "content": (f"{{% set w = state_attr('{presence}', 'where') or [] %}}\n"
+                         f"{{% for p in w if p.link %}}[🐧 {{{{ p.host }}}} {t['connect']}]({{{{ p.link }}}})"
+                         "{% if not loop.last %} · {% endif %}{% endfor %}"),
+             "visibility": [_state(presence, "not logged in", "state_not")]}
+    play_chips = [("adjust_plus_15", "mdi:plus", "15 min"), ("adjust_minus_15", "mdi:minus", "15 min"),
+                  ("play_plus_15", "mdi:gamepad-variant", "+15"),
+                  ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
+    grid: list = [_mode(e("week_mode"), t["weekly_limit"], "mdi:calendar-week", t),
+                  _number(e("weekly_total_budget"), t["min_week"], "mdi:calendar-clock"),
+                  _switch(e("daily_limit_active"), t["daily_limit"]),
+                  _number(e("daily_total_limit"), t["min_day"], "mdi:clock-outline")]
+    if e.has("combined_limit_active"):
+        grid += [_switch(e("combined_limit_active"), t["combined"]),
+                 _number(e("daily_combined_limit"), t["min_day"], "mdi:clock-outline")]
+    grid += [_mode(e("play_week_mode"), t["weekly_play"], "mdi:gamepad-variant", t),
+             _number(e("weekly_play_budget"), t["min_week"], "mdi:calendar-clock"),
+             _switch(e("daily_play_active"), t["daily_play"]),
+             _number(e("daily_play_limit"), t["min_day"], "mdi:clock-outline"),
+             {"type": "custom:mushroom-select-card", "entity": e("time_up_action"), "name": t["time_up_action"],
+              "icon": "mdi:power"},
+             {"type": "custom:mushroom-template-card", "primary": t["sessions"],
+              "secondary": f"{{{{ states('{e('sessions')}') }}}} {t['open']}", "icon": "mdi:account-multiple",
+              "icon_color": f"{{{{ 'blue' if states('{e('sessions')}') | int(0) > 0 else 'grey' }}}}"},
+             {"type": "custom:mushroom-entity-card", "entity": e("end_inactive_sessions"),
+              "name": t["end_inactive"], "icon": "mdi:account-lock", "secondary_info": "none",
+              "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
+             {"type": "custom:mushroom-entity-card", "entity": e("logout"), "name": t["logout"],
+              "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none",
+              "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]
+    w_list = (f"{{% set w = state_attr('{presence}', 'where') or [] %}}\n"
+              f"{{% set de = {_where_states(t)} %}}\n"
+              "{% for p in w %}{{ p.host }} {{ de.get(p.state, p.state) }}{% if not loop.last %} · {% endif %}"
+              f"{{% else %}}{t['nowhere']}{{% endfor %}}")
+    return {"type": "vertical-stack", "cards": [
+        {"type": "custom:mushroom-title-card", "title": t["title"].format(kid=kid), "subtitle": w_list},
+        {"type": "custom:mushroom-chips-card", "alignment": "start", "chips": chips},
+        status,
+        links,
+        _tiles(e, t),
+        {"type": "custom:mushroom-chips-card", "alignment": "center", "chips": [
+            {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
+            for obj, icon, content in play_chips]},
+        {"type": "custom:mushroom-title-card", "subtitle": t["settings"]},
+        {"type": "grid", "columns": 2, "square": False, "cards": grid}]}
+
+
+def _mode(entity: str, name: str, icon: str, t: dict) -> dict:
+    labels = "{" + ", ".join(f"'{k}': '{v}'" for k, v in t["modes"].items()) + "}"
+    return {"type": "custom:mushroom-template-card", "entity": entity, "primary": name,
+            "secondary": f"{{{{ {labels}.get(states('{entity}'), states('{entity}')) }}}}",
+            "icon": icon,
+            "icon_color": f"{{{{ 'amber' if is_state('{entity}', 'on') else 'grey' }}}}",
+            "tap_action": {"action": "perform-action", "perform_action": "select.select_next",
+                           "target": {"entity_id": entity}, "data": {"cycle": True}},
+            "hold_action": {"action": "more-info"}}
+
+
+def _number(entity: str, name: str, icon: str) -> dict:
+    return {"type": "custom:mushroom-number-card", "entity": entity, "name": name, "icon": icon,
+            "display_mode": "buttons"}
+
+
+def _switch(entity: str, name: str) -> dict:
+    return {"type": "custom:mushroom-entity-card", "entity": entity, "name": name, "icon_color": "amber",
+            "tap_action": {"action": "toggle"}}
+
+
+# --- YAML for the docs (stdlib only) -------------------------------------------------------------
+
+def to_yaml(node: object, indent: int = 0) -> str:
+    """Minimal block-style YAML for card dicts: dicts, lists, str, int, bool."""
+    return "".join(_emit(node, indent))
+
+
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z0-9_ .:/()+\-]*[A-Za-z0-9_.)]")
+_RESERVED = {"y", "n", "yes", "no", "on", "off", "true", "false", "null", "none"}
+
+
+def _scalar(v: object) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    s = str(v)
+    if _PLAIN.fullmatch(s) and ": " not in s and " #" not in s and s.lower() not in _RESERVED:
+        return s
+    return json.dumps(s, ensure_ascii=False)
+
+
+def _emit(node: object, ind: int):
+    pad = " " * ind
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(v, (dict, list)) and v:
+                yield f"{pad}{k}:\n"
+                yield from _emit(v, ind + 2)
+            elif isinstance(v, str) and "\n" in v:
+                yield f"{pad}{k}: |-\n"
+                for line in v.split("\n"):
+                    yield (f"{pad}  {line}\n" if line else "\n")
+            else:
+                yield f"{pad}{k}: {_scalar(v) if not isinstance(v, (dict, list)) else ('{}' if isinstance(v, dict) else '[]')}\n"
+    elif isinstance(node, list):
+        for item in node:
+            if isinstance(item, dict) and item:
+                lines = list(_emit(item, ind + 2))
+                first = lines[0]
+                yield f"{pad}- {first[ind + 2:]}"
+                yield from lines[1:]
+            else:
+                yield f"{pad}- {_scalar(item)}\n"
+    else:
+        yield f"{pad}{_scalar(node)}\n"

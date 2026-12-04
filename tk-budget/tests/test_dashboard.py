@@ -1,0 +1,175 @@
+import json
+import sys
+import types
+
+import pytest
+
+from tk_budget import cards, dashboard
+
+
+class FakeHa:
+    """HA WebSocket API stand-in: entity registry plus storage dashboards."""
+
+    def __init__(self, kids=("kid-a",), dashboards=None):
+        self.registry = []
+        for kid in kids:
+            for obj, eid in cards.default_ids(kid, phone=False).items():
+                self.registry.append({"platform": "mqtt", "unique_id": f"tk_{kid}_{obj}", "entity_id": eid})
+        self.dashboards = dashboards if dashboards is not None else {}
+        self.configs = {}
+        self.calls = []
+
+    def __call__(self, type_, **kw):
+        self.calls.append(type_)
+        if type_ == "config/entity_registry/list":
+            return self.registry
+        if type_ == "lovelace/dashboards/list":
+            return [{"url_path": u, **d} for u, d in self.dashboards.items()]
+        if type_ == "lovelace/dashboards/create":
+            self.dashboards[kw["url_path"]] = kw
+            return kw
+        if type_ == "lovelace/config":
+            if kw["url_path"] not in self.configs:
+                raise dashboard.HaError("config_not_found")
+            return self.configs[kw["url_path"]]
+        if type_ == "lovelace/config/save":
+            self.configs[kw["url_path"]] = kw["config"]
+            return None
+        raise AssertionError(type_)
+
+
+def test_creates_dashboard_with_one_card_per_kid():
+    ha = FakeHa(kids=("kid-a", "kid-b"))
+    res = dashboard.sync(ha, ["kid-a", "kid-b"], style="mushroom", lang="de")
+    assert res.added == ["kid-a", "kid-b"] and res.missing == []
+    d = ha.dashboards[dashboard.URL_PATH]
+    assert d["title"] == "Bildschirmzeit" and d["show_in_sidebar"] is True
+    view = ha.configs[dashboard.URL_PATH]["views"][0]
+    titles = [c["cards"][0]["title"] for c in view["cards"]]
+    assert titles == ["Bildschirmzeit kid-a", "Bildschirmzeit kid-b"]
+
+
+def test_unchanged_config_is_not_saved_again():
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"])
+    ha.calls.clear()
+    res = dashboard.sync(ha, ["kid-a"])
+    assert "lovelace/config/save" not in ha.calls and "lovelace/dashboards/create" not in ha.calls
+    assert res.changed is False
+
+
+def test_kid_without_entities_is_reported_and_skipped():
+    ha = FakeHa(kids=("kid-a",))
+    res = dashboard.sync(ha, ["kid-a", "kid-z"])
+    assert res.added == ["kid-a"] and res.missing == ["kid-z"]
+    assert len(ha.configs[dashboard.URL_PATH]["views"][0]["cards"]) == 1
+
+
+def test_uses_entity_ids_from_registry():
+    ha = FakeHa()
+    for e in ha.registry:
+        if e["unique_id"] == "tk_kid-a_adjust_plus_15":
+            e["entity_id"] = "button.screen_time_kid_a_15_min"
+    dashboard.sync(ha, ["kid-a"], style="builtin")
+    assert "button.screen_time_kid_a_15_min" in repr(ha.configs[dashboard.URL_PATH])
+
+
+def test_no_kids_touches_nothing():
+    ha = FakeHa()
+    res = dashboard.sync(ha, [])
+    assert ha.calls == [] and res.changed is False
+
+
+def test_title_follows_language_unless_set():
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"], lang="en")
+    assert ha.dashboards[dashboard.URL_PATH]["title"] == "Screen time"
+    ha2 = FakeHa()
+    dashboard.sync(ha2, ["kid-a"], title="Kids")
+    assert ha2.dashboards[dashboard.URL_PATH]["title"] == "Kids"
+
+
+def test_existing_dashboard_is_reused():
+    ha = FakeHa(dashboards={dashboard.URL_PATH: {"title": "old"}})
+    dashboard.sync(ha, ["kid-a"])
+    assert "lovelace/dashboards/create" not in ha.calls
+    assert dashboard.URL_PATH in ha.configs
+
+
+def test_invalid_style_raises():
+    with pytest.raises(ValueError):
+        dashboard.sync(FakeHa(), ["kid-a"], style="fancy")
+
+
+# --- background keeper and WebSocket client ------------------------------------------------------
+
+class Closing(FakeHa):
+    closed = 0
+
+    def close(self):
+        self.closed += 1
+
+
+def test_keeper_logs_errors_once_and_recovers(caplog):
+    ha = Closing()
+    fail = [True]
+
+    def connect():
+        if fail[0]:
+            raise OSError("connection refused")
+        return ha
+
+    k = dashboard.DashboardKeeper(["kid-a"], "builtin", "en", None, connect)
+    caplog.set_level("INFO")
+    assert k.run_once() is None and k.run_once() is None
+    assert sum("dashboard update failed" in r.message for r in caplog.records) == 1
+    fail[0] = False
+    res = k.run_once()
+    assert res.added == ["kid-a"] and ha.closed == 1
+    assert any("cards for kid-a" in r.message for r in caplog.records)
+
+
+def test_keeper_without_kids_does_not_connect():
+    k = dashboard.DashboardKeeper([], "builtin", "en", None, connect=lambda: pytest.fail("connected"))
+    assert k.run_once() is None
+
+
+class FakeSocket:
+    def __init__(self, replies):
+        self.replies = [json.dumps(r) for r in replies]
+        self.sent = []
+
+    def recv(self):
+        return self.replies.pop(0)
+
+    def send(self, s):
+        self.sent.append(json.loads(s))
+
+    def close(self):
+        pass
+
+
+def ws_with(monkeypatch, replies):
+    sock = FakeSocket(replies)
+    monkeypatch.setitem(sys.modules, "websocket", types.SimpleNamespace(create_connection=lambda url, timeout: sock))
+    return sock
+
+
+def test_ws_auth_and_call(monkeypatch):
+    sock = ws_with(monkeypatch, [{"type": "auth_required"}, {"type": "auth_ok"},
+                                 {"type": "event", "id": 9},
+                                 {"id": 1, "type": "result", "success": True, "result": [1, 2]},
+                                 {"id": 2, "type": "result", "success": False,
+                                  "error": {"code": "config_not_found", "message": "No config"}}])
+    ws = dashboard.HaWebSocket("tok")
+    assert sock.sent[0] == {"type": "auth", "access_token": "tok"}
+    assert ws("lovelace/dashboards/list") == [1, 2]
+    assert sock.sent[1] == {"id": 1, "type": "lovelace/dashboards/list"}
+    with pytest.raises(dashboard.HaError, match="config_not_found"):
+        ws("lovelace/config", url_path="screen-time")
+
+
+def test_ws_auth_failure(monkeypatch):
+    ws_with(monkeypatch, [{"type": "auth_required"}, {"type": "auth_invalid", "message": "bad token"}])
+    with pytest.raises(dashboard.HaError, match="bad token"):
+        dashboard.HaWebSocket("tok")

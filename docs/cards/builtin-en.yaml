@@ -1,0 +1,243 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Screen time kid-a
+    icon: mdi:monitor-account
+    badges:
+      - type: entity
+        entity: binary_sensor.tk_kid_a_applying
+        icon: mdi:timer-sand
+        color: amber
+        visibility:
+          - condition: state
+            entity: binary_sensor.tk_kid_a_applying
+            state: "on"
+      - type: entity
+        entity: sensor.tk_kid_a_playing
+        icon: mdi:gamepad-square
+        show_state: true
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_playing
+            state_not: "none"
+  - type: markdown
+    content: |-
+      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
+      {% set play = states('sensor.tk_kid_a_remaining_play') %}
+      {% set ns = namespace(name='', low=none) %}
+      {% for n, e in [('Week', 'sensor.tk_kid_a_week_left_pct'), ('Daily limit', 'sensor.tk_kid_a_today_left_pct'), ('PC + phone', 'sensor.tk_kid_a_combined_left_pct')] %}
+      {% set r = state_attr(e, 'remaining_min') %}
+      {% if states(e) not in ['unknown', 'unavailable'] and r is not none and (ns.low is none or r < ns.low) %}{% set ns.low = r %}{% set ns.name = n %}{% endif %}
+      {% endfor %}
+      {% if rest in ['unknown', 'unavailable'] %}
+      # unlimited
+      no PC limit on
+      {% else %}
+      # {{ rest }} min
+      left today on the PC{% if ns.name %} · limited by **{{ ns.name }}**{% endif %}
+      {% if rest | int(0) == 0 %}
+      <ha-alert alert-type="warning">Time is up</ha-alert>
+      {% endif %}
+      {% endif %}
+
+      🎮 Play: **{{ 'unlimited' if play in ['unknown', 'unavailable'] else play ~ ' min' }}**
+
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% set de = {'active': 'active', 'locked': 'locked', 'away': 'away', 'none': 'logged in'} %}
+      {% if w | count == 0 %}💤 not logged in{% endif %}
+      {% for p in w %}
+      🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}{% if p.link %} · [connect]({{ p.link }}){% endif %}
+      {% endfor %}
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_week_left_pct
+          name: Week
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_today_left_pct
+          name: Today
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_combined_left_pct
+          name: PC + phone
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_week_left_pct
+          name: Play week
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_today_left_pct
+          name: Play today
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+  - type: grid
+    columns: 4
+    square: false
+    cards:
+      - type: button
+        name: "+15"
+        icon: mdi:plus-circle-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_plus_15
+      - type: button
+        name: "−15"
+        icon: mdi:minus-circle-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_minus_15
+      - type: button
+        name: Play +15
+        icon: mdi:gamepad-variant
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_plus_15
+      - type: button
+        name: "Play −15"
+        icon: mdi:gamepad-variant-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_minus_15
+  - type: entities
+    title: Settings
+    state_color: true
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_week_mode
+        name: Weekly limit
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state_not: "off"
+        row:
+          entity: number.tk_kid_a_weekly_total_budget
+          name: Minutes per week
+      - entity: switch.tk_kid_a_daily_limit_active
+        name: Daily limit
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_total_limit
+          name: Minutes per day
+      - entity: switch.tk_kid_a_combined_limit_active
+        name: PC + phone
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_combined_limit
+          name: Minutes per day (PC + phone)
+      - entity: select.tk_kid_a_play_week_mode
+        name: Weekly play
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state_not: "off"
+        row:
+          entity: number.tk_kid_a_weekly_play_budget
+          name: Play minutes per week
+      - entity: switch.tk_kid_a_daily_play_active
+        name: Daily play
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_play_limit
+          name: Play minutes per day
+      - entity: select.tk_kid_a_time_up_action
+        name: When time is up
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_end_inactive_sessions
+            name: End inactive
+            icon: mdi:account-lock
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_end_inactive_sessions
+              confirmation:
+                text: "End kid-a's locked sessions on all PCs?"
+          - entity: button.tk_kid_a_logout
+            name: Log out everywhere
+            icon: mdi:logout
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_logout
+              confirmation:
+                text: "Log kid-a out on all PCs? Unsaved work is lost."

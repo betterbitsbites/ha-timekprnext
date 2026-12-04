@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Regenerate docs/cards/ (example dashboard cards for the placeholder kid) from tk_budget.cards."""
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(root / "tk-budget"), str(root / "tk-budget" / "vendor")]
+from tk_budget import cards  # noqa: E402
+
+out = root / "docs" / "cards"
+out.mkdir(parents=True, exist_ok=True)
+ids = cards.default_ids("kid-a", phone=True)
+for style in cards.STYLES:
+    for lang in cards.LANGS:
+        (out / f"{style}-{lang}.yaml").write_text(cards.to_yaml(cards.card("kid-a", ids.get, style, lang)))
+        print(f"wrote docs/cards/{style}-{lang}.yaml")

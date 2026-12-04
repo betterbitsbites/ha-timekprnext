@@ -1,0 +1,243 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Bildschirmzeit kid-a
+    icon: mdi:monitor-account
+    badges:
+      - type: entity
+        entity: binary_sensor.tk_kid_a_applying
+        icon: mdi:timer-sand
+        color: amber
+        visibility:
+          - condition: state
+            entity: binary_sensor.tk_kid_a_applying
+            state: "on"
+      - type: entity
+        entity: sensor.tk_kid_a_playing
+        icon: mdi:gamepad-square
+        show_state: true
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_playing
+            state_not: "none"
+  - type: markdown
+    content: |-
+      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
+      {% set play = states('sensor.tk_kid_a_remaining_play') %}
+      {% set ns = namespace(name='', low=none) %}
+      {% for n, e in [('Woche', 'sensor.tk_kid_a_week_left_pct'), ('Tageslimit', 'sensor.tk_kid_a_today_left_pct'), ('PC + Handy', 'sensor.tk_kid_a_combined_left_pct')] %}
+      {% set r = state_attr(e, 'remaining_min') %}
+      {% if states(e) not in ['unknown', 'unavailable'] and r is not none and (ns.low is none or r < ns.low) %}{% set ns.low = r %}{% set ns.name = n %}{% endif %}
+      {% endfor %}
+      {% if rest in ['unknown', 'unavailable'] %}
+      # unbegrenzt
+      kein PC-Limit aktiv
+      {% else %}
+      # {{ rest }} min
+      heute noch am PC{% if ns.name %} · begrenzt durch **{{ ns.name }}**{% endif %}
+      {% if rest | int(0) == 0 %}
+      <ha-alert alert-type="warning">Zeit aufgebraucht</ha-alert>
+      {% endif %}
+      {% endif %}
+
+      🎮 Playtime: **{{ 'unbegrenzt' if play in ['unknown', 'unavailable'] else play ~ ' min' }}**
+
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% set de = {'active': 'aktiv', 'locked': 'gesperrt', 'away': 'weggeschaltet', 'none': 'angemeldet'} %}
+      {% if w | count == 0 %}💤 nirgends angemeldet{% endif %}
+      {% for p in w %}
+      🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}{% if p.link %} · [aufschalten]({{ p.link }}){% endif %}
+      {% endfor %}
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_week_left_pct
+          name: Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_today_left_pct
+          name: Heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_combined_left_pct
+          name: PC + Handy
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_week_left_pct
+          name: Playtime Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_today_left_pct
+          name: Playtime heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+  - type: grid
+    columns: 4
+    square: false
+    cards:
+      - type: button
+        name: "+15"
+        icon: mdi:plus-circle-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_plus_15
+      - type: button
+        name: "−15"
+        icon: mdi:minus-circle-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_adjust_minus_15
+      - type: button
+        name: Playtime +15
+        icon: mdi:gamepad-variant
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_plus_15
+      - type: button
+        name: "Playtime −15"
+        icon: mdi:gamepad-variant-outline
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_minus_15
+  - type: entities
+    title: Einstellungen
+    state_color: true
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_week_mode
+        name: Wochenlimit
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state_not: "off"
+        row:
+          entity: number.tk_kid_a_weekly_total_budget
+          name: Minuten pro Woche
+      - entity: switch.tk_kid_a_daily_limit_active
+        name: Tageslimit
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_total_limit
+          name: Minuten pro Tag
+      - entity: switch.tk_kid_a_combined_limit_active
+        name: PC + Handy
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_combined_limit
+          name: Minuten pro Tag (PC + Handy)
+      - entity: select.tk_kid_a_play_week_mode
+        name: Playtime Woche
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state_not: "off"
+        row:
+          entity: number.tk_kid_a_weekly_play_budget
+          name: Playtime-Minuten pro Woche
+      - entity: switch.tk_kid_a_daily_play_active
+        name: Playtime Tag
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        row:
+          entity: number.tk_kid_a_daily_play_limit
+          name: Playtime-Minuten pro Tag
+      - entity: select.tk_kid_a_time_up_action
+        name: Bei Zeitende
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_end_inactive_sessions
+            name: Inaktive beenden
+            icon: mdi:account-lock
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_end_inactive_sessions
+              confirmation:
+                text: "Gesperrte Sitzungen von kid-a auf allen PCs beenden?"
+          - entity: button.tk_kid_a_logout
+            name: "Überall abmelden"
+            icon: mdi:logout
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_logout
+              confirmation:
+                text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."

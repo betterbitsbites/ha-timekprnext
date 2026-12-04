@@ -5,7 +5,7 @@ FROM ${BUILD_FROM}
 
 RUN apk add --no-cache python3 py3-pip \
     && python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir "paho-mqtt>=2.0,<3"
+    && /opt/venv/bin/pip install --no-cache-dir "paho-mqtt>=2.0,<3" "websocket-client>=1.6,<2"
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONPATH="/app" \

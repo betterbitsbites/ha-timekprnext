@@ -1,0 +1,35 @@
+configuration:
+  db_path:
+    name: Datenbank
+    description: /data/tk-budget.db lassen (dort liegt die Statistik; sie ist in Add-on-Backups enthalten).
+  familylink:
+    name: Google Family Link
+    description: Kinder mit Family-Link-Sensor für die Handyzeit (kid = Linux-Benutzername, entity = der Sensor).
+  link_port:
+    name: Link-Port (im Add-on)
+    description: Auf 8099 lassen; den Port auf dem Host unter Netzwerk ändern.
+  link_base_url:
+    name: Link-Adresse
+    description: Wie deine Geräte die Aufschalt-Links erreichen, z. B. http://homeassistant.local:8199. Leer = nur Pfad.
+  dashboard_kids:
+    name: Zum Dashboard hinzufügen
+    description: Kinder (Linux-Benutzernamen), die eine Karte im Dashboard „Bildschirmzeit“ bekommen. Das Add-on legt es an und hält es aktuell; Änderungen von Hand dort werden überschrieben.
+  dashboard_style:
+    name: Kartenstil
+    description: builtin = Bordmittel von Home Assistant; mushroom = braucht Mushroom (HACS).
+  dashboard_language:
+    name: Kartensprache
+  dashboard_title:
+    name: Dashboard-Titel
+    description: Leer = „Bildschirmzeit“ bzw. „Screen time“ je nach Kartensprache.
+  broker_host:
+    name: MQTT-Broker
+    description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.
+  broker_port:
+    name: MQTT-Port
+  broker_user:
+    name: MQTT-Benutzer
+  broker_password:
+    name: MQTT-Passwort
+network:
+  8099/tcp: Weiterleitung der Aufschalt-Links fürs Dashboard
