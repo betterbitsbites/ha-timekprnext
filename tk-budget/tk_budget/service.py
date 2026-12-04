@@ -244,7 +244,7 @@ class BudgetService:
                 return
             minutes = max(0, min(discovery.MAX_DAILY_MIN, minutes))
             self._store.set_setting(kid, key, str(minutes))
-        elif key == discovery.WEEK_PAUSED_KEY:
+        elif key in (discovery.WEEK_PAUSED_KEY, discovery.PLAY_WEEK_PAUSED_KEY):
             if payload not in ("ON", "OFF"):
                 log.warning("ignoring %s %r", key, payload)
                 return
@@ -387,7 +387,9 @@ class BudgetService:
         rem = eff if limited else week_lim.remaining_s
         play_week_min = int(self._store.get_setting(kid, "weekly_play_min", "0") or 0)  # unset = 0: fail closed
         play_day_min = int(self._store.get_setting(kid, "daily_play_min", "0") or 0)
-        play_week_on = self._store.get_setting(kid, discovery.PLAY_WEEK_KEY) == "ON"
+        play_week_switch = self._store.get_setting(kid, discovery.PLAY_WEEK_KEY) == "ON"
+        play_week_paused = self._store.get_setting(kid, discovery.PLAY_WEEK_PAUSED_KEY) == week
+        play_week_on = play_week_switch and not play_week_paused
         play_day_on = self._store.get_setting(kid, discovery.PLAY_DAY_KEY) == "ON"
         play_today_s = capped_play_s(self._store.play_daily_totals(kid, day), totals)
         play_week_s = self._play_week_s(kid, week, today)
@@ -433,7 +435,8 @@ class BudgetService:
                                  "remaining_s": lim.remaining_s, "pct": lim.pct}
                        for lim in (week_lim, day_lim, comb_lim, play_week_lim, play_day_lim)},
             "play_limited": play_limited,
-            "play_week_limited": play_week_on,
+            "play_week_limited": play_week_switch,
+            "play_week_paused": play_week_paused,
             "play_daily_limited": play_day_on,
             "weekly_play_min": play_week_min,
             "daily_play_min": play_day_min,

@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 30
+    assert len(ents) == 31
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -238,6 +238,7 @@ def test_discovery_has_all_entities():
         "tk_kid-a_presence": "sensor",
         "tk_kid-a_playing": "sensor",
         "tk_kid-a_week_paused": "switch",
+        "tk_kid-a_play_week_paused": "switch",
     }
     for uid, component in expected.items():
         topic, payload = by_id[uid]
@@ -1034,3 +1035,66 @@ def test_week_paused_entity():
     assert p["command_topic"] == discovery.set_topic(KID, "week_paused")
     assert (p["payload_on"], p["payload_off"]) == ("ON", "OFF")
     assert "value_json.week_paused" in p["value_template"]
+
+
+# --- weekly play limit off for this week --------------------------------------------------------
+
+def pause_play_week(bus, on="ON"):
+    bus.publish(discovery.set_topic(KID, "play_week_paused"), on)
+
+
+def test_play_week_paused_lifts_only_the_weekly_play_limit(env):
+    bus, *_ = env
+    set_play(bus, weekly=60, daily=120)
+    play_report(bus, "pc1", 3600, play_day_s=600, total_s=3600)
+    assert remaining(bus).play_s == 0
+    rev = state(bus)["rev"]
+    pause_play_week(bus)
+    r = remaining(bus)
+    assert r.play_limited and r.play_s == 7200 - 600  # the daily play limit still binds
+    st = state(bus)
+    assert st["play_week_paused"] is True and st["play_week_limited"] is True
+    assert st["limits"]["play_week"]["on"] is False and st["rev"] == rev + 1
+    assert r.limited and r.total_s == 36000 - 3600  # the total is untouched
+
+
+def test_play_week_paused_only_limit_means_unlimited_play(env):
+    bus, *_ = env
+    set_play(bus, weekly=60)
+    play_report(bus, "pc1", 3600)
+    pause_play_week(bus)
+    assert (remaining(bus).play_limited, remaining(bus).play_s) == (False, 0)
+
+
+def test_play_week_paused_ends_with_the_week(env):
+    bus, store, clock, svc = env
+    set_play(bus, weekly=60)
+    play_report(bus, "pc1", 3600)
+    pause_play_week(bus)
+    assert not remaining(bus).play_limited
+    clock.set(clock.now() + timedelta(days=7))
+    svc.tick()
+    r = remaining(bus)
+    assert r.play_limited and r.play_s == 3600
+    assert state(bus)["play_week_paused"] is False
+
+
+def test_play_week_paused_off_again_and_bad_payload(env):
+    bus, *_ = env
+    set_play(bus, weekly=60)
+    play_report(bus, "pc1", 3600)
+    pause_play_week(bus)
+    pause_play_week(bus, "OFF")
+    assert remaining(bus).play_limited and remaining(bus).play_s == 0
+    rev = state(bus)["rev"]
+    pause_play_week(bus, "maybe")
+    assert state(bus)["play_week_paused"] is False and state(bus)["rev"] == rev
+
+
+def test_play_week_paused_entity():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    t, p = by_id["tk_kid-a_play_week_paused"]
+    assert t == "homeassistant/switch/tk_kid-a/play_week_paused/config"
+    assert p["name"] == "Weekly play limit off this week" and p["icon"] == "mdi:gamepad-variant-outline"
+    assert p["command_topic"] == discovery.set_topic(KID, "play_week_paused")
+    assert "value_json.play_week_paused" in p["value_template"]
