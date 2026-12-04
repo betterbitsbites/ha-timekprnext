@@ -51,6 +51,8 @@ Each limit is a number plus a switch; a limit applies only while its switch is o
 
 Per limit there is a sensor "Remaining this week / today / combined" (minutes) and a percent sensor "Week left / Today left / Combined left" (state: percent of that limit left, unknown while the limit is off; attributes `remaining_min` and `limit_min`). The +15 / −15 min buttons add to this week's and today's allowance only; they do not change the saved limits.
 
+The switch "Weekly limit off this week" lifts the weekly limit until the end of the current week (Sunday 24:00); from Monday on it binds again by itself, and the switch shows off. "Weekly limit active" stays on meanwhile, and the daily and combined limits still bind. The percent sensor "Week left" is unknown while the pause lasts.
+
 ### Play time (optional)
 
 A separate play budget per kid: weekly and daily play limits, each with its own number and switch (default off), plus "Play +15 / −15 min" buttons, "Play time today", "Remaining play" and the percent sensors "Play week left / Play today left". Play is capped by the total: the effective remaining play time is never more than "Remaining total".
@@ -117,6 +119,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to add-on 0.8.0
+
+New switch "Weekly limit off this week" (see Limits). Add-on only; agents need no update.
 
 ### Upgrade to add-on 0.7.0 / agent 0.4.0
 

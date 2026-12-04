@@ -244,6 +244,12 @@ class BudgetService:
                 return
             minutes = max(0, min(discovery.MAX_DAILY_MIN, minutes))
             self._store.set_setting(kid, key, str(minutes))
+        elif key == discovery.WEEK_PAUSED_KEY:
+            if payload not in ("ON", "OFF"):
+                log.warning("ignoring %s %r", key, payload)
+                return
+            # stores the week it applies to: from the next week on the weekly limit binds again
+            self._store.set_setting(kid, key, self._week() if payload == "ON" else "")
         elif key in (discovery.LIMIT_KEY, discovery.DAILY_KEY, discovery.PLAY_WEEK_KEY,
                      discovery.PLAY_DAY_KEY) or (
                 key == discovery.COMBINED_KEY and kid in self._phone_kids):
@@ -364,7 +370,9 @@ class BudgetService:
         daily_min = int(self._store.get_setting(kid, "daily_total_min", "0") or 0)  # unset = 0: fail closed
         week_adj = self._store.get_adjustment_s(kid, week)
         day_adj = self._store.get_day_adjustment_s(kid, day)
-        week_on = self._limited(kid)
+        week_switch = self._limited(kid)
+        week_paused = self._store.get_setting(kid, discovery.WEEK_PAUSED_KEY) == week
+        week_on = week_switch and not week_paused
         day_on = self._store.get_setting(kid, discovery.DAILY_KEY) == "ON"
         totals = self._store.daily_totals(kid, day)
         today_s = sum(v for h, v in totals.items() if h != "_familylink")
@@ -412,7 +420,8 @@ class BudgetService:
             "weekly_total_min": budget,
             "daily_total_min": daily_min,
             "limited": limited,
-            "week_limited": week_on,
+            "week_limited": week_switch,
+            "week_paused": week_paused,
             "daily_limited": day_on,
             "adjustment_min": week_adj // 60,
             "remaining_s": rem,

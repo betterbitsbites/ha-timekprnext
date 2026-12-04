@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 29
+    assert len(ents) == 30
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -237,6 +237,7 @@ def test_discovery_has_all_entities():
         "tk_kid-a_applying": "binary_sensor",
         "tk_kid-a_presence": "sensor",
         "tk_kid-a_playing": "sensor",
+        "tk_kid-a_week_paused": "switch",
     }
     for uid, component in expected.items():
         topic, payload = by_id[uid]
@@ -964,3 +965,72 @@ def test_presence_entities():
     assert "value_json.presence" in p["value_template"] and "255" in p["value_template"]
     assert p["json_attributes_topic"] == discovery.state_topic(KID)
     assert "where" in p["json_attributes_template"]
+
+
+# --- weekly limit off for this week -----------------------------------------------------------
+
+def pause_week(bus, on="ON"):
+    bus.publish(discovery.set_topic(KID, "week_paused"), on)
+
+
+def test_week_paused_lifts_only_the_weekly_limit(env):
+    bus, *_ = env
+    report(bus, "pc1", 36000, day_s=0)  # week used up
+    assert remaining(bus).total_s == 0 and remaining(bus).limited
+    rev = state(bus)["rev"]
+    pause_week(bus)
+    r = remaining(bus)
+    assert (r.limited, r.total_s) == (False, 0)
+    st = state(bus)
+    assert st["week_paused"] is True and st["week_limited"] is True  # the weekly switch stays on
+    assert st["limits"]["week"]["on"] is False and st["rev"] == rev + 1
+
+
+def test_week_paused_other_limits_still_bind(env):
+    bus, *_ = env
+    set_daily(bus, 60)
+    report(bus, "pc1", 36000, day_s=600)
+    pause_week(bus)
+    r = remaining(bus)
+    assert (r.limited, r.total_s) == (True, 3000)
+
+
+def test_week_paused_ends_with_the_week(env):
+    bus, store, clock, svc = env
+    report(bus, "pc1", 36000, day_s=0)
+    pause_week(bus)
+    assert not remaining(bus).limited
+    clock.set(clock.now() + timedelta(days=6, hours=13))  # Sunday 23:00: still this week
+    svc.tick()
+    assert not remaining(bus).limited and state(bus)["week_paused"] is True
+    clock.set(clock.now() + timedelta(hours=2))  # Monday 01:00: a new week, a new budget
+    svc.tick()
+    r = remaining(bus)
+    assert r.limited and r.total_s == 36000
+    assert state(bus)["week_paused"] is False
+
+
+def test_week_paused_off_again(env):
+    bus, *_ = env
+    report(bus, "pc1", 36000, day_s=0)
+    pause_week(bus)
+    pause_week(bus, "OFF")
+    assert remaining(bus).limited and remaining(bus).total_s == 0
+    assert state(bus)["week_paused"] is False
+
+
+def test_week_paused_bad_payload_ignored(env):
+    bus, *_ = env
+    rev = state(bus)["rev"]
+    pause_week(bus, "maybe")
+    assert state(bus)["week_paused"] is False and state(bus)["rev"] == rev
+
+
+def test_week_paused_entity():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    t, p = by_id["tk_kid-a_week_paused"]
+    assert t == "homeassistant/switch/tk_kid-a/week_paused/config"
+    assert p["name"] == "Weekly limit off this week" and p["icon"] == "mdi:calendar-remove"
+    assert p["command_topic"] == discovery.set_topic(KID, "week_paused")
+    assert (p["payload_on"], p["payload_off"]) == ("ON", "OFF")
+    assert "value_json.week_paused" in p["value_template"]

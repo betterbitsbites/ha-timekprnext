@@ -17,6 +17,7 @@ DAILY_KEY = "daily_limit_active"  # "ON"/"OFF"; off (default) = no daily limit
 COMBINED_KEY = "combined_limit_active"  # "ON"/"OFF"; PC + phone daily limit (Family Link kids only)
 PLAY_WEEK_KEY = "play_limit_active"  # "ON"/"OFF"; weekly play-time limit
 PLAY_DAY_KEY = "daily_play_active"  # "ON"/"OFF"; daily play-time limit
+WEEK_PAUSED_KEY = "week_paused"  # "ON"/"OFF"; weekly limit off for the current week only
 MAX_DAILY_MIN = 24 * 60
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
@@ -189,6 +190,11 @@ def entities(kid: str) -> list[tuple[str, dict]]:
              json_attributes_topic=st,
              json_attributes_template="{{ {'where': value_json.where} | tojson }}")
     out.append((_topic("sensor", kid, "presence"), p))
+
+    p = _base(kid, "switch", WEEK_PAUSED_KEY, "Weekly limit off this week")
+    p.update(state_topic=st, command_topic=set_topic(kid, WEEK_PAUSED_KEY), payload_on="ON", payload_off="OFF",
+             value_template="{{ 'ON' if value_json.week_paused else 'OFF' }}", icon="mdi:calendar-remove")
+    out.append((_topic("switch", kid, WEEK_PAUSED_KEY), p))
 
     p = _base(kid, "sensor", "playing", "Playing")
     p.update(state_topic=st, icon="mdi:gamepad-square",
