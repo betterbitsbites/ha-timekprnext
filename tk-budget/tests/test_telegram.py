@@ -64,7 +64,7 @@ def test_send_message_payload():
     assert type_ == "call_service" and kw["domain"] == "telegram_bot" and kw["service"] == "send_message"
     assert kw["return_response"] is True
     data = kw["service_data"]
-    assert data["target"] == [111, 222] and data["message"] == SEND["text"]
+    assert data["chat_id"] == [111, 222] and data["message"] == SEND["text"]
     assert data["inline_keyboard"] == ["✅ 60:/tkb 7 60, ✅ 30:/tkb 7 30, ❌:/tkb 7 no"]
     assert "config_entry_id" not in data
     assert svc.recorded == [(7, 111, 5001), (7, 222, 5002)] and svc.notified == [7] and conn.closed
@@ -94,7 +94,7 @@ def test_edit_without_ids_sends_new_message():
     svc, w = worker(conn)
     w.send_once({"op": "edit", "request_id": 7, "text": "⌛ expired"})
     (_, kw), = conn.calls
-    assert kw["service"] == "send_message" and kw["service_data"]["target"] == [111, 222]
+    assert kw["service"] == "send_message" and kw["service_data"]["chat_id"] == [111, 222]
     assert "inline_keyboard" not in kw["service_data"]
 
 
@@ -102,7 +102,7 @@ def test_info_message():
     conn = FakeConn()
     svc, w = worker(conn)
     w.send_once({"op": "info", "text": "kid-a: 47 min …"})
-    assert conn.calls[0][1]["service_data"] == {"message": "kid-a: 47 min …", "target": [111, 222],
+    assert conn.calls[0][1]["service_data"] == {"message": "kid-a: 47 min …", "chat_id": [111, 222],
                                                 "parse_mode": "plain_text"}
 
 

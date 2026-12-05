@@ -50,7 +50,7 @@ class TelegramWorker:
         op = item["op"]
         if op == "send":
             keyboard = [", ".join(f"{label}:{data}" for label, data in item["buttons"])]
-            data = {"message": item["text"], "target": self._targets, "inline_keyboard": keyboard}
+            data = {"message": item["text"], "chat_id": self._targets, "inline_keyboard": keyboard}
             try:
                 result = self._call("send_message", data, response=True)
             except Exception as e:
@@ -64,7 +64,7 @@ class TelegramWorker:
             if "left" not in item:
                 item["left"] = [list(x) for x in self._service.request_messages(item["request_id"])]
                 if not item["left"]:  # message ids unknown (older HA): say it in a new message instead
-                    self._call("send_message", {"message": item["text"], "target": self._targets})
+                    self._call("send_message", {"message": item["text"], "chat_id": self._targets})
             while item["left"]:  # on a failure the item keeps only the messages still to edit
                 chat_id, message_id = item["left"][0]
                 try:
@@ -75,7 +75,7 @@ class TelegramWorker:
                         raise
                 item["left"].pop(0)
         elif op == "info":
-            self._call("send_message", {"message": item["text"], "target": self._targets})
+            self._call("send_message", {"message": item["text"], "chat_id": self._targets})
 
     def drain_once(self, block: bool = False) -> bool | None:
         """Send one queued item: True sent, False failed (requeued), None nothing queued."""
