@@ -10,16 +10,17 @@ import functools
 import json
 import logging
 import threading
-from collections.abc import Collection
-from datetime import timedelta
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
 from tk_protocol.payloads import Action, Applied, Cmd, Remaining, Sessions, Settings, Usage
 
-from . import discovery
-from .engine import UsageLedger, capped_play_s, effective, limit, week_key
+from . import bonus, discovery
+from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,44 @@ def _locked(fn):
         with self._lock:
             return fn(self, *args, **kwargs)
     return wrapper
+
+
+@dataclass
+class Snapshot:
+    """Everything the limits of one kid on one day depend on (also for past days: rollover, return)."""
+    week: str
+    day: str
+    budget: int
+    daily_min: int
+    week_adj: int
+    week_switch: bool
+    week_paused: bool
+    day_on: bool
+    today_s: int
+    phone_s: int
+    combined_min: int
+    combined_on: bool
+    week_lim: Limit
+    day_lim: Limit
+    comb_lim: Limit
+    limited: bool
+    eff: int
+    play_week_min: int
+    play_day_min: int
+    play_week_switch: bool
+    play_week_paused: bool
+    play_day_on: bool
+    play_today_s: int
+    play_week_s: int
+    play_week_lim: Limit
+    play_day_lim: Limit
+    play_limited: bool
+    play_rem: int  # smallest rest of the active play limits, also capped by the total limits
+    learn_today_s: int
+
+    @property
+    def rem(self) -> int:
+        return self.eff if self.limited else self.week_lim.remaining_s
 
 
 class BudgetService:
@@ -377,35 +416,47 @@ class BudgetService:
                 excess[host] = excess.get(host, 0) + max(0, p - day_total.get(host, 0))
         return capped_play_s({h: max(0, p - excess.get(h, 0)) for h, p in play.items()}, total)
 
-    def _publish(self, kid: str, force: bool) -> None:
-        today = self._clock.now().date()
+    def _setting(self, kid: str, key: str, default: str | None, settings: Mapping[str, str] | None) -> str | None:
+        if settings is not None and key in settings:
+            return settings[key]
+        return self._store.get_setting(kid, key, default)
+
+    def _snapshot(self, kid: str, today: date, settings: Mapping[str, str] | None = None) -> Snapshot:
+        """Limits of `kid` on `today`; `settings` overrides stored settings (a past week's snapshot)."""
+        def get(key: str, default: str | None = None) -> str | None:
+            return self._setting(kid, key, default, settings)
+
         day = today.isoformat()
         week = week_key(today)
-        budget = self._budget_min(kid)
-        daily_min = int(self._store.get_setting(kid, "daily_total_min", "0") or 0)  # unset = 0: fail closed
+        budget = int(get("weekly_total_min", "0") or 0)  # unset = 0: fail closed
+        daily_min = int(get("daily_total_min", "0") or 0)
         week_adj = self._store.get_adjustment_s(kid, week)
         day_adj = self._store.get_day_adjustment_s(kid, day)
-        week_switch = self._limited(kid)
-        week_paused = self._store.get_setting(kid, discovery.WEEK_PAUSED_KEY) == week
+        week_switch = get(discovery.LIMIT_KEY) == "ON"
+        week_paused = get(discovery.WEEK_PAUSED_KEY) == week
         week_on = week_switch and not week_paused
-        day_on = self._store.get_setting(kid, discovery.DAILY_KEY) == "ON"
+        day_on = get(discovery.DAILY_KEY) == "ON"
         totals = self._store.daily_totals(kid, day)
         today_s = sum(v for h, v in totals.items() if h != "_familylink")
         phone_s = totals.get("_familylink", 0) if kid in self._phone_kids else 0
-        combined_min = int(self._store.get_setting(kid, "combined_total_min", "0") or 0)
-        combined_on = (kid in self._phone_kids
-                       and self._store.get_setting(kid, discovery.COMBINED_KEY) == "ON")
-        week_lim = limit("week", week_on, budget, week_adj, self._ledger.used_s(kid, week))
-        day_lim = limit("day", day_on, daily_min, day_adj, today_s)
-        comb_lim = limit("combined", combined_on, combined_min, day_adj, today_s + phone_s)
+        combined_min = int(get("combined_total_min", "0") or 0)
+        combined_on = kid in self._phone_kids and get(discovery.COMBINED_KEY) == "ON"
+        week_days = [(today - timedelta(days=i)).isoformat() for i in range(today.weekday(), -1, -1)]
+        grants = self._store.learn_grants(kid, week_days)
+        learn_today = grants.get(day, 0)
+        used_by_day = {d: sum(v for h, v in self._store.daily_totals(kid, d).items() if h != "_familylink")
+                       for d in grants if d < day}
+        learn_week = bonus.learn_credit_s(grants, used_by_day, day)
+        week_lim = limit("week", week_on, budget, week_adj + learn_week, self._ledger.used_s(kid, week))
+        day_lim = limit("day", day_on, daily_min, day_adj + learn_today, today_s)
+        comb_lim = limit("combined", combined_on, combined_min, day_adj + learn_today, today_s + phone_s)
         limited, eff = effective([week_lim, day_lim, comb_lim])
-        rem = eff if limited else week_lim.remaining_s
-        play_week_min = int(self._store.get_setting(kid, "weekly_play_min", "0") or 0)  # unset = 0: fail closed
-        play_day_min = int(self._store.get_setting(kid, "daily_play_min", "0") or 0)
-        play_week_switch = self._store.get_setting(kid, discovery.PLAY_WEEK_KEY) == "ON"
-        play_week_paused = self._store.get_setting(kid, discovery.PLAY_WEEK_PAUSED_KEY) == week
+        play_week_min = int(get("weekly_play_min", "0") or 0)  # unset = 0: fail closed
+        play_day_min = int(get("daily_play_min", "0") or 0)
+        play_week_switch = get(discovery.PLAY_WEEK_KEY) == "ON"
+        play_week_paused = get(discovery.PLAY_WEEK_PAUSED_KEY) == week
         play_week_on = play_week_switch and not play_week_paused
-        play_day_on = self._store.get_setting(kid, discovery.PLAY_DAY_KEY) == "ON"
+        play_day_on = get(discovery.PLAY_DAY_KEY) == "ON"
         play_today_s = capped_play_s(self._store.play_daily_totals(kid, day), totals)
         play_week_s = self._play_week_s(kid, week, today)
         play_week_lim = limit("play_week", play_week_on, play_week_min,
@@ -415,7 +466,30 @@ class BudgetService:
         play_limited, play_rem = effective([play_week_lim, play_day_lim])
         if play_limited and limited:
             play_rem = min(play_rem, eff)
-        play_s = play_rem if play_limited else 0
+        return Snapshot(week, day, budget, daily_min, week_adj, week_switch, week_paused, day_on, today_s,
+                        phone_s, combined_min, combined_on, week_lim, day_lim, comb_lim, limited, eff,
+                        play_week_min, play_day_min, play_week_switch, play_week_paused, play_day_on,
+                        play_today_s, play_week_s, play_week_lim, play_day_lim, play_limited, play_rem,
+                        learn_today)
+
+    @_locked
+    def grant_learning(self, kid: str, minutes: int) -> None:
+        """Learning time for today: raises today's total limits only (spec: learning time)."""
+        self._store.add_learn_s(kid, self._clock.now().date().isoformat(), minutes * 60)
+        self._bump_rev(kid)
+        self._publish(kid, force=False)
+
+    def _publish(self, kid: str, force: bool) -> None:
+        s = self._snapshot(kid, self._clock.now().date())
+        week, day, budget, daily_min, week_adj = s.week, s.day, s.budget, s.daily_min, s.week_adj
+        week_switch, week_paused, day_on, today_s, phone_s = s.week_switch, s.week_paused, s.day_on, s.today_s, s.phone_s
+        combined_min, combined_on, limited, eff, rem = s.combined_min, s.combined_on, s.limited, s.eff, s.rem
+        week_lim, day_lim, comb_lim, play_week_lim, play_day_lim = (s.week_lim, s.day_lim, s.comb_lim,
+                                                                     s.play_week_lim, s.play_day_lim)
+        play_limited, play_week_switch, play_week_paused, play_day_on = (s.play_limited, s.play_week_switch,
+                                                                         s.play_week_paused, s.play_day_on)
+        play_week_min, play_day_min, play_today_s = s.play_week_min, s.play_day_min, s.play_today_s
+        play_s = s.play_rem if play_limited else 0
         rev = self._rev(kid)
         rem_json = Remaining(week=week, total_s=eff if limited else 0, limited=limited,
                              play_s=play_s, play_limited=play_limited, rev=rev).to_json()
@@ -458,6 +532,7 @@ class BudgetService:
             "play_today_s": play_today_s,
             "play_remaining_s": play_s,
             "time_up_action": self._time_up_action(kid),
+            "learn_today_min": s.learn_today_s // 60,
         }, sort_keys=True)
         if not force and self._last.get(kid) == (rem_json, state_json):
             return
