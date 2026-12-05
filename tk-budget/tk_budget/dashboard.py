@@ -81,7 +81,7 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
 
 def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
          title: str | None = None) -> SyncResult:
-    if style not in cards.STYLES:
+    if style not in cards.PARENT_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     if not kids:
         return SyncResult()

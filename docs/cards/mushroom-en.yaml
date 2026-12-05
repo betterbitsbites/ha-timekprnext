@@ -288,3 +288,58 @@ cards:
             entity_id: button.tk_kid_a_logout
           confirmation:
             text: "Log kid-a out on all PCs? Unsaved work is lost."
+  - type: custom:mushroom-title-card
+    subtitle: Bonus account
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-entity-card
+        entity: sensor.tk_kid_a_bonus
+        name: Bonus account
+        icon_color: green
+      - type: custom:mushroom-entity-card
+        entity: sensor.tk_kid_a_request
+        name: Request
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_direct_minutes
+        name: Minutes
+        icon: mdi:piggy-bank-outline
+        display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: text.tk_kid_a_direct_reason
+        name: Reason
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_bonus_book
+        name: Book
+        icon: mdi:plus-box
+        icon_color: green
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_bonus_book
+          confirmation:
+            text: "Book these minutes onto kid-a's bonus account?"
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_bonus_deduct
+        name: Deduct
+        icon: mdi:minus-box
+        icon_color: red
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_bonus_deduct
+          confirmation:
+            text: "Deduct these minutes from kid-a's bonus account?"
+  - type: markdown
+    title: Last bookings
+    content: |-
+      {% set b = state_attr('sensor.tk_kid_a_bonus', 'bookings') or [] %}
+      {% set k = {'credit': 'credit', 'direct': 'booked', 'deduct': 'deducted', 'redeem': 'redeemed', 'return': 'returned', 'rollover': 'week rest'} %}
+      {% for x in b[:5] %}
+      {{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · {{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}
+      {% else %}no bookings yet{% endfor %}

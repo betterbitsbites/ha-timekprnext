@@ -9,7 +9,7 @@ yaml = pytest.importorskip("yaml")
 jinja2 = pytest.importorskip("jinja2")
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "docs" / "cards"
-ENTITY_RE = re.compile(r"\b(?:sensor|binary_sensor|number|switch|select|button)\.[a-z0-9_]+")
+ENTITY_RE = re.compile(r"\b(?:sensor|binary_sensor|number|switch|select|button|text)\.[a-z0-9_]+")
 
 
 def strings(node):
@@ -36,7 +36,7 @@ def test_card_uses_only_existing_entities(style, lang, phone):
     used = {m for s in strings(c) for m in ENTITY_RE.findall(s)} - {"button.press", "select.select_next"}
     assert used <= set(ids.values())
     assert ("sensor.tk_kid_a_phone_today" in used) == (phone and style == "mushroom")
-    assert ("sensor.tk_kid_a_combined_left_pct" in used) == phone
+    assert ("sensor.tk_kid_a_combined_left_pct" in used) == (phone and style != "kid")
 
 
 @pytest.mark.parametrize("style", cards.STYLES)
@@ -56,7 +56,7 @@ SCENARIOS = {
 }
 
 
-@pytest.mark.parametrize("style", cards.STYLES)
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
 @pytest.mark.parametrize("lang", cards.LANGS)
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_templates_render(style, lang, scenario):
@@ -69,6 +69,8 @@ def test_templates_render(style, lang, scenario):
     def state_attr(e, a):
         if a == "where":
             return sc["where"]
+        if a == "bookings":
+            return BOOKINGS
         return 30 if a == "remaining_min" else None
 
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
@@ -80,12 +82,86 @@ def test_templates_render(style, lang, scenario):
         assert "82" in text and "http://homeassistant.local:8199/connect/kid-a/pc1" in text
     if scenario == "unlimited":
         assert cards.T[lang]["unlimited"] in text
+    assert "+30" in text and "helped" in text and "−20" in text
+
+
+BOOKINGS = [{"ts": "2026-11-16T18:02:11", "delta_min": 30, "kind": "credit", "reason": "helped", "by": "Parent A"},
+            {"ts": "2026-11-15T10:00:00", "delta_min": -20, "kind": "redeem", "reason": "", "by": "Parent B"}]
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_kid_card_has_no_templates(lang):
+    _, c = build("kid", lang, True)
+    assert not [s for s in strings(c) if "{{" in s or "{%" in s]
+
+    def conditions(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ("conditions", "visibility"):
+                    yield from v
+                yield from conditions(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from conditions(v)
+
+    conds = list(conditions(c))
+    assert conds and all(x.get("condition") == "state" for x in conds)
+
+
+def test_kid_card_controls_only_kid_controls():
+    from tk_budget import discovery
+    ids, c = build("kid", "en", True)
+    allowed = {ids[o] for o in discovery.KID_CONTROLS}
+
+    def controlled(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k.endswith("_action") and isinstance(v, dict) and v.get("action") != "more-info":
+                    yield from v.get("target", {}).get("entity_id", []) if isinstance(
+                        v.get("target", {}).get("entity_id"), list) else [v.get("target", {}).get("entity_id")]
+                yield from controlled(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from controlled(v)
+
+    pressed = set(controlled(c))
+    assert pressed and pressed <= allowed
+    rows = [r for x in c["cards"] if x.get("type") == "entities" for r in x["entities"]]
+    assert {r["entity"] for r in rows} <= allowed
+    tiles = {x.get("entity") for x in strings_cards(c) if x.get("type") == "tile"}
+    assert {ids[o] for o in ("remaining_total", "remaining_play", "bonus", "learn_today", "request")} <= tiles
+    assert all(x.get("tap_action", {"action": "more-info"})["action"] in ("more-info", "none")
+               for x in strings_cards(c) if x.get("type") == "tile")
+
+
+def strings_cards(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from strings_cards(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from strings_cards(v)
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_parent_cards_have_bonus_corner(style, lang):
+    ids, c = build(style, lang, False)
+    used = {m for s in strings(c) for m in ENTITY_RE.findall(s)}
+    for obj in ("bonus", "request", "direct_minutes", "direct_reason", "bonus_book", "bonus_deduct"):
+        assert ids[obj] in used, obj
+    nodes = list(strings_cards(c))
+    for obj in ("bonus_book", "bonus_deduct"):
+        actions = [n["tap_action"] for n in nodes if isinstance(n.get("tap_action"), dict)
+                   and n["tap_action"].get("target", {}).get("entity_id") == ids[obj]]
+        assert actions and all("confirmation" in a for a in actions), obj
 
 
 def test_german_mode_labels_and_amber_when_on():
     _, c = build("mushroom", "de", False)
-    grid = c["cards"][-1]["cards"]
-    mode = next(x for x in grid if x.get("entity") == "select.tk_kid_a_week_mode")
+    mode = next(x for x in strings_cards(c) if x.get("entity") == "select.tk_kid_a_week_mode"
+                and x.get("type") == "custom:mushroom-template-card")
     env = jinja2.Environment()
     for state, label, color in [("on", "an", "amber"), ("off this week", "diese Woche aus", "grey"), ("off", "aus", "grey")]:
         env.globals.update(states=lambda e, s=state: s, is_state=lambda e, v, s=state: s == v)

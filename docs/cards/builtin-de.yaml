@@ -241,3 +241,45 @@ cards:
                 entity_id: button.tk_kid_a_logout
               confirmation:
                 text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."
+  - type: entities
+    title: Bonuskonto
+    show_header_toggle: false
+    entities:
+      - entity: sensor.tk_kid_a_bonus
+        name: Bonuskonto
+      - entity: sensor.tk_kid_a_request
+        name: Anfrage
+      - entity: number.tk_kid_a_direct_minutes
+        name: Minuten
+      - entity: text.tk_kid_a_direct_reason
+        name: "Begründung"
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_bonus_book
+            name: Gutschreiben
+            icon: mdi:plus-box
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_bonus_book
+              confirmation:
+                text: "Diese Minuten auf das Bonuskonto von kid-a buchen?"
+          - entity: button.tk_kid_a_bonus_deduct
+            name: Abziehen
+            icon: mdi:minus-box
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_bonus_deduct
+              confirmation:
+                text: "Diese Minuten vom Bonuskonto von kid-a abziehen?"
+  - type: markdown
+    title: Letzte Buchungen
+    content: |-
+      {% set b = state_attr('sensor.tk_kid_a_bonus', 'bookings') or [] %}
+      {% set k = {'credit': 'Gutschrift', 'direct': 'gebucht', 'deduct': 'abgezogen', 'redeem': 'eingelöst', 'return': 'zurück', 'rollover': 'Wochenrest'} %}
+      {% for x in b[:5] %}
+      {{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · {{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}
+      {% else %}noch keine Buchungen{% endfor %}

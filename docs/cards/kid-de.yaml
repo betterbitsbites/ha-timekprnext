@@ -1,0 +1,71 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Bildschirmzeit kid-a
+    icon: mdi:monitor-account
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_total
+        name: "Heute übrig"
+        icon: mdi:timer-sand
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_total
+            state_not:
+              - unknown
+              - unavailable
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_play
+        name: "Playtime übrig"
+        icon: mdi:gamepad-variant
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_play
+            state_not:
+              - unknown
+              - unavailable
+      - type: tile
+        entity: sensor.tk_kid_a_bonus
+        name: Bonuskonto
+        icon: mdi:piggy-bank
+      - type: tile
+        entity: sensor.tk_kid_a_learn_today
+        name: Lernzeit heute
+        icon: mdi:school
+  - type: tile
+    entity: sensor.tk_kid_a_request
+    name: Anfrage
+    icon: mdi:hand-wave
+  - type: entities
+    title: Eltern fragen
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_request_kind
+        name: Art
+      - entity: number.tk_kid_a_request_minutes
+        name: Minuten
+      - entity: text.tk_kid_a_request_reason
+        name: "Begründung"
+      - type: button
+        entity: button.tk_kid_a_request_send
+        name: Senden
+        icon: mdi:send
+        action_name: Senden
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_request_send
+      - type: button
+        entity: button.tk_kid_a_request_withdraw
+        name: "Zurückziehen"
+        icon: mdi:undo
+        action_name: "Zurückziehen"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_request_withdraw

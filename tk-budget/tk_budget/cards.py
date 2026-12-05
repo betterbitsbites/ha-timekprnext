@@ -1,7 +1,8 @@
 """Dashboard cards for one kid, as Lovelace config dicts (no I/O).
 
 `card(kid, eid, style, lang)` builds one whole card element: `style` is "builtin" (HA's own cards
-only) or "mushroom" (needs Mushroom from HACS); `lang` is "en" or "de". `eid(obj)` maps a
+only), "mushroom" (needs Mushroom from HACS) or "kid" (the kid's own card: HA's own cards, no
+templates, so it works under ha-rbac); `lang` is "en" or "de". `eid(obj)` maps a
 discovery object (e.g. "remaining_total") to the entity id HA uses for it, or None if HA does not
 have it (Family Link entities exist only for mapped kids). Ids come from HA's entity registry, so
 cards also work for entities HA named before tk-budget set `default_entity_id`.
@@ -13,7 +14,8 @@ import json
 import re
 from typing import Callable
 
-STYLES = ("builtin", "mushroom")
+PARENT_STYLES = ("builtin", "mushroom")
+STYLES = PARENT_STYLES + ("kid",)
 LANGS = ("en", "de")
 
 EidFn = Callable[[str], "str | None"]
@@ -36,6 +38,14 @@ T = {
         "min_per_week": "Minutes per week", "min_per_day": "Minutes per day",
         "min_per_day_combined": "Minutes per day (PC + phone)", "play_min_week": "Play minutes per week",
         "play_min_day": "Play minutes per day",
+        "bonus": "Bonus account", "request": "Request", "learn_today": "Learning today", "minutes": "Minutes",
+        "reason": "Reason", "book": "Book", "deduct": "Deduct", "last_bookings": "Last bookings",
+        "no_bookings": "no bookings yet", "kind": "Kind", "send": "Send", "withdraw": "Withdraw",
+        "ask": "Ask your parents", "left_today_short": "Left today", "play_left": "Play left",
+        "confirm_book": "Book these minutes onto {kid}'s bonus account?",
+        "confirm_deduct": "Deduct these minutes from {kid}'s bonus account?",
+        "kinds": {"credit": "credit", "direct": "booked", "deduct": "deducted", "redeem": "redeemed",
+                  "return": "returned", "rollover": "week rest"},
     },
     "de": {
         "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "applying": "wird übertragen …",
@@ -55,6 +65,14 @@ T = {
         "min_per_week": "Minuten pro Woche", "min_per_day": "Minuten pro Tag",
         "min_per_day_combined": "Minuten pro Tag (PC + Handy)", "play_min_week": "Playtime-Minuten pro Woche",
         "play_min_day": "Playtime-Minuten pro Tag",
+        "bonus": "Bonuskonto", "request": "Anfrage", "learn_today": "Lernzeit heute", "minutes": "Minuten",
+        "reason": "Begründung", "book": "Gutschreiben", "deduct": "Abziehen", "last_bookings": "Letzte Buchungen",
+        "no_bookings": "noch keine Buchungen", "kind": "Art", "send": "Senden", "withdraw": "Zurückziehen",
+        "ask": "Eltern fragen", "left_today_short": "Heute übrig", "play_left": "Playtime übrig",
+        "confirm_book": "Diese Minuten auf das Bonuskonto von {kid} buchen?",
+        "confirm_deduct": "Diese Minuten vom Bonuskonto von {kid} abziehen?",
+        "kinds": {"credit": "Gutschrift", "direct": "gebucht", "deduct": "abgezogen", "redeem": "eingelöst",
+                  "return": "zurück", "rollover": "Wochenrest"},
     },
 }
 
@@ -87,7 +105,8 @@ def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict
         raise ValueError(f"unknown card style {style!r}")
     if lang not in LANGS:
         raise ValueError(f"unknown card language {lang!r}")
-    return (_mushroom if style == "mushroom" else _builtin)(kid, _Ids(eid), T[lang])
+    build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid}[style]
+    return build(kid, _Ids(eid), T[lang])
 
 
 class _Ids:
@@ -144,6 +163,18 @@ def _tiles(e: _Ids, t: dict) -> dict:
          "card": {"type": "tile", "entity": e(obj), "name": name, "state_content": "remaining_min",
                   "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
         for obj, name, cond in rows]}
+
+
+def _bookings_md(e: _Ids, t: dict) -> dict:
+    """Last 5 bonus bookings (parents' cards only: uses templates)."""
+    kinds = "{" + ", ".join(f"'{k}': '{v}'" for k, v in t["kinds"].items()) + "}"
+    return {"type": "markdown", "title": t["last_bookings"], "content": (
+        f"{{% set b = state_attr('{e('bonus')}', 'bookings') or [] %}}\n"
+        f"{{% set k = {kinds} %}}\n"
+        "{% for x in b[:5] %}\n"
+        "{{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · "
+        "{{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}\n"
+        f"{{% else %}}{t['no_bookings']}{{% endfor %}}")}
 
 
 def _where_states(t: dict) -> str:
@@ -211,7 +242,18 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
             {"type": "button", "name": name, "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
             for obj, name, icon in buttons]},
         {"type": "entities", "title": t["settings"], "state_color": True, "show_header_toggle": False,
-         "entities": settings}]}
+         "entities": settings},
+        {"type": "entities", "title": t["bonus"], "show_header_toggle": False, "entities": [
+            {"entity": e("bonus"), "name": t["bonus"]},
+            {"entity": e("request"), "name": t["request"]},
+            {"entity": e("direct_minutes"), "name": t["minutes"]},
+            {"entity": e("direct_reason"), "name": t["reason"]},
+            {"type": "buttons", "entities": [
+                {"entity": e("bonus_book"), "name": t["book"], "icon": "mdi:plus-box",
+                 "tap_action": _press(e("bonus_book"), t["confirm_book"].format(kid=kid))},
+                {"entity": e("bonus_deduct"), "name": t["deduct"], "icon": "mdi:minus-box",
+                 "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))}]}]},
+        _bookings_md(e, t)]}
 
 
 def _row_if(cond_entity: str, state: str, entity: str, name: str, negate: bool = False) -> dict:
@@ -296,7 +338,51 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
             {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
             for obj, icon, content in play_chips]},
         {"type": "custom:mushroom-title-card", "subtitle": t["settings"]},
-        {"type": "grid", "columns": 2, "square": False, "cards": grid}]}
+        {"type": "grid", "columns": 2, "square": False, "cards": grid},
+        {"type": "custom:mushroom-title-card", "subtitle": t["bonus"]},
+        {"type": "grid", "columns": 2, "square": False, "cards": [
+            {"type": "custom:mushroom-entity-card", "entity": e("bonus"), "name": t["bonus"],
+             "icon_color": "green"},
+            {"type": "custom:mushroom-entity-card", "entity": e("request"), "name": t["request"]},
+            _number(e("direct_minutes"), t["minutes"], "mdi:piggy-bank-outline"),
+            {"type": "custom:mushroom-entity-card", "entity": e("direct_reason"), "name": t["reason"]},
+            {"type": "custom:mushroom-entity-card", "entity": e("bonus_book"), "name": t["book"],
+             "icon": "mdi:plus-box", "icon_color": "green", "secondary_info": "none",
+             "tap_action": _press(e("bonus_book"), t["confirm_book"].format(kid=kid))},
+            {"type": "custom:mushroom-entity-card", "entity": e("bonus_deduct"), "name": t["deduct"],
+             "icon": "mdi:minus-box", "icon_color": "red", "secondary_info": "none",
+             "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))}]},
+        _bookings_md(e, t)]}
+
+
+# --- kid ----------------------------------------------------------------------------------------
+
+def _kid(kid: str, e: _Ids, t: dict) -> dict:
+    """The kid's own card: no templates and only `state` conditions (ha-rbac refuses the rest);
+    the only controls are discovery.KID_CONTROLS."""
+    unknown = ["unknown", "unavailable"]
+    tiles = [("remaining_total", t["left_today_short"], "mdi:timer-sand", True),
+             ("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
+             ("bonus", t["bonus"], "mdi:piggy-bank", False),
+             ("learn_today", t["learn_today"], "mdi:school", False)]
+    grid = []
+    for obj, name, icon, hide_unknown in tiles:
+        tile: dict = {"type": "tile", "entity": e(obj), "name": name, "icon": icon}
+        if hide_unknown:  # no limit on: nothing to show
+            tile["visibility"] = [_state(e(obj), unknown, "state_not")]
+        grid.append(tile)
+    return {"type": "vertical-stack", "cards": [
+        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account"},
+        {"type": "grid", "columns": 2, "square": False, "cards": grid},
+        {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave"},
+        {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
+            {"entity": e("request_kind"), "name": t["kind"]},
+            {"entity": e("request_minutes"), "name": t["minutes"]},
+            {"entity": e("request_reason"), "name": t["reason"]},
+            {"type": "button", "entity": e("request_send"), "name": t["send"], "icon": "mdi:send",
+             "action_name": t["send"], "tap_action": _press(e("request_send"))},
+            {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",
+             "action_name": t["withdraw"], "tap_action": _press(e("request_withdraw"))}]}]}
 
 
 def _mode(entity: str, name: str, icon: str, t: dict) -> dict:

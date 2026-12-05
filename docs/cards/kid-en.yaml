@@ -1,0 +1,71 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Screen time kid-a
+    icon: mdi:monitor-account
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_total
+        name: Left today
+        icon: mdi:timer-sand
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_total
+            state_not:
+              - unknown
+              - unavailable
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_play
+        name: Play left
+        icon: mdi:gamepad-variant
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_play
+            state_not:
+              - unknown
+              - unavailable
+      - type: tile
+        entity: sensor.tk_kid_a_bonus
+        name: Bonus account
+        icon: mdi:piggy-bank
+      - type: tile
+        entity: sensor.tk_kid_a_learn_today
+        name: Learning today
+        icon: mdi:school
+  - type: tile
+    entity: sensor.tk_kid_a_request
+    name: Request
+    icon: mdi:hand-wave
+  - type: entities
+    title: Ask your parents
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_request_kind
+        name: Kind
+      - entity: number.tk_kid_a_request_minutes
+        name: Minutes
+      - entity: text.tk_kid_a_request_reason
+        name: Reason
+      - type: button
+        entity: button.tk_kid_a_request_send
+        name: Send
+        icon: mdi:send
+        action_name: Send
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_request_send
+      - type: button
+        entity: button.tk_kid_a_request_withdraw
+        name: Withdraw
+        icon: mdi:undo
+        action_name: Withdraw
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_request_withdraw

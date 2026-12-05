@@ -50,7 +50,7 @@ def load_options(path: str) -> dict:
         "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
         "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
-        "dashboard_style": _one_of(opts.get("dashboard_style"), cards.STYLES),
+        "dashboard_style": _one_of(opts.get("dashboard_style"), cards.PARENT_STYLES),
         "dashboard_language": _one_of(opts.get("dashboard_language"), cards.LANGS),
         "dashboard_title": _blank_to_none(opts.get("dashboard_title")),
     }
