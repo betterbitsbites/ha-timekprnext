@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.13.0"
+version: "0.14.0"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/<owner>/ha-timekprnext
@@ -30,6 +30,8 @@ options:
   dashboard_kids: []
   dashboard_style: builtin
   dashboard_language: en
+  kid_dashboard: false
+  parents: []
 schema:
   db_path: str
   # Port the redirect server listens on inside the add-on. Leave it at 8099; to use another port on
@@ -46,6 +48,16 @@ schema:
   dashboard_style: list(builtin|mushroom)
   dashboard_language: list(en|de)
   dashboard_title: str?
+  # Also one dashboard per kid (/screen-time-<kid>) with only the kid's own card: no templates, so it
+  # works for a restricted ha-rbac user (see README "Kid access with ha-rbac").
+  kid_dashboard: bool
+  # Parents who get the kid's requests in Telegram (HA's telegram_bot integration must be set up and
+  # allow these chat ids). The first answer counts. Empty: requests are refused.
+  parents:
+    - name: str
+      telegram_id: int
+  # Only with several Telegram bots in HA: the config entry id of the bot to use.
+  telegram_config_entry_id: str?
   # Kids with a Google Family Link sensor (phone time), e.g. kid: kid-a, entity: sensor.<child>_daily_screen_time
   familylink:
     - kid: str

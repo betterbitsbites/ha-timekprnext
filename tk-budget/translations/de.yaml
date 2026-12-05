@@ -22,6 +22,15 @@ configuration:
   dashboard_title:
     name: Dashboard-Titel
     description: Leer = „Bildschirmzeit“ bzw. „Screen time“ je nach Kartensprache.
+  kid_dashboard:
+    name: Dashboard pro Kind
+    description: Zusätzlich /screen-time-<kind> nur mit der Karte des Kindes anlegen (ohne Templates, funktioniert mit ha-rbac).
+  parents:
+    name: Eltern (Telegram)
+    description: Name und numerische Telegram-Benutzer-ID jedes Elternteils, das Anfragen des Kindes beantworten darf. Die erste Antwort zählt. Die Telegram-Bot-Integration von HA muss eingerichtet sein.
+  telegram_config_entry_id:
+    name: Telegram-Bot-Eintrag
+    description: Nur bei mehreren Telegram-Bots in Home Assistant, die Config-Entry-ID des zu nutzenden Bots.
   broker_host:
     name: MQTT-Broker
     description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.

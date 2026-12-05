@@ -97,7 +97,7 @@ def test_link_port_option(tmp_path):
 def test_config_yaml_maps_link_port():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.13.0"' in text
+    assert "version:" in text
     # Inside the add-on the port stays 8099 (saved options keep link_port: 8099);
     # only the host side moves to the less common 8199.
     assert "link_port: 8099" in text and "link_port: port" in text
@@ -158,3 +158,43 @@ def test_config_yaml_dashboard_options_and_translations():
     assert "name: Add to dashboard" in (root / "translations" / "en.yaml").read_text()
     assert "dashboard_kids:" in (root / "translations" / "de.yaml").read_text()
     assert "websocket-client" in (root / "Dockerfile").read_text()
+
+
+def test_parent_options(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({}))
+    o = load_options(str(p))
+    assert (o["parents"], o["telegram_config_entry_id"], o["kid_dashboard"]) == ([], None, False)
+    p.write_text(json.dumps({
+        "parents": [{"name": " Parent A ", "telegram_id": 111}, {"name": "Parent B", "telegram_id": "222"},
+                    {"name": "", "telegram_id": 333}, {"name": "No id", "telegram_id": ""},
+                    {"name": "Bad id", "telegram_id": "abc"}, "junk", {"name": "Twice", "telegram_id": 111}],
+        "telegram_config_entry_id": " 01JABC ", "kid_dashboard": True}))
+    o = load_options(str(p))
+    assert o["parents"] == [{"name": "Parent A", "telegram_id": 111}, {"name": "Parent B", "telegram_id": 222}]
+    assert (o["telegram_config_entry_id"], o["kid_dashboard"]) == ("01JABC", True)
+
+
+def test_config_yaml_bonus_options_and_version():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "config.yaml").read_text()
+    assert 'version: "0.14.0"' in text
+    for line in ("parents: []", "kid_dashboard: false", "telegram_config_entry_id: str?", "kid_dashboard: bool",
+                 "telegram_id: int"):
+        assert line in text, line
+    for lang in ("en", "de"):
+        tr = (root / "translations" / f"{lang}.yaml").read_text()
+        assert "  parents:" in tr and "  kid_dashboard:" in tr and "  telegram_config_entry_id:" in tr
+
+
+def test_start_telegram_needs_parents_and_token():
+    from tk_budget.main import start_telegram
+
+    class Svc:
+        import queue
+        outbox = queue.Queue()
+
+    assert start_telegram({"parents": [], "telegram_config_entry_id": None}, {"SUPERVISOR_TOKEN": "t"}, Svc()) is None
+    assert start_telegram({"parents": [{"name": "A", "telegram_id": 1}], "telegram_config_entry_id": None},
+                          {}, Svc()) is None

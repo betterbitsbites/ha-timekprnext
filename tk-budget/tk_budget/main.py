@@ -24,6 +24,7 @@ from .familylink import Fetch, PhonePoller
 from .links import LinkServer
 from .service import BudgetService
 from .store import Store
+from .telegram import TelegramWorker
 
 OPTIONS_PATH = os.environ.get("TK_BUDGET_OPTIONS", "/data/options.json")
 SUPERVISOR_MQTT_URL = "http://supervisor/services/mqtt"
@@ -53,7 +54,26 @@ def load_options(path: str) -> dict:
         "dashboard_style": _one_of(opts.get("dashboard_style"), cards.PARENT_STYLES),
         "dashboard_language": _one_of(opts.get("dashboard_language"), cards.LANGS),
         "dashboard_title": _blank_to_none(opts.get("dashboard_title")),
+        "kid_dashboard": opts.get("kid_dashboard") is True,
+        "parents": _load_parents(opts.get("parents")),
+        "telegram_config_entry_id": _blank_to_none(opts.get("telegram_config_entry_id")),
     }
+
+
+def _load_parents(raw: object) -> list[dict]:
+    """Parents who answer requests in Telegram: name + numeric Telegram user id; invalid entries skipped."""
+    out: list[dict] = []
+    for item in raw if isinstance(raw, list) else []:
+        name = str(item.get("name") or "").strip() if isinstance(item, dict) else ""
+        try:
+            tid = int(str(item.get("telegram_id")).strip()) if isinstance(item, dict) else None
+        except ValueError:
+            tid = None
+        if not name or tid is None or any(p["telegram_id"] == tid for p in out):
+            log.warning("ignoring parents entry %r", item)
+            continue
+        out.append({"name": name, "telegram_id": tid})
+    return out
 
 
 def _one_of(v: object, allowed: tuple[str, ...]) -> str:
@@ -156,6 +176,22 @@ def start_dashboard(opts: Mapping, env: Mapping[str, str], bus) -> threading.Thr
     return t
 
 
+def start_telegram(opts: Mapping, env: Mapping[str, str], service) -> TelegramWorker | None:
+    """Requests to the parents and their answers, through HA's telegram_bot integration."""
+    parents = opts["parents"]
+    token = env.get("SUPERVISOR_TOKEN")
+    if not parents:
+        log.info("Telegram: no parents configured; kid requests are refused")
+        return None
+    if not token:
+        log.error("Telegram disabled: SUPERVISOR_TOKEN is not set")
+        return None
+    worker = TelegramWorker(service, lambda: HaWebSocket(token), parents, opts["telegram_config_entry_id"])
+    worker.start()
+    log.info("Telegram: requests go to %s", ", ".join(p["name"] for p in parents))
+    return worker
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     opts = load_options(OPTIONS_PATH)
@@ -165,11 +201,13 @@ def main() -> None:
     bus = PahoBus(broker["host"], broker["port"], broker["username"], broker["password"],
                   client_id="tk-budget", will_topic=discovery.STATUS_TOPIC, will_payload="offline")
     phone = opts["familylink"]
-    service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"])
+    service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
+                            lang=opts["dashboard_language"], parents=opts["parents"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
     start_dashboard(opts, os.environ, bus)
+    start_telegram(opts, os.environ, service)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")
     log.info("Family Link kids: %s", ", ".join(phone) or "none")
     while True:

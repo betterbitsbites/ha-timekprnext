@@ -222,7 +222,7 @@ The request controls keep their values (retained state) so the card shows what w
 1. Kid presses "Send request". tk-budget validates (one open request, amount range, balance for
    redeem, reason for credit), stores the request, sets the "Request" sensor to pending.
 2. tk-budget calls `telegram_bot.send_message` for each parent (`target` = the parent's id), text e.g.
-   `kid-a would like to redeem 60 min bonus (account: 125 min)\n"Saturday Minecraft with Max"`, with
+   `kid-a would like to redeem 60 min bonus (account: 125 min)\n"Saturday Minecraft with a friend"`, with
    an inline keyboard of the offered amounts and reject. It stores the message ids (if the service
    response returns them; otherwise it falls back to sending a short follow-up message instead of
    editing).

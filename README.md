@@ -128,6 +128,8 @@ tk-budget counts play time on each PC at most as the total time used on that PC 
 
 "Play +15" / "Play −15" now also change total time by the same amount (week and today), so play time you give is always usable even when the total limit is used up.
 
+New: bonus account, learning time and kid requests approved in Telegram (see Bonus, learning time and requests), and an optional dashboard per kid for use with ha-rbac (see Kid access with ha-rbac). New options `parents`, `telegram_config_entry_id`, `kid_dashboard`. From now on the unused weekly play rest goes onto the bonus account every Monday (first time for the week the add-on was updated in); without a weekly play limit nothing rolls.
+
 ### Upgrade to add-on 0.13.0
 
 New button "Update dashboard" on the new device "tk-budget": rewrites the add-on's dashboard at once instead of waiting for the next check (see Dashboard). It exists only while `dashboard_kids` lists a kid. A note at the bottom of the dashboard says that it is renewed every 5 minutes.
@@ -198,9 +200,51 @@ A kid listed before HA knows its entities (no PC has reported yet) is skipped an
 
 To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
 
-**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
+**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, and the kid's own card `kid-en.yaml`, `kid-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
 What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on).
+
+## Bonus, learning time and requests
+
+Every kid has a **bonus account** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: play time and learning time; the total limits stay as the guard around both.
+
+**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick a request kind, minutes (5–240, steps of 5) and a reason, press **Send**, and **Withdraw** an open request. One request at a time.
+
+- *redeem bonus*: play time today from the account. Refused at once if the account has less, or if no play limit is on (bonus would buy nothing).
+- *credit bonus*: ask for minutes onto the account (a reason is required), e.g. for help in the household. Expires after 7 days.
+- *learning time*: more PC time today for learning; raises today's total limits only, play limits stay. Expires at midnight like redeem.
+
+The sensor **Request** shows what happened (pending, approved by whom, rejected, expired, or why it was not sent).
+
+**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
+
+**Parents' corner** (parents' cards): minutes, reason, **Book** and **Deduct** (a deduction never takes the account below 0), the balance, the open request and the last 5 bookings.
+
+**Rules worth knowing**
+
+- Redeemed bonus raises play time **and** total time by the same amount (week and today), like "Play +15".
+- **Nightly return:** what was redeemed but not played by the end of the day goes back onto the account (and out of the week's limits again).
+- **Weekly rollover (Monday):** the unused rest of last week's **play** time goes onto the bonus account, not into the next week, so "more time than usual" stays the parents' decision. Only when the weekly play limit was on (not off, not off this week). Capped by the room the weekly total limit left for play.
+  Example: weekly play 300 min, weekly total 600 min, played 250 min, 350 min learning → 50 min bonus. With weekly play 700 min and total 600 min fully played: 0 (the total limit never allowed more).
+- Learning used on a day is given back to the week's total, so learning never costs normal time; unused learning does not carry over and never becomes bonus.
+- A Telegram notice tells the parents about each rollover above 0 min.
+
+## Kid access with ha-rbac
+
+The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
+
+1. In the tk-budget options set `kid_dashboard: true` and list the kid in `dashboard_kids`. tk-budget then also keeps the dashboard `/screen-time-<kid-user>` (underscores become `-`) with only the kid's card.
+2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
+3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
+4. In Access Control create a role "Kid" based on **Read only**.
+5. Grant **read** on the kid's tk-budget device ("Screen time <kid-user>").
+6. Grant **control** only on the five request entities:
+   `select.tk_<kid>_request_kind`, `number.tk_<kid>_request_minutes`, `text.tk_<kid>_request_reason`, `button.tk_<kid>_request_send`, `button.tk_<kid>_request_withdraw` (`<kid>` = the Linux user name with `-` as `_`).
+7. Allow only the dashboard `/screen-time-<kid-user>` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
+8. Assign the role to the kid's user.
+9. Check as the kid: searching for "limit" finds nothing to change, opening `/screen-time` is refused, sending a request works. If a card stays empty, the **Denials** tab of Access Control shows what was refused.
+
+ha-rbac must stay installed and enabled; it protects Home Assistant only, not add-ons or the machine itself. Every tk-budget entity except the five above stays read-only for the kid.
 
 ## Development
 

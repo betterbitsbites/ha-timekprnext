@@ -218,14 +218,14 @@ def test_redeem_request_queues_telegram_with_amounts(penv):
     set_play(bus, weekly=120)
     svc.book(KID, 125, "direct", "x", "Parent A")
     drain(svc)
-    ask(bus, "redeem bonus", 60, "Minecraft with Max")
+    ask(bus, "redeem bonus", 60, "Minecraft with a friend")
     items = drain(svc)
     assert len(items) == 1 and items[0]["op"] == "send"
     labels = [label for label, _ in items[0]["buttons"]]
     assert labels == ["✅ 60", "✅ 45", "✅ 30", "✅ 15", "❌"]
     rid = items[0]["request_id"]
     assert items[0]["buttons"][0][1] == f"/tkb {rid} 60" and items[0]["buttons"][-1][1] == f"/tkb {rid} no"
-    assert "60" in items[0]["text"] and "125" in items[0]["text"] and "Minecraft with Max" in items[0]["text"]
+    assert "60" in items[0]["text"] and "125" in items[0]["text"] and "Minecraft with a friend" in items[0]["text"]
     assert state(bus)["request"].startswith("pending")
 
 
