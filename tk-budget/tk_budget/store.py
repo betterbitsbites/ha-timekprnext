@@ -38,7 +38,28 @@ CREATE TABLE IF NOT EXISTS play_adjustments (
 CREATE TABLE IF NOT EXISTS play_day_adjustments (
     kid TEXT NOT NULL, day TEXT NOT NULL, adjustment_s INTEGER NOT NULL,
     PRIMARY KEY (kid, day));
+CREATE TABLE IF NOT EXISTS bonus_bookings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kid TEXT NOT NULL, ts TEXT NOT NULL,
+    delta_s INTEGER NOT NULL, kind TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kid TEXT NOT NULL, kind TEXT NOT NULL,
+    minutes INTEGER NOT NULL, reason TEXT NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending', decided_by TEXT, granted_min INTEGER,
+    notified INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS request_messages (
+    request_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL,
+    PRIMARY KEY (request_id, chat_id, message_id));
+CREATE TABLE IF NOT EXISTS learn_grants (
+    kid TEXT NOT NULL, day TEXT NOT NULL, granted_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
+CREATE TABLE IF NOT EXISTS redeems (
+    kid TEXT NOT NULL, day TEXT NOT NULL, redeemed_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
+CREATE TABLE IF NOT EXISTS rollovers (
+    kid TEXT NOT NULL, week TEXT NOT NULL, rolled_s INTEGER NOT NULL, PRIMARY KEY (kid, week));
+CREATE TABLE IF NOT EXISTS returns (
+    kid TEXT NOT NULL, day TEXT NOT NULL, returned_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
 """
+
+_REQUEST_COLS = "id, kid, kind, minutes, reason, created, expires, state, decided_by, granted_min, notified"
 
 
 class Store:
@@ -154,6 +175,118 @@ class Store:
             rows = self._db.execute(
                 "SELECT kid, host, week, play_s FROM play_usage ORDER BY kid, host, week").fetchall()
         return [tuple(r) for r in rows]  # type: ignore[misc]
+
+    # --- bonus account --------------------------------------------------------------------------
+
+    def add_booking(self, kid: str, ts: str, delta_s: int, kind: str, reason: str, by: str) -> int:
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT INTO bonus_bookings (kid, ts, delta_s, kind, reason, by) VALUES (?, ?, ?, ?, ?, ?)",
+                (kid, ts, delta_s, kind, reason, by))
+            return int(cur.lastrowid)
+
+    def bonus_balance_s(self, kid: str) -> int:
+        row = self._one("SELECT COALESCE(SUM(delta_s), 0) FROM bonus_bookings WHERE kid=?", (kid,))
+        return int(row[0]) if row else 0
+
+    def bookings(self, kid: str, limit: int) -> list[dict]:
+        """Newest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT ts, delta_s, kind, reason, by FROM bonus_bookings WHERE kid=? ORDER BY id DESC LIMIT ?",
+                (kid, limit)).fetchall()
+        return [{"ts": ts, "delta_min": round(d / 60), "kind": k, "reason": r, "by": b} for ts, d, k, r, b in rows]
+
+    # --- requests -------------------------------------------------------------------------------
+
+    def add_request(self, kid: str, kind: str, minutes: int, reason: str, created: str, expires: str) -> int:
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT INTO requests (kid, kind, minutes, reason, created, expires) VALUES (?, ?, ?, ?, ?, ?)",
+                (kid, kind, minutes, reason, created, expires))
+            return int(cur.lastrowid)
+
+    def get_request(self, request_id: int) -> dict | None:
+        return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE id=?", (request_id,))
+
+    def open_request(self, kid: str) -> dict | None:
+        return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? AND state='pending' "
+                             "ORDER BY id DESC LIMIT 1", (kid,))
+
+    def latest_request(self, kid: str) -> dict | None:
+        return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? ORDER BY id DESC LIMIT 1", (kid,))
+
+    def pending_requests(self) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT {_REQUEST_COLS} FROM requests WHERE state='pending' ORDER BY id").fetchall()
+        return [self._request_dict(r) for r in rows]
+
+    def set_request_state(self, request_id: int, state: str, decided_by: str | None = None,
+                          granted_min: int | None = None) -> None:
+        self._exec("UPDATE requests SET state=?, decided_by=?, granted_min=? WHERE id=?",
+                   (state, decided_by, granted_min, request_id))
+
+    def mark_notified(self, request_id: int) -> None:
+        self._exec("UPDATE requests SET notified=1 WHERE id=?", (request_id,))
+
+    def add_request_message(self, request_id: int, chat_id: int, message_id: int) -> None:
+        self._exec("INSERT OR IGNORE INTO request_messages (request_id, chat_id, message_id) VALUES (?, ?, ?)",
+                   (request_id, chat_id, message_id))
+
+    def request_messages(self, request_id: int) -> list[tuple[int, int]]:
+        with self._lock:
+            rows = self._db.execute("SELECT chat_id, message_id FROM request_messages WHERE request_id=?",
+                                    (request_id,)).fetchall()
+        return [(int(c), int(m)) for c, m in rows]
+
+    def _request(self, sql: str, args: tuple) -> dict | None:
+        row = self._one(sql, args)
+        return self._request_dict(row) if row else None
+
+    @staticmethod
+    def _request_dict(row: tuple) -> dict:
+        return dict(zip(_REQUEST_COLS.split(", "), row))
+
+    # --- learning, redeemed bonus, markers -------------------------------------------------------
+
+    def add_learn_s(self, kid: str, day: str, delta_s: int) -> None:
+        self._exec("INSERT INTO learn_grants (kid, day, granted_s) VALUES (?, ?, ?) "
+                   "ON CONFLICT (kid, day) DO UPDATE SET granted_s=granted_s+excluded.granted_s", (kid, day, delta_s))
+
+    def learn_grants(self, kid: str, days: list[str]) -> dict[str, int]:
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT day, granted_s FROM learn_grants WHERE kid=? AND day IN ({','.join('?' * len(days))})",
+                (kid, *days)).fetchall()
+        return {d: int(s) for d, s in rows if s}
+
+    def add_redeemed_s(self, kid: str, day: str, delta_s: int) -> None:
+        self._exec("INSERT INTO redeems (kid, day, redeemed_s) VALUES (?, ?, ?) "
+                   "ON CONFLICT (kid, day) DO UPDATE SET redeemed_s=redeemed_s+excluded.redeemed_s", (kid, day, delta_s))
+
+    def redeemed_days(self, kid: str) -> dict[str, int]:
+        with self._lock:
+            rows = self._db.execute("SELECT day, redeemed_s FROM redeems WHERE kid=?", (kid,)).fetchall()
+        return {d: int(s) for d, s in rows}
+
+    def mark_rolled(self, kid: str, week: str, rolled_s: int) -> bool:
+        return self._insert_once("INSERT OR IGNORE INTO rollovers (kid, week, rolled_s) VALUES (?, ?, ?)",
+                                 (kid, week, rolled_s))
+
+    def rolled(self, kid: str, week: str) -> bool:
+        return self._one("SELECT 1 FROM rollovers WHERE kid=? AND week=?", (kid, week)) is not None
+
+    def mark_returned(self, kid: str, day: str, returned_s: int) -> bool:
+        return self._insert_once("INSERT OR IGNORE INTO returns (kid, day, returned_s) VALUES (?, ?, ?)",
+                                 (kid, day, returned_s))
+
+    def returned(self, kid: str, day: str) -> bool:
+        return self._one("SELECT 1 FROM returns WHERE kid=? AND day=?", (kid, day)) is not None
+
+    def _insert_once(self, sql: str, args: tuple) -> bool:
+        with self._lock:
+            return self._db.execute(sql, args).rowcount == 1
 
     def _exec(self, sql: str, args: tuple) -> None:
         with self._lock:
