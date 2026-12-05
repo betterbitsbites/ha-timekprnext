@@ -85,7 +85,8 @@ def test_edit_uses_recorded_ids():
     w.send_once({"op": "edit", "request_id": 7, "text": "✅ 45 min approved by Parent A"})
     assert [kw["service"] for _, kw in conn.calls] == ["edit_message", "edit_message"]
     assert conn.calls[0][1]["service_data"] == {"chat_id": 111, "message_id": 5001,
-                                                "message": "✅ 45 min approved by Parent A", "inline_keyboard": []}
+                                                "message": "✅ 45 min approved by Parent A", "inline_keyboard": [],
+                                                "parse_mode": "plain_text"}
 
 
 def test_edit_without_ids_sends_new_message():
@@ -101,7 +102,8 @@ def test_info_message():
     conn = FakeConn()
     svc, w = worker(conn)
     w.send_once({"op": "info", "text": "kid-a: 47 min …"})
-    assert conn.calls[0][1]["service_data"] == {"message": "kid-a: 47 min …", "target": [111, 222]}
+    assert conn.calls[0][1]["service_data"] == {"message": "kid-a: 47 min …", "target": [111, 222],
+                                                "parse_mode": "plain_text"}
 
 
 def test_event_answered():
@@ -173,3 +175,74 @@ def test_ws_next_event_timeout_returns_none(monkeypatch):
     monkeypatch.setitem(sys.modules, "websocket", types.SimpleNamespace(
         create_connection=lambda url, timeout: sock, WebSocketTimeoutException=TimeoutError))
     assert dashboard.HaWebSocket("tok").next_event() is None
+
+
+# --- final review fixes --------------------------------------------------------------------------
+
+def test_plain_text_parse_mode_everywhere():
+    conn = FakeConn({})
+    svc, w = worker(conn)
+    svc.ids[7] = [(111, 5001)]
+    w.send_once(SEND)
+    w.send_once({"op": "edit", "request_id": 7, "text": "x_y"})
+    w.send_once({"op": "info", "text": "kid_a: *"})
+    assert all(kw["service_data"]["parse_mode"] == "plain_text" for _, kw in conn.calls)
+
+
+def test_send_without_response_support_falls_back():
+    class NoResponse(FakeConn):
+        def __call__(self, type_, **kw):
+            self.calls.append((type_, kw))
+            if kw.get("return_response"):
+                raise dashboard.HaError("Service does not support responses. Remove return_response from request.")
+            return None
+
+    conn = NoResponse()
+    svc, w = worker(conn)
+    w.send_once(SEND)
+    assert [kw.get("return_response", False) for _, kw in conn.calls] == [True, False]
+    assert svc.notified == [7] and svc.recorded == []
+
+
+def test_partial_edit_resumes_with_the_rest():
+    class FailOnce(FakeConn):
+        failed = False
+
+        def __call__(self, type_, **kw):
+            self.calls.append((type_, kw))
+            if kw["service_data"].get("chat_id") == 222 and not self.failed:
+                self.failed = True
+                raise OSError("HA restarting")
+
+    conn = FailOnce()
+    svc, w = worker(conn)
+    svc.ids[7] = [(111, 5001), (222, 5002)]
+    w.outbox.put({"op": "edit", "request_id": 7, "text": "done"})
+    assert w.drain_once() is False
+    conn.calls.clear()
+    assert w.drain_once() is True
+    assert [kw["service_data"]["chat_id"] for _, kw in conn.calls] == [222]
+
+
+def test_message_not_modified_counts_as_done():
+    class NotModified(FakeConn):
+        def __call__(self, type_, **kw):
+            self.calls.append((type_, kw))
+            raise dashboard.HaError("Bad Request: message is not modified")
+
+    svc, w = worker(NotModified())
+    svc.ids[7] = [(111, 5001)]
+    w.outbox.put({"op": "edit", "request_id": 7, "text": "done"})
+    assert w.drain_once() is True
+
+
+def test_gives_up_after_max_tries(caplog):
+    class Boom(FakeConn):
+        def __call__(self, type_, **kw):
+            raise dashboard.HaError("Bad Request: chat not found")
+
+    svc, w = worker(Boom())
+    w.outbox.put({"op": "info", "text": "x"})
+    results = [w.drain_once() for _ in range(10)]
+    assert results.count(False) == 5 and results[5:] == [None] * 5
+    assert "giving up" in caplog.text

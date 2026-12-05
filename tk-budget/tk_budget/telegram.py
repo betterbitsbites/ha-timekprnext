@@ -17,6 +17,7 @@ from typing import Any, Callable
 log = logging.getLogger(__name__)
 
 RETRY_S = 30
+MAX_TRIES = 5  # then the item is dropped with an error in the log
 BACKOFF_MIN_S, BACKOFF_MAX_S = 5, 60
 
 
@@ -32,6 +33,8 @@ class TelegramWorker:
     # --- outgoing ---------------------------------------------------------------------------------
 
     def _call(self, service: str, data: dict, response: bool = False) -> Any:
+        if service in ("send_message", "edit_message"):
+            data = {**data, "parse_mode": "plain_text"}  # kid names and reasons may hold _ or *
         if self._entry:
             data = {**data, "config_entry_id": self._entry}
         ws = self._connect()
@@ -47,18 +50,30 @@ class TelegramWorker:
         op = item["op"]
         if op == "send":
             keyboard = [", ".join(f"{label}:{data}" for label, data in item["buttons"])]
-            result = self._call("send_message", {"message": item["text"], "target": self._targets,
-                                                 "inline_keyboard": keyboard}, response=True)
+            data = {"message": item["text"], "target": self._targets, "inline_keyboard": keyboard}
+            try:
+                result = self._call("send_message", data, response=True)
+            except Exception as e:
+                if "response" not in str(e).lower():
+                    raise
+                result = self._call("send_message", data)  # HA without service responses: no message ids
             for chat_id, message_id in _message_ids(result):
                 self._service.record_message(item["request_id"], chat_id, message_id)
             self._service.mark_notified(item["request_id"])
         elif op == "edit":
-            ids = self._service.request_messages(item["request_id"])
-            if not ids:  # message ids unknown (older HA): say it in a new message instead
-                self._call("send_message", {"message": item["text"], "target": self._targets})
-            for chat_id, message_id in ids:
-                self._call("edit_message", {"chat_id": chat_id, "message_id": message_id,
-                                            "message": item["text"], "inline_keyboard": []})
+            if "left" not in item:
+                item["left"] = [list(x) for x in self._service.request_messages(item["request_id"])]
+                if not item["left"]:  # message ids unknown (older HA): say it in a new message instead
+                    self._call("send_message", {"message": item["text"], "target": self._targets})
+            while item["left"]:  # on a failure the item keeps only the messages still to edit
+                chat_id, message_id = item["left"][0]
+                try:
+                    self._call("edit_message", {"chat_id": chat_id, "message_id": message_id,
+                                                "message": item["text"], "inline_keyboard": []})
+                except Exception as e:
+                    if "not modified" not in str(e).lower():  # already edited by an earlier try
+                        raise
+                item["left"].pop(0)
         elif op == "info":
             self._call("send_message", {"message": item["text"], "target": self._targets})
 
@@ -72,8 +87,12 @@ class TelegramWorker:
             self.send_once(item)
             return True
         except Exception as e:
-            log.warning("Telegram send failed, retrying in %ss: %s", RETRY_S, e)
-            self.outbox.put(item)
+            item["tries"] = item.get("tries", 0) + 1
+            if item["tries"] >= MAX_TRIES:
+                log.error("Telegram send failed %s times, giving up: %s (%s)", item["tries"], e, item.get("text"))
+            else:
+                log.warning("Telegram send failed, retrying in %ss: %s", RETRY_S, e)
+                self.outbox.put(item)
             return False
 
     # --- incoming ---------------------------------------------------------------------------------

@@ -234,8 +234,8 @@ class BudgetService:
         now = self._clock.now()
         if not self._parents:
             return self._refuse(kid, "refused_parents")
-        if self._store.open_request(kid):
-            return self._refuse(kid, "refused_open")
+        if self._store.open_request(kid):  # the sensor keeps showing the open request
+            return
         if (not discovery.REQUEST_MIN <= minutes <= discovery.REQUEST_MAX) or minutes % discovery.REQUEST_STEP:
             return self._refuse(kid, "refused_minutes")
         if kind == "credit" and not reason:

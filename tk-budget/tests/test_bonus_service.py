@@ -235,7 +235,7 @@ def test_second_request_refused_while_open(penv):
     drain(svc)
     ask(bus, "learning time", 30)
     assert drain(svc) == []
-    assert state(bus)["request"].startswith("refused")
+    assert state(bus)["request"].startswith("pending")             # the open request stays visible
 
 
 def test_redeem_over_balance_refused(penv):
@@ -435,3 +435,12 @@ def test_redeem_capped_at_balance_after_deduction(penv):
 def test_foreign_callback_returns_none(penv):
     bus, store, clock, svc = penv
     assert svc.on_callback(111, "/garage_open") is None
+
+
+def test_refusal_does_not_hide_open_request_result(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc, "learning time", 60)
+    bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")       # double tap
+    assert state(bus)["request"].startswith("pending")
+    svc.on_callback(111, f"/tkb {rid} 30")
+    assert state(bus)["request"] == "approved: 30 min by Parent A"
