@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 import types
 
 import pytest
@@ -173,3 +174,71 @@ def test_ws_auth_failure(monkeypatch):
     ws_with(monkeypatch, [{"type": "auth_required"}, {"type": "auth_invalid", "message": "bad token"}])
     with pytest.raises(dashboard.HaError, match="bad token"):
         dashboard.HaWebSocket("tok")
+
+
+# --- "Update dashboard" button -------------------------------------------------------------------
+
+from tk_protocol.bus import InMemoryBus  # noqa: E402
+
+
+def test_button_announced_and_press_triggers():
+    bus = InMemoryBus()
+    pressed = []
+    dashboard.announce_button(bus, enabled=True, on_press=lambda: pressed.append(1))
+    cfg = json.loads(bus.retained[dashboard.BUTTON_DISCOVERY_TOPIC])
+    assert cfg["command_topic"] == dashboard.PRESS_TOPIC and cfg["entity_category"] == "config"
+    assert cfg["unique_id"] == dashboard.BUTTON_UNIQUE_ID and cfg["name"] == "Update dashboard"
+    bus.publish(dashboard.PRESS_TOPIC, "PRESS")
+    assert pressed == [1]
+
+
+def test_button_removed_without_kids():
+    bus = InMemoryBus()
+    bus.publish(dashboard.BUTTON_DISCOVERY_TOPIC, "{}", retain=True)
+    dashboard.announce_button(bus, enabled=False, on_press=lambda: pytest.fail("subscribed"))
+    assert dashboard.BUTTON_DISCOVERY_TOPIC not in bus.retained
+    bus.publish(dashboard.PRESS_TOPIC, "PRESS")
+
+
+def test_press_is_not_replayed_from_retained():
+    bus = InMemoryBus()
+    bus.publish(dashboard.PRESS_TOPIC, "PRESS", retain=True)
+    pressed = []
+    dashboard.announce_button(bus, enabled=True, on_press=lambda: pressed.append(1))
+    assert pressed == []
+
+
+def test_button_card_on_dashboard_when_registered():
+    ha = FakeHa()
+    ha.registry.append({"platform": "mqtt", "unique_id": dashboard.BUTTON_UNIQUE_ID,
+                        "entity_id": "button.tk_budget_update_dashboard"})
+    dashboard.sync(ha, ["kid-a"])
+    last = ha.configs[dashboard.URL_PATH]["views"][0]["cards"][-1]
+    assert last["entity"] == "button.tk_budget_update_dashboard"
+
+
+def test_runner_runs_on_trigger_without_waiting():
+    runs = []
+
+    class K:
+        def run_once(self, manual=False):
+            runs.append(manual)
+
+    r = dashboard.DashboardRunner(K(), first_s=3600, every_s=3600)
+    r.start()
+    r.trigger()
+    for _ in range(200):
+        if runs:
+            break
+        time.sleep(0.01)
+    assert runs == [True]
+
+
+def test_keeper_logs_manual_run_even_if_unchanged(caplog):
+    ha = Closing()
+    k = dashboard.DashboardKeeper(["kid-a"], "builtin", "en", None, lambda: ha)
+    k.run_once()
+    caplog.set_level("INFO")
+    caplog.clear()
+    k.run_once(manual=True)
+    assert any("cards for kid-a" in r.message for r in caplog.records)

@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.13.0
+
+New button "Update dashboard" on the new device "tk-budget": rewrites the add-on's dashboard at once instead of waiting for the next check (see Dashboard). It exists only while `dashboard_kids` lists a kid.
+
 ### Upgrade to add-on 0.12.0
 
 New options `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: the add-on creates and maintains the dashboard "Screen time" with a card per listed kid (see Dashboard). The long example card in this README is replaced by the generated files in `docs/cards/`.
@@ -187,6 +191,8 @@ journalctl -u tk-agent -f
 - `dashboard_title`: optional; default "Screen time" / "Bildschirmzeit"
 
 A kid listed before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
+
+To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
 
 **Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 

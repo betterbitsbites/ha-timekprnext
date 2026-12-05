@@ -19,7 +19,7 @@ from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
 from . import cards, discovery
-from .dashboard import DashboardKeeper, HaWebSocket
+from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .links import LinkServer
 from .service import BudgetService
@@ -139,26 +139,21 @@ def start_links(lookup, port: int) -> LinkServer | None:
     return srv
 
 
-def start_dashboard(opts: Mapping, env: Mapping[str, str]) -> threading.Thread | None:
-    """Keep the add-on's dashboard current in the background (option "Add to dashboard")."""
+def start_dashboard(opts: Mapping, env: Mapping[str, str], bus) -> threading.Thread | None:
+    """Keep the add-on's dashboard current in the background (option "Add to dashboard"),
+    plus the button "Update dashboard" to do it at once."""
     kids = opts["dashboard_kids"]
-    if not kids:
-        return None
     token = env.get("SUPERVISOR_TOKEN")
-    if not token:
+    if kids and not token:
         log.error("dashboard disabled: SUPERVISOR_TOKEN is not set")
+    if not kids or not token:
+        announce_button(bus, enabled=False, on_press=lambda: None)
         return None
     keeper = DashboardKeeper(kids, opts["dashboard_style"], opts["dashboard_language"], opts["dashboard_title"],
                              connect=lambda: HaWebSocket(token))
-
-    def loop() -> None:
-        time.sleep(DASHBOARD_FIRST_S)
-        while True:
-            keeper.run_once()
-            time.sleep(DASHBOARD_EVERY_S)
-
-    t = threading.Thread(target=loop, name="dashboard", daemon=True)
-    t.start()
+    runner = DashboardRunner(keeper, DASHBOARD_FIRST_S, DASHBOARD_EVERY_S)
+    announce_button(bus, enabled=True, on_press=runner.trigger)
+    t = runner.start()
     log.info("dashboard: %s cards (%s) for %s", opts["dashboard_style"], opts["dashboard_language"], ", ".join(kids))
     return t
 
@@ -176,7 +171,7 @@ def main() -> None:
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
-    start_dashboard(opts, os.environ)
+    start_dashboard(opts, os.environ, bus)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")
     log.info("Family Link kids: %s", ", ".join(phone) or "none")
     while True:

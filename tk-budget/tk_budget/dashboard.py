@@ -9,16 +9,24 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
-from . import cards
+from tk_protocol import topics
+
+from . import cards, discovery
 
 log = logging.getLogger(__name__)
 
 URL_PATH = "screen-time"  # storage dashboards need a "-" in the url path
 TITLES = {"en": "Screen time", "de": "Bildschirmzeit"}
 WS_URL = "ws://supervisor/core/websocket"
+
+# Button "Update dashboard" (device "tk-budget", configuration section): rewrites the dashboard now.
+BUTTON_UNIQUE_ID = "tk_budget_update_dashboard"
+BUTTON_DISCOVERY_TOPIC = "homeassistant/button/tk_budget/update_dashboard/config"
+PRESS_TOPIC = f"{topics.PREFIX}/_budget/dashboard/update"
 
 Call = Callable[..., Any]  # call(type, **fields) -> result; raises HaError on an error result
 
@@ -47,6 +55,10 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
             res.missing.append(kid)
             continue
         res.added.append(kid)
+    button = next((e["entity_id"] for e in registry if e.get("unique_id") == BUTTON_UNIQUE_ID
+                   and e.get("platform") == "mqtt" and not e.get("disabled_by")), None)
+    if button:
+        view_cards.append({"type": "tile", "entity": button, "vertical": False})
     config = {"title": title, "views": [{"title": title, "path": "kids", "icon": "mdi:monitor-account",
                                          "cards": view_cards}]}
     return config, res
@@ -115,7 +127,7 @@ class DashboardKeeper:
         self._connect = connect
         self._last: tuple | None = None
 
-    def run_once(self) -> SyncResult | None:
+    def run_once(self, manual: bool = False) -> SyncResult | None:
         kids, style, lang, title = self._args
         if not kids:
             return None
@@ -126,10 +138,12 @@ class DashboardKeeper:
             finally:
                 ws.close()
         except Exception as e:  # HA down, no permission, network: try again next time
+            if manual:
+                self._last = None  # a press always gets an answer in the log
             self._report(("error", str(e)), logging.WARNING, "dashboard update failed: %s", e)
             return None
         key = ("ok", tuple(res.added), tuple(res.missing))
-        if res.changed or key != self._last:
+        if manual or res.changed or key != self._last:
             log.info("dashboard /%s: cards for %s%s", URL_PATH, ", ".join(res.added) or "nobody",
                      f"; no entities yet for {', '.join(res.missing)}" if res.missing else "")
         self._last = key
@@ -139,3 +153,50 @@ class DashboardKeeper:
         if key != self._last:
             log.log(level, msg, *args)
         self._last = key
+
+
+class DashboardRunner:
+    """Background thread: keeper.run_once() after first_s, then every every_s or at once on trigger()."""
+
+    def __init__(self, keeper: Any, first_s: float, every_s: float) -> None:
+        self._keeper = keeper
+        self._first_s = first_s
+        self._every_s = every_s
+        self._wake = threading.Event()
+
+    def trigger(self) -> None:
+        self._wake.set()
+
+    def start(self) -> threading.Thread:
+        t = threading.Thread(target=self._loop, name="dashboard", daemon=True)
+        t.start()
+        return t
+
+    def _loop(self) -> None:
+        wait = self._first_s
+        while True:
+            manual = self._wake.wait(wait)
+            self._wake.clear()
+            try:
+                self._keeper.run_once(manual=manual)
+            except Exception:
+                log.exception("dashboard update crashed")
+            wait = self._every_s
+
+
+def button_payload() -> dict:
+    return {"name": "Update dashboard", "unique_id": BUTTON_UNIQUE_ID,
+            "default_entity_id": "button.tk_budget_update_dashboard",
+            "command_topic": PRESS_TOPIC, "payload_press": "PRESS", "entity_category": "config",
+            "icon": "mdi:view-dashboard-edit", "availability_topic": discovery.STATUS_TOPIC,
+            "device": {"identifiers": ["tk_budget"], "name": "tk-budget",
+                       "manufacturer": "ha-timekprnext", "model": "tk-budget add-on"}}
+
+
+def announce_button(bus: Any, enabled: bool, on_press: Callable[[], None]) -> None:
+    """Publish (or, without dashboard kids, remove) the "Update dashboard" button and listen for presses."""
+    if not enabled:
+        bus.publish(BUTTON_DISCOVERY_TOPIC, "", retain=True)
+        return
+    bus.publish(BUTTON_DISCOVERY_TOPIC, json.dumps(button_payload()), retain=True)
+    bus.subscribe(PRESS_TOPIC, lambda topic, payload: on_press(), retained=False)
