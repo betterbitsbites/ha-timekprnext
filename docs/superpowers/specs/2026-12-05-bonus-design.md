@@ -171,8 +171,9 @@ approves or books it).
   per listed kid (`/screen-time-<kid>`), built from template-free cards only. The parent dashboard
   (`/screen-time`) gets the bonus section and the parent corner. Which user sees which dashboard is set
   in ha-rbac, not by tk-budget.
-- **Telegram callback data:** `tkb:<request id>:<minutes>` or `tkb:<request id>:no` (fits Telegram's
-  64-byte limit). tk-budget ignores callbacks not starting with `tkb:` (other automations keep working)
+- **Telegram callback data:** `/tkb <request id> <minutes>` or `/tkb <request id> no` (fits Telegram's
+  64-byte limit; no `:` or `,`, which HA's `inline_keyboard` string format uses as separators).
+  tk-budget ignores callbacks not starting with `/tkb ` (other automations keep working)
   and answers its own callbacks with `telegram_bot.answer_callback_query`.
 - **Accepting an answer** requires: callback `user_id` is a configured parent, the request is open, the
   minutes are one of the offered amounts (no value made up in a forged callback).
