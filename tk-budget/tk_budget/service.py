@@ -285,6 +285,56 @@ class BudgetService:
         return self._t(r["state"])
 
     @_locked
+    def on_callback(self, user_id: object, data: object) -> str | None:
+        """A Telegram button press (HA event `telegram_callback`); returns the answer text, None if not ours."""
+        parsed = bonus.parse_callback(data)
+        if parsed is None:
+            return None
+        rid, minutes = parsed
+        try:
+            name = self._parents.get(int(user_id))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            name = None
+        if name is None:
+            log.warning("ignoring Telegram answer from user %r: not a configured parent", user_id)
+            return self._t("ans_not_allowed")
+        r = self._store.get_request(rid)
+        if r is None:
+            return self._t("ans_invalid")
+        if r["state"] == "pending" and r["expires"] <= self._clock.now().isoformat(timespec="seconds"):
+            self._expire(self._clock.now())
+            r = self._store.get_request(rid)
+        if r["state"] != "pending":
+            return self._t({"expired": "ans_expired", "withdrawn": "ans_withdrawn"}.get(r["state"], "ans_decided"))
+        kid = r["kid"]
+        if minutes is None:
+            self._store.set_request_state(rid, "rejected", name)
+            self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_rejected", by=name)})
+            self._publish(kid, force=False)
+            return self._t("ans_no")
+        if minutes not in bonus.offered_amounts(r["minutes"]):
+            return self._t("ans_invalid")
+        if r["kind"] == "redeem":
+            minutes = self.redeem(kid, minutes, name)
+            if minutes <= 0:
+                self._store.set_request_state(rid, "rejected")  # decided_by None: no bonus left
+                self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_no_balance")})
+                self._publish(kid, force=False)
+                return self._t("ans_no")
+        elif r["kind"] == "credit":
+            self.book(kid, minutes, "credit", r["reason"], name)
+        else:
+            self.grant_learning(kid, minutes)
+        self._store.set_request_state(rid, "approved", name, minutes)
+        self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_approved", minutes=minutes, by=name)})
+        self._publish(kid, force=False)
+        return self._t("ans_ok", minutes=minutes)
+
+    @_locked
+    def request_messages(self, request_id: int) -> list[tuple[int, int]]:
+        return self._store.request_messages(request_id)
+
+    @_locked
     def record_message(self, request_id: int, chat_id: int, message_id: int) -> None:
         self._store.add_request_message(request_id, chat_id, message_id)
 

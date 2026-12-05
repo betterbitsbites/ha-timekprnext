@@ -31,6 +31,9 @@ TEXTS = {
         "msg_withdrawn": "↩️ withdrawn by {kid}",
         "msg_no_balance": "❌ no bonus left",
         "short": {"credit": "bonus credit", "redeem": "redeem bonus", "learn": "learning time"},
+        "ans_ok": "✅ {minutes} min", "ans_no": "❌", "ans_not_allowed": "not allowed",
+        "ans_decided": "already decided", "ans_invalid": "invalid", "ans_expired": "expired",
+        "ans_withdrawn": "withdrawn",
     },
     "de": {
         "rollover": "{kid}: {minutes} min aus {week} aufs Bonuskonto, Stand {balance} min",
@@ -55,6 +58,9 @@ TEXTS = {
         "msg_withdrawn": "↩️ zurückgezogen von {kid}",
         "msg_no_balance": "❌ kein Bonus mehr",
         "short": {"credit": "Bonus-Gutschrift", "redeem": "Bonus einlösen", "learn": "Lernzeit"},
+        "ans_ok": "✅ {minutes} min", "ans_no": "❌", "ans_not_allowed": "nicht berechtigt",
+        "ans_decided": "schon entschieden", "ans_invalid": "ungültig", "ans_expired": "abgelaufen",
+        "ans_withdrawn": "zurückgezogen",
     },
 }
 

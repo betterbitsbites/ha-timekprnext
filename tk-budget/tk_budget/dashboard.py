@@ -129,6 +129,22 @@ class HaWebSocket:
             raise HaError(f"{type_}: {err.get('code')} {err.get('message', '')}".strip())
         return msg.get("result")
 
+    def subscribe(self, event_type: str) -> None:
+        """Subscribe to an HA event; events then come from next_event()."""
+        self(type_="subscribe_events", event_type=event_type)
+
+    def next_event(self) -> dict | None:
+        """The next subscribed event, or None when nothing arrived within the timeout."""
+        import websocket
+
+        while True:
+            try:
+                msg = json.loads(self._ws.recv())
+            except websocket.WebSocketTimeoutException:
+                return None
+            if msg.get("type") == "event":
+                return msg.get("event")
+
     def close(self) -> None:
         self._ws.close()
 

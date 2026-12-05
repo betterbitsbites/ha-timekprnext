@@ -351,3 +351,87 @@ def test_request_texts_in_german(tmp_path):
     ask(bus, "learning time", 30, "Referat")
     item = drain(svc)[0]
     assert "Lernzeit" in item["text"] and state(bus)["request"].startswith("wartet")
+
+
+# --- Telegram answers (approval rules) ------------------------------------------------------------
+
+def open_request(bus, svc, kind="learning time", minutes=60, reason="talk"):
+    drain(svc)                                       # edits of earlier requests
+    ask(bus, kind, minutes, reason)
+    items = drain(svc)
+    assert items and items[0]["op"] == "send", state(bus)["request"]
+    return items[0]["request_id"]
+
+
+def test_parent_approval_books_once(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc, "credit bonus", 60, "helped")
+    assert svc.on_callback(111, f"/tkb {rid} 45") == "✅ 45 min"
+    assert svc.on_callback(222, f"/tkb {rid} 60") == "already decided"
+    assert svc.on_callback(111, f"/tkb {rid} 45") == "already decided"
+    st = state(bus)
+    assert st["bonus_min"] == 45 and st["request"] == "approved: 45 min by Parent A"
+    assert [b["kind"] for b in st["bonus_bookings"]] == ["credit"]
+    assert drain(svc) == [{"op": "edit", "request_id": rid, "text": "✅ 45 min approved by Parent A"}]
+
+
+def test_learning_approval_grants_learning(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc, "learning time", 60)
+    svc.on_callback(222, f"/tkb {rid} 30")
+    assert state(bus)["learn_today_min"] == 30
+
+
+def test_reject(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc)
+    assert svc.on_callback(222, f"/tkb {rid} no") == "❌"
+    assert state(bus)["request"] == "rejected by Parent B"
+    assert drain(svc)[0]["text"] == "❌ rejected by Parent B"
+
+
+def test_unknown_user_ignored(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc)
+    assert svc.on_callback(999, f"/tkb {rid} 60") == "not allowed"
+    assert store.get_request(rid)["state"] == "pending"
+
+
+def test_amount_not_offered_refused(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc, minutes=60)
+    assert svc.on_callback(111, f"/tkb {rid} 240") == "invalid"
+    assert svc.on_callback(111, "/tkb 9999 5") == "invalid"
+    assert store.get_request(rid)["state"] == "pending"
+
+
+def test_expired_request_callback(penv):
+    bus, store, clock, svc = penv
+    rid = open_request(bus, svc)
+    clock.set(MONDAY + timedelta(days=1, minutes=1))  # after midnight, before the next tick
+    assert svc.on_callback(111, f"/tkb {rid} 60") == "expired"
+    assert state(bus)["learn_today_min"] == 0
+    bus.publish(discovery.set_topic(KID, "request_kind"), "learning time")
+    rid2 = open_request(bus, svc)
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")
+    assert svc.on_callback(111, f"/tkb {rid2} 60") == "withdrawn"
+
+
+def test_redeem_capped_at_balance_after_deduction(penv):
+    bus, store, clock, svc = penv
+    set_play(bus, weekly=120)
+    svc.book(KID, 60, "direct", "x", "Parent A")
+    rid = open_request(bus, svc, "redeem bonus", 60)
+    svc.book(KID, -50, "deduct", "y", "Parent A")
+    assert svc.on_callback(111, f"/tkb {rid} 60") == "✅ 10 min"
+    assert state(bus)["bonus_min"] == 0
+    svc.book(KID, 5, "direct", "z", "Parent A")
+    rid2 = open_request(bus, svc, "redeem bonus", 5)
+    svc.book(KID, -5, "deduct", "y", "Parent A")
+    assert svc.on_callback(111, f"/tkb {rid2} 5") == "❌"
+    assert state(bus)["request"] == "rejected: no bonus left"
+
+
+def test_foreign_callback_returns_none(penv):
+    bus, store, clock, svc = penv
+    assert svc.on_callback(111, "/garage_open") is None
