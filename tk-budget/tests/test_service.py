@@ -655,8 +655,8 @@ def test_adjust_play_changes_both_play_limits(env):
     st = state(bus)
     assert st["limits"]["play_week"]["allowance_s"] == 7200 + 900
     assert st["limits"]["play_day"]["allowance_s"] == 1800 + 900
-    assert store.get_adjustment_s(KID, "2026-W47") == 0
-    assert remaining(bus).total_s == 36000
+    assert store.get_adjustment_s(KID, "2026-W47") == 900  # play given also moves total time (bonus spec decision 10)
+    assert remaining(bus).total_s == 36000 + 900
 
 
 def test_adjust_total_does_not_touch_play(env):
@@ -1151,3 +1151,14 @@ def test_link_with_base_url(tmp_path):
     presence(bus, "pc2", connect="")
     by_host = {w["host"]: w["link"] for w in state(bus)["where"]}
     assert by_host == {"pc1": "http://homeassistant.local:8199/connect/kid-a/pc1", "pc2": ""}
+
+
+def test_play_adjust_also_raises_total(env):
+    bus, store, clock, svc = env
+    set_play(bus, weekly=60)
+    report(bus, "pc1", 600 * 60)                      # weekly total used up
+    bus.publish(topics.cmd(KID), Cmd(op="adjust_play", minutes=15).to_json())
+    r = remaining(bus)
+    assert (r.total_s, r.play_s) == (15 * 60, 15 * 60)
+    bus.publish(topics.cmd(KID), Cmd(op="adjust_play", minutes=-15).to_json())
+    assert remaining(bus).total_s == 0

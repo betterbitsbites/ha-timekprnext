@@ -194,8 +194,7 @@ class BudgetService:
             self._store.add_adjustment_s(kid, self._week(), c.minutes * 60)
             self._store.add_day_adjustment_s(kid, self._clock.now().date().isoformat(), c.minutes * 60)
         elif c.op == "adjust_play":
-            self._store.add_play_adjustment_s(kid, self._week(), c.minutes * 60)
-            self._store.add_play_day_adjustment_s(kid, self._clock.now().date().isoformat(), c.minutes * 60)
+            self._add_play(kid, c.minutes * 60)
         elif c.op in ("end_inactive", "logout"):
             ts = self._clock.now().isoformat(timespec="seconds")
             self._bus.publish(topics.action(kid), Action(op=c.op, ts=ts).to_json(), retain=False)
@@ -297,6 +296,14 @@ class BudgetService:
         return s.connect
 
     # --- publishing -----------------------------------------------------------
+
+    def _add_play(self, kid: str, delta_s: int) -> None:
+        """Play time given or taken is always usable: total time moves by the same amount."""
+        week, day = self._week(), self._clock.now().date().isoformat()
+        self._store.add_play_adjustment_s(kid, week, delta_s)
+        self._store.add_play_day_adjustment_s(kid, day, delta_s)
+        self._store.add_adjustment_s(kid, week, delta_s)
+        self._store.add_day_adjustment_s(kid, day, delta_s)
 
     def _week(self) -> str:
         return week_key(self._clock.now().date())
