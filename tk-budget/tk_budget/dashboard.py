@@ -28,6 +28,18 @@ BUTTON_UNIQUE_ID = "tk_budget_update_dashboard"
 BUTTON_DISCOVERY_TOPIC = "homeassistant/button/tk_budget/update_dashboard/config"
 PRESS_TOPIC = f"{topics.PREFIX}/_budget/dashboard/update"
 
+FIRST_S = 20  # first update after start: give HA time to register the discovered entities
+EVERY_S = 300  # then every 5 minutes
+
+HINTS = {
+    "en": ("ℹ️ This dashboard is created by the tk-budget add-on and renewed automatically every {min} minutes. "
+           "Changes made here are overwritten; copy a card to your own dashboard to change it.{button}"),
+    "de": ("ℹ️ Dieses Dashboard legt das Add-on tk-budget an und erneuert es alle {min} Minuten automatisch. "
+           "Änderungen hier werden überschrieben; zum Anpassen eine Karte in ein eigenes Dashboard kopieren.{button}"),
+}
+HINT_BUTTON = {"en": " Press **Update dashboard** to renew it now.",
+               "de": " **Update dashboard** erneuert es sofort."}
+
 Call = Callable[..., Any]  # call(type, **fields) -> result; raises HaError on an error result
 
 
@@ -57,6 +69,9 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
         res.added.append(kid)
     button = next((e["entity_id"] for e in registry if e.get("unique_id") == BUTTON_UNIQUE_ID
                    and e.get("platform") == "mqtt" and not e.get("disabled_by")), None)
+    hint = HINTS.get(lang, HINTS["en"]).format(min=EVERY_S // 60,
+                                               button=HINT_BUTTON.get(lang, HINT_BUTTON["en"]) if button else "")
+    view_cards.append({"type": "markdown", "content": hint})
     if button:
         view_cards.append({"type": "tile", "entity": button, "vertical": False})
     config = {"title": title, "views": [{"title": title, "path": "kids", "icon": "mdi:monitor-account",

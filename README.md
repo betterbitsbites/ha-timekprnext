@@ -126,7 +126,7 @@ tk-budget counts play time on each PC at most as the total time used on that PC 
 
 ### Upgrade to add-on 0.13.0
 
-New button "Update dashboard" on the new device "tk-budget": rewrites the add-on's dashboard at once instead of waiting for the next check (see Dashboard). It exists only while `dashboard_kids` lists a kid.
+New button "Update dashboard" on the new device "tk-budget": rewrites the add-on's dashboard at once instead of waiting for the next check (see Dashboard). It exists only while `dashboard_kids` lists a kid. A note at the bottom of the dashboard says that it is renewed every 5 minutes.
 
 ### Upgrade to add-on 0.12.0
 

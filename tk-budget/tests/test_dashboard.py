@@ -46,7 +46,7 @@ def test_creates_dashboard_with_one_card_per_kid():
     d = ha.dashboards[dashboard.URL_PATH]
     assert d["title"] == "Bildschirmzeit" and d["show_in_sidebar"] is True
     view = ha.configs[dashboard.URL_PATH]["views"][0]
-    titles = [c["cards"][0]["title"] for c in view["cards"]]
+    titles = [c["cards"][0]["title"] for c in view["cards"] if c["type"] == "vertical-stack"]
     assert titles == ["Bildschirmzeit kid-a", "Bildschirmzeit kid-b"]
 
 
@@ -63,7 +63,7 @@ def test_kid_without_entities_is_reported_and_skipped():
     ha = FakeHa(kids=("kid-a",))
     res = dashboard.sync(ha, ["kid-a", "kid-z"])
     assert res.added == ["kid-a"] and res.missing == ["kid-z"]
-    assert len(ha.configs[dashboard.URL_PATH]["views"][0]["cards"]) == 1
+    assert len(ha.configs[dashboard.URL_PATH]["views"][0]["cards"]) == 2  # kid-a + hint
 
 
 def test_uses_entity_ids_from_registry():
@@ -213,8 +213,9 @@ def test_button_card_on_dashboard_when_registered():
     ha.registry.append({"platform": "mqtt", "unique_id": dashboard.BUTTON_UNIQUE_ID,
                         "entity_id": "button.tk_budget_update_dashboard"})
     dashboard.sync(ha, ["kid-a"])
-    last = ha.configs[dashboard.URL_PATH]["views"][0]["cards"][-1]
+    *_, hint, last = ha.configs[dashboard.URL_PATH]["views"][0]["cards"]
     assert last["entity"] == "button.tk_budget_update_dashboard"
+    assert "Update dashboard" in hint["content"]
 
 
 def test_runner_runs_on_trigger_without_waiting():
@@ -242,3 +243,13 @@ def test_keeper_logs_manual_run_even_if_unchanged(caplog):
     caplog.clear()
     k.run_once(manual=True)
     assert any("cards for kid-a" in r.message for r in caplog.records)
+
+
+@pytest.mark.parametrize("lang, words", [("de", "alle 5 Minuten automatisch"), ("en", "every 5 minutes")])
+def test_hint_says_renewed_every_5_minutes(lang, words):
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"], lang=lang)
+    hint = ha.configs[dashboard.URL_PATH]["views"][0]["cards"][-1]
+    assert hint["type"] == "markdown" and words in hint["content"]
+    assert "Update dashboard" not in hint["content"]  # no button registered yet
+    assert dashboard.EVERY_S == 300

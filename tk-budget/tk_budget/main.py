@@ -18,7 +18,7 @@ from typing import Mapping
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
-from . import cards, discovery
+from . import cards, dashboard, discovery
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .links import LinkServer
@@ -28,8 +28,6 @@ from .store import Store
 OPTIONS_PATH = os.environ.get("TK_BUDGET_OPTIONS", "/data/options.json")
 SUPERVISOR_MQTT_URL = "http://supervisor/services/mqtt"
 TICK_S = 30
-DASHBOARD_FIRST_S = 20  # give HA time to register the discovered entities
-DASHBOARD_EVERY_S = 300
 
 log = logging.getLogger("tk_budget")
 
@@ -151,7 +149,7 @@ def start_dashboard(opts: Mapping, env: Mapping[str, str], bus) -> threading.Thr
         return None
     keeper = DashboardKeeper(kids, opts["dashboard_style"], opts["dashboard_language"], opts["dashboard_title"],
                              connect=lambda: HaWebSocket(token))
-    runner = DashboardRunner(keeper, DASHBOARD_FIRST_S, DASHBOARD_EVERY_S)
+    runner = DashboardRunner(keeper, dashboard.FIRST_S, dashboard.EVERY_S)
     announce_button(bus, enabled=True, on_press=runner.trigger)
     t = runner.start()
     log.info("dashboard: %s cards (%s) for %s", opts["dashboard_style"], opts["dashboard_language"], ", ".join(kids))
