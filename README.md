@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.15.1
+
+A settled request in Telegram (approved, rejected, expired, withdrawn) keeps what was asked, shows the outcome below it and ends with a line `━━━━━━━━━━━━━━━━`. A message without that line and with buttons is a new, open request.
+
 ### Upgrade to add-on 0.15.0
 
 New wording: the bonus account is now the **playtime reserve**, learning time is **computer time**. The kid's choices are in the card language (German: "Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen"). Entity ids stay the same; only names and texts change. A request to raise computer time no longer shows the reserve in the parents' Telegram message.

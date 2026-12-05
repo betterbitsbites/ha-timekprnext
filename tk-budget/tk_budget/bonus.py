@@ -62,6 +62,8 @@ TEXTS = {
     },
 }
 
+SEPARATOR = "━━━━━━━━━━━━━━━━"  # ends every settled request message in Telegram
+
 CALLBACK_PREFIX = "/tkb"
 _CALLBACK_RE = re.compile(r"^/tkb (\d+) (\d+|no)$")
 

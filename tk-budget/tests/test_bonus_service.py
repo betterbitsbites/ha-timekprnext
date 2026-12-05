@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import pytest
 
-from tk_budget import discovery
+from tk_budget import bonus, discovery
 from tk_budget.engine import week_key
 from tk_budget.service import BudgetService
 from tk_budget.store import Store
@@ -373,7 +373,9 @@ def test_parent_approval_books_once(penv):
     st = state(bus)
     assert st["bonus_min"] == 45 and st["request"] == "approved: 45 min by Parent A"
     assert [b["kind"] for b in st["bonus_bookings"]] == ["credit"]
-    assert drain(svc) == [{"op": "edit", "request_id": rid, "text": "✅ 45 min approved by Parent A"}]
+    (item,) = drain(svc)
+    assert (item["op"], item["request_id"]) == ("edit", rid)
+    assert "✅ 45 min approved by Parent A" in item["text"].split("\n")
 
 
 def test_learning_approval_grants_learning(penv):
@@ -388,7 +390,7 @@ def test_reject(penv):
     rid = open_request(bus, svc)
     assert svc.on_callback(222, f"/tkb {rid} no") == "❌"
     assert state(bus)["request"] == "rejected by Parent B"
-    assert drain(svc)[0]["text"] == "❌ rejected by Parent B"
+    assert "❌ rejected by Parent B" in drain(svc)[0]["text"].split("\n")
 
 
 def test_unknown_user_ignored(penv):
@@ -488,3 +490,30 @@ def test_reserve_shown_only_for_redeem_and_credit(tmp_path):
     ask(bus, "Playtime-Reserve jetzt einlösen", 30)
     text = drain(svc)[0]["text"]
     assert "Playtime-Reserve jetzt einlösen" in text and "Playtime-Reserve: 70 min" in text
+
+
+# --- decided messages: original request, decision, separator ---------------------------------------
+
+def test_decided_message_keeps_request_and_ends_with_separator(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, lang="de")
+    ask(bus, "Computerzeit jetzt erhöhen", 60, "Referat")
+    rid = drain(svc)[0]["request_id"]
+    svc.on_callback(111, f"/tkb {rid} 45")
+    (item,) = drain(svc)
+    lines = item["text"].split("\n")
+    assert lines[0] == f"{KID} möchte: Computerzeit jetzt erhöhen, 60 min"
+    assert "„Referat“" in lines and "✅ 45 min freigegeben von Parent A" in lines
+    assert lines[-1] == bonus.SEPARATOR and "Playtime-Reserve" not in item["text"]
+
+
+def test_expired_and_withdrawn_messages_end_with_separator(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "learning time", 30)
+    drain(svc)
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")
+    assert drain(svc)[0]["text"].endswith("\n" + bonus.SEPARATOR)
+    ask(bus, "learning time", 30)
+    drain(svc)
+    clock.set(MONDAY + timedelta(days=1, minutes=1))
+    svc.tick()
+    assert [i["text"].endswith("\n" + bonus.SEPARATOR) for i in drain(svc) if i["op"] == "edit"] == [True]

@@ -206,7 +206,7 @@ class BudgetService:
             r = self._store.open_request(kid)
             if r:
                 self._store.set_request_state(r["id"], "withdrawn")
-                self.outbox.put({"op": "edit", "request_id": r["id"], "text": self._t("msg_withdrawn", kid=kid)})
+                self._queue_edit(r["id"], self._t("msg_withdrawn", kid=kid))
         elif key in ("bonus_book", "bonus_deduct"):
             minutes = self._int_setting(kid, "direct_minutes", 30)
             if not discovery.REQUEST_MIN <= minutes <= discovery.DIRECT_MAX:
@@ -257,14 +257,25 @@ class BudgetService:
         self._store.set_setting(kid, "request_note", "")
         self._queue_send(self._store.get_request(rid))
 
-    def _queue_send(self, r: dict) -> None:
+    def _ask_text(self, r: dict, balance: bool) -> str:
         kid = r["kid"]
         text = self._t("ask", kid=kid, kind=discovery.REQUEST_KIND_LABELS[self._lang][r["kind"]],
                        minutes=r["minutes"])
-        if r["kind"] in ("credit", "redeem"):  # the reserve matters only when it changes
+        if balance and r["kind"] in ("credit", "redeem"):  # the reserve matters only when it changes
             text += self._t("ask_balance", balance=self._store.bonus_balance_s(kid) // 60)
         if r["reason"]:
             text += f"\n„{r['reason']}“"
+        return text
+
+    def _queue_edit(self, rid: int, outcome: str) -> None:
+        """Decided, expired or withdrawn: the request, the outcome, then a separator line, so a
+        glance at the chat tells settled messages from a new open request (which has buttons)."""
+        r = self._store.get_request(rid)
+        text = f"{self._ask_text(r, balance=False)}\n\n{outcome}\n{bonus.SEPARATOR}"
+        self.outbox.put({"op": "edit", "request_id": rid, "text": text})
+
+    def _queue_send(self, r: dict) -> None:
+        text = self._ask_text(r, balance=True)
         buttons = [(f"✅ {m}", bonus.callback_data(r["id"], m)) for m in bonus.offered_amounts(r["minutes"])]
         buttons.append(("❌", bonus.callback_data(r["id"], None)))
         self.outbox.put({"op": "send", "request_id": r["id"], "text": text, "buttons": buttons})
@@ -273,7 +284,7 @@ class BudgetService:
         for r in self._store.pending_requests():
             if r["expires"] <= now.isoformat(timespec="seconds"):
                 self._store.set_request_state(r["id"], "expired")
-                self.outbox.put({"op": "edit", "request_id": r["id"], "text": self._t("msg_expired")})
+                self._queue_edit(r["id"], self._t("msg_expired"))
 
     def _request_text(self, kid: str) -> str:
         note = self._store.get_setting(kid, "request_note", "") or ""
@@ -316,7 +327,7 @@ class BudgetService:
         kid = r["kid"]
         if minutes is None:
             self._store.set_request_state(rid, "rejected", name)
-            self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_rejected", by=name)})
+            self._queue_edit(rid, self._t("msg_rejected", by=name))
             self._publish(kid, force=False)
             return self._t("ans_no")
         if minutes not in bonus.offered_amounts(r["minutes"]):
@@ -325,7 +336,7 @@ class BudgetService:
             minutes = self.redeem(kid, minutes, name)
             if minutes <= 0:
                 self._store.set_request_state(rid, "rejected")  # decided_by None: no bonus left
-                self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_no_balance")})
+                self._queue_edit(rid, self._t("msg_no_balance"))
                 self._publish(kid, force=False)
                 return self._t("ans_no")
         elif r["kind"] == "credit":
@@ -333,7 +344,7 @@ class BudgetService:
         else:
             self.grant_learning(kid, minutes)
         self._store.set_request_state(rid, "approved", name, minutes)
-        self.outbox.put({"op": "edit", "request_id": rid, "text": self._t("msg_approved", minutes=minutes, by=name)})
+        self._queue_edit(rid, self._t("msg_approved", minutes=minutes, by=name))
         self._publish(kid, force=False)
         return self._t("ans_ok", minutes=minutes)
 
