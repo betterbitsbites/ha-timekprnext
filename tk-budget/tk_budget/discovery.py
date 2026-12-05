@@ -24,7 +24,25 @@ WEEK_MODES = ("on", "off this week", "off")  # one control per weekly limit: swi
 WEEK_MODE_KEYS = {"week_mode": (LIMIT_KEY, WEEK_PAUSED_KEY),
                   "play_week_mode": (PLAY_WEEK_KEY, PLAY_WEEK_PAUSED_KEY)}
 MAX_DAILY_MIN = 24 * 60
-REQUEST_KINDS = {"credit bonus": "credit", "redeem bonus": "redeem", "learning time": "learn"}
+# What the kid picks, in the card language. tk-budget stores only the kind ("credit", "redeem", "learn").
+REQUEST_KIND_LABELS = {
+    "en": {"credit": "Top up playtime reserve", "redeem": "Redeem playtime reserve now",
+           "learn": "Raise computer time now"},
+    "de": {"credit": "Playtime-Reserve aufstocken", "redeem": "Playtime-Reserve jetzt einlösen",
+           "learn": "Computerzeit jetzt erhöhen"},
+}
+REQUEST_KINDS = {"credit bonus": "credit", "redeem bonus": "redeem", "learning time": "learn"}  # 0.14 values
+
+
+def request_kind(value: str) -> str | None:
+    """Kind for a select value in any language (also the 0.14 values and the kinds themselves)."""
+    if value in ("credit", "redeem", "learn"):
+        return value
+    for labels in REQUEST_KIND_LABELS.values():
+        for kind, label in labels.items():
+            if value == label:
+                return kind
+    return REQUEST_KINDS.get(value)
 REQUEST_MIN, REQUEST_MAX, REQUEST_STEP = 5, 240, 5
 REASON_MAX = 100
 DIRECT_MAX = 600
@@ -114,7 +132,7 @@ def combined_entities(kid: str) -> list[tuple[str, dict]]:
     return out
 
 
-def entities(kid: str) -> list[tuple[str, dict]]:
+def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     st = state_topic(kid)
     out: list[tuple[str, dict]] = []
 
@@ -291,12 +309,12 @@ def entities(kid: str) -> list[tuple[str, dict]]:
                  icon="mdi:plus-circle" if minutes > 0 else "mdi:minus-circle")
         out.append((_topic("button", kid, obj), p))
 
-    out.extend(bonus_entities(kid))
+    out.extend(bonus_entities(kid, lang))
     return out
 
 
-def bonus_entities(kid: str) -> list[tuple[str, dict]]:
-    """Bonus account, the kid's request controls and the parents' corner."""
+def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
+    """Playtime reserve (bonus account), the kid's request controls and the parents' corner."""
     st = state_topic(kid)
     out: list[tuple[str, dict]] = []
 
@@ -305,15 +323,15 @@ def bonus_entities(kid: str) -> list[tuple[str, dict]]:
         p.update(kw)
         out.append((_topic(component, kid, obj), p))
 
-    add("sensor", "bonus", "Bonus account", state_topic=st, unit_of_measurement="min", icon="mdi:piggy-bank",
+    add("sensor", "bonus", "Playtime reserve", state_topic=st, unit_of_measurement="min", icon="mdi:piggy-bank",
         value_template="{{ value_json.bonus_min }}", json_attributes_topic=st,
         json_attributes_template="{{ {'bookings': value_json.bonus_bookings} | tojson }}")
     add("sensor", "request", "Request", state_topic=st, icon="mdi:hand-wave",
         value_template="{{ value_json.request }}")
-    add("sensor", "learn_today", "Learning time today", state_topic=st, unit_of_measurement="min",
+    add("sensor", "learn_today", "Computer time today", state_topic=st, unit_of_measurement="min",
         icon="mdi:school", value_template="{{ value_json.learn_today_min }}")
     add("select", "request_kind", "Request kind", state_topic=st, command_topic=set_topic(kid, "request_kind"),
-        value_template="{{ value_json.request_kind }}", options=list(REQUEST_KINDS), icon="mdi:format-list-bulleted")
+        value_template="{{ value_json.request_kind }}", options=list(REQUEST_KIND_LABELS.get(lang, REQUEST_KIND_LABELS["en"]).values()), icon="mdi:format-list-bulleted")
     add("number", "request_minutes", "Request minutes", state_topic=st,
         command_topic=set_topic(kid, "request_minutes"), value_template="{{ value_json.request_minutes }}",
         min=REQUEST_MIN, max=REQUEST_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
@@ -324,14 +342,14 @@ def bonus_entities(kid: str) -> list[tuple[str, dict]]:
         payload_press="PRESS", icon="mdi:send")
     add("button", "request_withdraw", "Withdraw request", command_topic=set_topic(kid, "request_withdraw"),
         payload_press="PRESS", icon="mdi:undo")
-    add("number", "direct_minutes", "Direct bonus minutes", state_topic=st,
+    add("number", "direct_minutes", "Playtime reserve minutes", state_topic=st,
         command_topic=set_topic(kid, "direct_minutes"), value_template="{{ value_json.direct_minutes }}",
         min=REQUEST_MIN, max=DIRECT_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
         icon="mdi:piggy-bank-outline")
-    add("text", "direct_reason", "Direct bonus reason", state_topic=st, command_topic=set_topic(kid, "direct_reason"),
+    add("text", "direct_reason", "Playtime reserve reason", state_topic=st, command_topic=set_topic(kid, "direct_reason"),
         value_template="{{ value_json.direct_reason }}", max=REASON_MAX, icon="mdi:comment-text-outline")
-    add("button", "bonus_book", "Book bonus", command_topic=set_topic(kid, "bonus_book"), payload_press="PRESS",
+    add("button", "bonus_book", "Top up playtime reserve", command_topic=set_topic(kid, "bonus_book"), payload_press="PRESS",
         icon="mdi:plus-box")
-    add("button", "bonus_deduct", "Deduct bonus", command_topic=set_topic(kid, "bonus_deduct"),
+    add("button", "bonus_deduct", "Deduct from playtime reserve", command_topic=set_topic(kid, "bonus_deduct"),
         payload_press="PRESS", icon="mdi:minus-box")
     return out

@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.15.0
+
+New wording: the bonus account is now the **playtime reserve**, learning time is **computer time**. The kid's choices are in the card language (German: "Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen"). Entity ids stay the same; only names and texts change. A request to raise computer time no longer shows the reserve in the parents' Telegram message.
+
 ### Upgrade to add-on 0.14.1
 
 Telegram messages now address parents with `chat_id`, as current Home Assistant versions require (the old `target` field is gone). Each parent's id must be an allowed chat id of the bot. With more than one Telegram bot set up in Home Assistant, set `telegram_config_entry_id`, otherwise Home Assistant answers "Please specify at least 1 notify entity".
@@ -132,7 +136,7 @@ Telegram messages now address parents with `chat_id`, as current Home Assistant 
 
 "Play +15" / "Play −15" now also change total time by the same amount (week and today), so play time you give is always usable even when the total limit is used up.
 
-New: bonus account, learning time and kid requests approved in Telegram (see Bonus, learning time and requests), and an optional dashboard per kid for use with ha-rbac (see Kid access with ha-rbac). New options `parents`, `telegram_config_entry_id`, `kid_dashboard`. From now on the unused weekly play rest goes onto the bonus account every Monday (first time for the week the add-on was updated in); without a weekly play limit nothing rolls.
+New: bonus account, learning time and kid requests approved in Telegram (see Playtime reserve, computer time and requests), and an optional dashboard per kid for use with ha-rbac (see Kid access with ha-rbac). New options `parents`, `telegram_config_entry_id`, `kid_dashboard`. From now on the unused weekly play rest goes onto the bonus account every Monday (first time for the week the add-on was updated in); without a weekly play limit nothing rolls.
 
 ### Upgrade to add-on 0.13.0
 
@@ -208,29 +212,29 @@ To rewrite the dashboard at once, press the button **Update dashboard** (`button
 
 What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on).
 
-## Bonus, learning time and requests
+## Playtime reserve, computer time and requests
 
-Every kid has a **bonus account** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: play time and learning time; the total limits stay as the guard around both.
+Every kid has a **playtime reserve** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: playtime and computer time (time at the PC that is not play, e.g. for school); the total limits stay as the guard around both.
 
-**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick a request kind, minutes (5–240, steps of 5) and a reason, press **Send**, and **Withdraw** an open request. One request at a time.
+**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick what to ask for, minutes (5–240, steps of 5) and a reason, press **Send**, and **Withdraw** an open request. One request at a time. The choices follow `dashboard_language`:
 
-- *redeem bonus*: play time today from the account. Refused at once if the account has less, or if no play limit is on (bonus would buy nothing).
-- *credit bonus*: ask for minutes onto the account (a reason is required), e.g. for help in the household. Expires after 7 days.
-- *learning time*: more PC time today for learning; raises today's total limits only, play limits stay. Expires at midnight like redeem.
+- *Redeem playtime reserve now* / *Playtime-Reserve jetzt einlösen*: playtime today from the reserve. Refused at once if the reserve has less, or if no playtime limit is on (it would buy nothing).
+- *Top up playtime reserve* / *Playtime-Reserve aufstocken*: ask for minutes onto the reserve (a reason is required), e.g. for help in the household. Expires after 7 days.
+- *Raise computer time now* / *Computerzeit jetzt erhöhen*: more PC time today that is not play; raises today's total limits only, playtime limits stay. Expires at midnight like redeem.
 
 The sensor **Request** shows what happened (pending, approved by whom, rejected, expired, or why it was not sent).
 
-**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
+**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids. Requests to redeem or top up the reserve show its current balance. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
 
-**Parents' corner** (parents' cards): minutes, reason, **Book** and **Deduct** (a deduction never takes the account below 0), the balance, the open request and the last 5 bookings.
+**Parents' corner** (parents' cards): minutes, reason, **Top up** and **Deduct** (a deduction never takes the reserve below 0), the balance, the open request and the last 5 bookings.
 
 **Rules worth knowing**
 
-- Redeemed bonus raises play time **and** total time by the same amount (week and today), like "Play +15".
-- **Nightly return:** what was redeemed but not played by the end of the day goes back onto the account (and out of the week's limits again).
-- **Weekly rollover (Monday):** the unused rest of last week's **play** time goes onto the bonus account, not into the next week, so "more time than usual" stays the parents' decision. Only when the weekly play limit was on (not off, not off this week). Capped by the room the weekly total limit left for play.
-  Example: weekly play 300 min, weekly total 600 min, played 250 min, 350 min learning → 50 min bonus. With weekly play 700 min and total 600 min fully played: 0 (the total limit never allowed more).
-- Learning used on a day is given back to the week's total, so learning never costs normal time; unused learning does not carry over and never becomes bonus.
+- Redeemed reserve raises playtime **and** total time by the same amount (week and today), like "Play +15".
+- **Nightly return:** what was redeemed but not played by the end of the day goes back into the reserve (and out of the week's limits again).
+- **Weekly rollover (Monday):** the unused rest of last week's **playtime** goes into the playtime reserve, not into the next week, so "more time than usual" stays the parents' decision. Only when the weekly playtime limit was on (not off, not off this week). Capped by the room the weekly total limit left for play.
+  Example: weekly playtime 300 min, weekly total 600 min, played 250 min, 350 min computer time → 50 min into the reserve. With weekly playtime 700 min and total 600 min fully played: 0 (the total limit never allowed more).
+- Computer time used on a day is given back to the week's total, so it never costs normal time; unused computer time does not carry over and never goes into the reserve.
 - A Telegram notice tells the parents about each rollover above 0 min.
 
 ## Kid access with ha-rbac

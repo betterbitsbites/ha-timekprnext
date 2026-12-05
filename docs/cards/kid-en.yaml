@@ -29,12 +29,12 @@ cards:
               - unavailable
       - type: tile
         entity: sensor.tk_kid_a_bonus
-        name: Bonus account
+        name: Playtime reserve
         icon: mdi:piggy-bank
       - type: tile
         entity: sensor.tk_kid_a_learn_today
-        name: Learning today
-        icon: mdi:school
+        name: Computer time today
+        icon: mdi:monitor
   - type: tile
     entity: sensor.tk_kid_a_request
     name: Request

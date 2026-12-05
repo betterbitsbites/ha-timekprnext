@@ -135,7 +135,7 @@ class BudgetService:
             self._kids.append(kid)
         if self._store.get_setting(kid, BONUS_SINCE_KEY) is None:
             self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
-        for topic, payload in discovery.entities(kid):
+        for topic, payload in discovery.entities(kid, self._lang):
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         if kid in self._phone_kids:
             for topic, payload in discovery.combined_entities(kid):
@@ -189,9 +189,10 @@ class BudgetService:
         return bonus.text(self._lang, key, **kw)
 
     def _on_bonus_set(self, kid: str, key: str, payload: str) -> None:
-        if key in ("request_kind",):
-            if payload in discovery.REQUEST_KINDS:
-                self._store.set_setting(kid, key, payload)
+        if key == "request_kind":
+            kind = discovery.request_kind(payload)
+            if kind:
+                self._store.set_setting(kid, key, kind)
         elif key in ("request_minutes", "direct_minutes"):
             try:
                 self._store.set_setting(kid, key, str(int(float(payload))))
@@ -217,6 +218,9 @@ class BudgetService:
             except ValueError:
                 log.warning("not deducting %s min from %s: not enough bonus", minutes, kid)
 
+    def _request_kind(self, kid: str) -> str:
+        return discovery.request_kind(self._store.get_setting(kid, "request_kind") or "") or "redeem"
+
     def _int_setting(self, kid: str, key: str, default: int) -> int:
         try:
             return int(self._store.get_setting(kid, key, str(default)) or default)
@@ -227,7 +231,7 @@ class BudgetService:
         self._store.set_setting(kid, "request_note", self._t(key, **kw))
 
     def _send_request(self, kid: str) -> None:
-        kind = discovery.REQUEST_KINDS.get(self._store.get_setting(kid, "request_kind") or "redeem bonus", "redeem")
+        kind = self._request_kind(kid)
         minutes = self._int_setting(kid, "request_minutes", 30)
         reason = self._store.get_setting(kid, "request_reason", "") or ""
         balance = self._store.bonus_balance_s(kid) // 60
@@ -255,8 +259,10 @@ class BudgetService:
 
     def _queue_send(self, r: dict) -> None:
         kid = r["kid"]
-        text = self._t("ask", kid=kid, kind=self._t(f"kind_{r['kind']}"), minutes=r["minutes"],
-                       balance=self._store.bonus_balance_s(kid) // 60)
+        text = self._t("ask", kid=kid, kind=discovery.REQUEST_KIND_LABELS[self._lang][r["kind"]],
+                       minutes=r["minutes"])
+        if r["kind"] in ("credit", "redeem"):  # the reserve matters only when it changes
+            text += self._t("ask_balance", balance=self._store.bonus_balance_s(kid) // 60)
         if r["reason"]:
             text += f"\n„{r['reason']}“"
         buttons = [(f"✅ {m}", bonus.callback_data(r["id"], m)) for m in bonus.offered_amounts(r["minutes"])]
@@ -277,7 +283,8 @@ class BudgetService:
         if not r:
             return self._t("none")
         if r["state"] == "pending":
-            return self._t("pending", kind=bonus.TEXTS[self._lang]["short"][r["kind"]], minutes=r["minutes"])
+            return self._t("pending", kind=discovery.REQUEST_KIND_LABELS[self._lang][r["kind"]],
+                           minutes=r["minutes"])
         if r["state"] == "approved":
             return self._t("approved", minutes=r["granted_min"], by=r["decided_by"])
         if r["state"] == "rejected":
@@ -778,7 +785,7 @@ class BudgetService:
             "bonus_min": self._store.bonus_balance_s(kid) // 60,
             "bonus_bookings": self._store.bookings(kid, BOOKINGS_SHOWN),
             "request": self._request_text(kid),
-            "request_kind": self._store.get_setting(kid, "request_kind") or "redeem bonus",
+            "request_kind": discovery.REQUEST_KIND_LABELS[self._lang][self._request_kind(kid)],
             "request_minutes": self._int_setting(kid, "request_minutes", 30),
             "request_reason": self._store.get_setting(kid, "request_reason", "") or "",
             "direct_minutes": self._int_setting(kid, "direct_minutes", 30),

@@ -242,11 +242,11 @@ cards:
               confirmation:
                 text: "Log kid-a out on all PCs? Unsaved work is lost."
   - type: entities
-    title: Bonus account
+    title: Playtime reserve
     show_header_toggle: false
     entities:
       - entity: sensor.tk_kid_a_bonus
-        name: Bonus account
+        name: Playtime reserve
       - entity: sensor.tk_kid_a_request
         name: Request
       - entity: number.tk_kid_a_direct_minutes
@@ -256,7 +256,7 @@ cards:
       - type: buttons
         entities:
           - entity: button.tk_kid_a_bonus_book
-            name: Book
+            name: Top up
             icon: mdi:plus-box
             tap_action:
               action: perform-action
@@ -264,7 +264,7 @@ cards:
               target:
                 entity_id: button.tk_kid_a_bonus_book
               confirmation:
-                text: "Book these minutes onto kid-a's bonus account?"
+                text: "Add these minutes to kid-a's playtime reserve?"
           - entity: button.tk_kid_a_bonus_deduct
             name: Deduct
             icon: mdi:minus-box
@@ -274,12 +274,12 @@ cards:
               target:
                 entity_id: button.tk_kid_a_bonus_deduct
               confirmation:
-                text: "Deduct these minutes from kid-a's bonus account?"
+                text: "Deduct these minutes from kid-a's playtime reserve?"
   - type: markdown
     title: Last bookings
     content: |-
       {% set b = state_attr('sensor.tk_kid_a_bonus', 'bookings') or [] %}
-      {% set k = {'credit': 'credit', 'direct': 'booked', 'deduct': 'deducted', 'redeem': 'redeemed', 'return': 'returned', 'rollover': 'week rest'} %}
+      {% set k = {'credit': 'topped up', 'direct': 'added', 'deduct': 'deducted', 'redeem': 'redeemed', 'return': 'returned', 'rollover': 'week rest'} %}
       {% for x in b[:5] %}
       {{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · {{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}
       {% else %}no bookings yet{% endfor %}

@@ -38,13 +38,14 @@ T = {
         "min_per_week": "Minutes per week", "min_per_day": "Minutes per day",
         "min_per_day_combined": "Minutes per day (PC + phone)", "play_min_week": "Play minutes per week",
         "play_min_day": "Play minutes per day",
-        "bonus": "Bonus account", "request": "Request", "learn_today": "Learning today", "minutes": "Minutes",
-        "reason": "Reason", "book": "Book", "deduct": "Deduct", "last_bookings": "Last bookings",
+        "bonus": "Playtime reserve", "request": "Request", "learn_today": "Computer time today",
+        "minutes": "Minutes",
+        "reason": "Reason", "book": "Top up", "deduct": "Deduct", "last_bookings": "Last bookings",
         "no_bookings": "no bookings yet", "kind": "Kind", "send": "Send", "withdraw": "Withdraw",
         "ask": "Ask your parents", "left_today_short": "Left today", "play_left": "Play left",
-        "confirm_book": "Book these minutes onto {kid}'s bonus account?",
-        "confirm_deduct": "Deduct these minutes from {kid}'s bonus account?",
-        "kinds": {"credit": "credit", "direct": "booked", "deduct": "deducted", "redeem": "redeemed",
+        "confirm_book": "Add these minutes to {kid}'s playtime reserve?",
+        "confirm_deduct": "Deduct these minutes from {kid}'s playtime reserve?",
+        "kinds": {"credit": "topped up", "direct": "added", "deduct": "deducted", "redeem": "redeemed",
                   "return": "returned", "rollover": "week rest"},
     },
     "de": {
@@ -65,13 +66,14 @@ T = {
         "min_per_week": "Minuten pro Woche", "min_per_day": "Minuten pro Tag",
         "min_per_day_combined": "Minuten pro Tag (PC + Handy)", "play_min_week": "Playtime-Minuten pro Woche",
         "play_min_day": "Playtime-Minuten pro Tag",
-        "bonus": "Bonuskonto", "request": "Anfrage", "learn_today": "Lernzeit heute", "minutes": "Minuten",
-        "reason": "Begründung", "book": "Gutschreiben", "deduct": "Abziehen", "last_bookings": "Letzte Buchungen",
+        "bonus": "Playtime-Reserve", "request": "Anfrage", "learn_today": "Computerzeit heute",
+        "minutes": "Minuten",
+        "reason": "Begründung", "book": "Aufstocken", "deduct": "Abziehen", "last_bookings": "Letzte Buchungen",
         "no_bookings": "noch keine Buchungen", "kind": "Art", "send": "Senden", "withdraw": "Zurückziehen",
         "ask": "Eltern fragen", "left_today_short": "Heute übrig", "play_left": "Playtime übrig",
-        "confirm_book": "Diese Minuten auf das Bonuskonto von {kid} buchen?",
-        "confirm_deduct": "Diese Minuten vom Bonuskonto von {kid} abziehen?",
-        "kinds": {"credit": "Gutschrift", "direct": "gebucht", "deduct": "abgezogen", "redeem": "eingelöst",
+        "confirm_book": "Diese Minuten zur Playtime-Reserve von {kid} hinzufügen?",
+        "confirm_deduct": "Diese Minuten von der Playtime-Reserve von {kid} abziehen?",
+        "kinds": {"credit": "aufgestockt", "direct": "hinzugefügt", "deduct": "abgezogen", "redeem": "eingelöst",
                   "return": "zurück", "rollover": "Wochenrest"},
     },
 }
@@ -364,7 +366,7 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
     tiles = [("remaining_total", t["left_today_short"], "mdi:timer-sand", True),
              ("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
              ("bonus", t["bonus"], "mdi:piggy-bank", False),
-             ("learn_today", t["learn_today"], "mdi:school", False)]
+             ("learn_today", t["learn_today"], "mdi:monitor", False)]
     grid = []
     for obj, name, icon, hide_unknown in tiles:
         tile: dict = {"type": "tile", "entity": e(obj), "name": name, "icon": icon}

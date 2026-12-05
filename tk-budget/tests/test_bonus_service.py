@@ -1,5 +1,6 @@
 """Bonus account, learning time, rollover, requests (spec 2026-12-05-bonus-design.md)."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -350,7 +351,7 @@ def test_request_texts_in_german(tmp_path):
     bus, store, clock, svc = make_service(tmp_path, lang="de")
     ask(bus, "learning time", 30, "Referat")
     item = drain(svc)[0]
-    assert "Lernzeit" in item["text"] and state(bus)["request"].startswith("wartet")
+    assert "Computerzeit" in item["text"] and state(bus)["request"].startswith("wartet")
 
 
 # --- Telegram answers (approval rules) ------------------------------------------------------------
@@ -429,7 +430,7 @@ def test_redeem_capped_at_balance_after_deduction(penv):
     rid2 = open_request(bus, svc, "redeem bonus", 5)
     svc.book(KID, -5, "deduct", "y", "Parent A")
     assert svc.on_callback(111, f"/tkb {rid2} 5") == "❌"
-    assert state(bus)["request"] == "rejected: no bonus left"
+    assert state(bus)["request"] == "rejected: playtime reserve is empty"
 
 
 def test_foreign_callback_returns_none(penv):
@@ -444,3 +445,46 @@ def test_refusal_does_not_hide_open_request_result(penv):
     assert state(bus)["request"].startswith("pending")
     svc.on_callback(111, f"/tkb {rid} 30")
     assert state(bus)["request"] == "approved: 30 min by Parent A"
+
+
+# --- wording: computer time, playtime reserve -----------------------------------------------------
+
+DE_KINDS = ["Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen"]
+
+
+def test_request_kind_options_follow_language(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, lang="de")
+    sel = next(json.loads(p) for t, p in bus.retained.items()
+               if t.startswith("homeassistant/select/") and "request_kind" in t)
+    assert sel["options"] == DE_KINDS
+    assert state(bus)["request_kind"] == "Playtime-Reserve jetzt einlösen"          # default: redeem
+    bus.publish(discovery.set_topic(KID, "request_kind"), "Computerzeit jetzt erhöhen")
+    assert state(bus)["request_kind"] == "Computerzeit jetzt erhöhen"
+    assert [o for _, o in discovery.entities(KID)
+            if o["unique_id"].endswith("_request_kind")][0]["options"] == [
+        "Top up playtime reserve", "Redeem playtime reserve now", "Raise computer time now"]
+
+
+def test_old_and_other_language_kind_values_still_work(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, lang="de")
+    bus.publish(discovery.set_topic(KID, "request_kind"), "learning time")          # value from 0.14
+    assert state(bus)["request_kind"] == "Computerzeit jetzt erhöhen"
+    bus.publish(discovery.set_topic(KID, "request_kind"), "Top up playtime reserve")
+    assert state(bus)["request_kind"] == "Playtime-Reserve aufstocken"
+    bus.publish(discovery.set_topic(KID, "request_kind"), "nonsense")
+    assert state(bus)["request_kind"] == "Playtime-Reserve aufstocken"
+
+
+def test_reserve_shown_only_for_redeem_and_credit(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, lang="de")
+    set_play(bus, weekly=120)
+    svc.book(KID, 70, "direct", "x", "Parent A")
+    drain(svc)
+    ask(bus, "Computerzeit jetzt erhöhen", 60, "Referat")
+    text = drain(svc)[0]["text"]
+    assert "Computerzeit jetzt erhöhen" in text and "Playtime-Reserve" not in text and "70" not in text
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")
+    drain(svc)
+    ask(bus, "Playtime-Reserve jetzt einlösen", 30)
+    text = drain(svc)[0]["text"]
+    assert "Playtime-Reserve jetzt einlösen" in text and "Playtime-Reserve: 70 min" in text
