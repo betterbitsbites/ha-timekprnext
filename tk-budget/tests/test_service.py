@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 33
+    assert len(ents) == 33 + 12  # + bonus account, kid request controls, parent corner
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",

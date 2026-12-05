@@ -85,7 +85,8 @@ class Snapshot:
 
 class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
-                 link_base: str = "", lang: str = "en") -> None:
+                 link_base: str = "", lang: str = "en", parents: Collection[Mapping] = ()) -> None:
+        self._parents = {int(p["telegram_id"]): str(p["name"]) for p in parents}
         self._lang = lang if lang in bonus.TEXTS else "en"
         self.outbox: queue.Queue[dict] = queue.Queue()  # Telegram work for the TelegramWorker
         self._link_base = link_base.rstrip("/")  # e.g. http://homeassistant.local:8199; "" = path only
@@ -120,6 +121,9 @@ class BudgetService:
         self._bus.subscribe(topics.cmd("+"), self._on_cmd, retained=False)  # a button press, never a replay
         self._bus.subscribe(discovery.set_topic("+", "+"), self._on_set)
         self._bus.on_connect(self._on_reconnect)
+        for r in self._store.pending_requests():
+            if not r["notified"]:
+                self._queue_send(r)
 
     @_locked
     def _on_reconnect(self) -> None:
@@ -146,6 +150,7 @@ class BudgetService:
     def tick(self) -> None:
         """Call periodically: picks up week and day changes without new messages."""
         now = self._clock.now()
+        self._expire(now)
         for kid in self._kids:
             self._settle(kid, now.date())
             self._store.set_setting(kid, f"snap:{week_key(now.date())}", json.dumps(
@@ -177,6 +182,115 @@ class BudgetService:
         self._bump_rev(kid)
         self._publish(kid, force=False)
         return granted
+
+    # --- requests -------------------------------------------------------------
+
+    def _t(self, key: str, **kw: object) -> str:
+        return bonus.text(self._lang, key, **kw)
+
+    def _on_bonus_set(self, kid: str, key: str, payload: str) -> None:
+        if key in ("request_kind",):
+            if payload in discovery.REQUEST_KINDS:
+                self._store.set_setting(kid, key, payload)
+        elif key in ("request_minutes", "direct_minutes"):
+            try:
+                self._store.set_setting(kid, key, str(int(float(payload))))
+            except ValueError:
+                log.warning("ignoring %s %r", key, payload)
+        elif key in ("request_reason", "direct_reason"):
+            self._store.set_setting(kid, key, payload.strip()[:discovery.REASON_MAX])
+        elif key == "request_send":
+            self._send_request(kid)
+        elif key == "request_withdraw":
+            r = self._store.open_request(kid)
+            if r:
+                self._store.set_request_state(r["id"], "withdrawn")
+                self.outbox.put({"op": "edit", "request_id": r["id"], "text": self._t("msg_withdrawn", kid=kid)})
+        elif key in ("bonus_book", "bonus_deduct"):
+            minutes = self._int_setting(kid, "direct_minutes", 30)
+            if not discovery.REQUEST_MIN <= minutes <= discovery.DIRECT_MAX:
+                return
+            sign, kind = (1, "direct") if key == "bonus_book" else (-1, "deduct")
+            try:
+                self.book(kid, sign * minutes, kind, self._store.get_setting(kid, "direct_reason", "") or "",
+                          "parent")
+            except ValueError:
+                log.warning("not deducting %s min from %s: not enough bonus", minutes, kid)
+
+    def _int_setting(self, kid: str, key: str, default: int) -> int:
+        try:
+            return int(self._store.get_setting(kid, key, str(default)) or default)
+        except ValueError:
+            return default
+
+    def _refuse(self, kid: str, key: str, **kw: object) -> None:
+        self._store.set_setting(kid, "request_note", self._t(key, **kw))
+
+    def _send_request(self, kid: str) -> None:
+        kind = discovery.REQUEST_KINDS.get(self._store.get_setting(kid, "request_kind") or "redeem bonus", "redeem")
+        minutes = self._int_setting(kid, "request_minutes", 30)
+        reason = self._store.get_setting(kid, "request_reason", "") or ""
+        balance = self._store.bonus_balance_s(kid) // 60
+        now = self._clock.now()
+        if not self._parents:
+            return self._refuse(kid, "refused_parents")
+        if self._store.open_request(kid):
+            return self._refuse(kid, "refused_open")
+        if (not discovery.REQUEST_MIN <= minutes <= discovery.REQUEST_MAX) or minutes % discovery.REQUEST_STEP:
+            return self._refuse(kid, "refused_minutes")
+        if kind == "credit" and not reason:
+            return self._refuse(kid, "refused_reason")
+        if kind == "redeem" and minutes > balance:
+            return self._refuse(kid, "refused_balance", balance=balance)
+        if kind == "redeem" and not self._snapshot(kid, now.date()).play_limited:
+            return self._refuse(kid, "refused_play")
+        if kind == "credit":
+            expires = now + timedelta(days=7)
+        else:
+            expires = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+        rid = self._store.add_request(kid, kind, minutes, reason, now.isoformat(timespec="seconds"),
+                                      expires.isoformat(timespec="seconds"))
+        self._store.set_setting(kid, "request_note", "")
+        self._queue_send(self._store.get_request(rid))
+
+    def _queue_send(self, r: dict) -> None:
+        kid = r["kid"]
+        text = self._t("ask", kid=kid, kind=self._t(f"kind_{r['kind']}"), minutes=r["minutes"],
+                       balance=self._store.bonus_balance_s(kid) // 60)
+        if r["reason"]:
+            text += f"\n„{r['reason']}“"
+        buttons = [(f"✅ {m}", bonus.callback_data(r["id"], m)) for m in bonus.offered_amounts(r["minutes"])]
+        buttons.append(("❌", bonus.callback_data(r["id"], None)))
+        self.outbox.put({"op": "send", "request_id": r["id"], "text": text, "buttons": buttons})
+
+    def _expire(self, now: datetime) -> None:
+        for r in self._store.pending_requests():
+            if r["expires"] <= now.isoformat(timespec="seconds"):
+                self._store.set_request_state(r["id"], "expired")
+                self.outbox.put({"op": "edit", "request_id": r["id"], "text": self._t("msg_expired")})
+
+    def _request_text(self, kid: str) -> str:
+        note = self._store.get_setting(kid, "request_note", "") or ""
+        if note:
+            return note
+        r = self._store.latest_request(kid)
+        if not r:
+            return self._t("none")
+        if r["state"] == "pending":
+            return self._t("pending", kind=bonus.TEXTS[self._lang]["short"][r["kind"]], minutes=r["minutes"])
+        if r["state"] == "approved":
+            return self._t("approved", minutes=r["granted_min"], by=r["decided_by"])
+        if r["state"] == "rejected":
+            return self._t("no_balance") if r["decided_by"] is None else self._t("rejected", by=r["decided_by"])
+        return self._t(r["state"])
+
+    @_locked
+    def record_message(self, request_id: int, chat_id: int, message_id: int) -> None:
+        self._store.add_request_message(request_id, chat_id, message_id)
+
+    @_locked
+    def mark_notified(self, request_id: int) -> None:
+        self._store.mark_notified(request_id)
 
     def _settle(self, kid: str, today: date) -> None:
         """Nightly return of unused redeemed bonus, then the rollover of the last completed week."""
@@ -320,6 +434,10 @@ class BudgetService:
         parts = topic.split("/")
         kid, key = parts[1], parts[3]
         if kid not in self._kids:
+            return
+        if key in discovery.BONUS_SET_KEYS:
+            self._on_bonus_set(kid, key, payload)
+            self._publish(kid, force=False)
             return
         if key == "weekly_total_min":
             try:
@@ -609,6 +727,12 @@ class BudgetService:
             "learn_today_min": s.learn_today_s // 60,
             "bonus_min": self._store.bonus_balance_s(kid) // 60,
             "bonus_bookings": self._store.bookings(kid, BOOKINGS_SHOWN),
+            "request": self._request_text(kid),
+            "request_kind": self._store.get_setting(kid, "request_kind") or "redeem bonus",
+            "request_minutes": self._int_setting(kid, "request_minutes", 30),
+            "request_reason": self._store.get_setting(kid, "request_reason", "") or "",
+            "direct_minutes": self._int_setting(kid, "direct_minutes", 30),
+            "direct_reason": self._store.get_setting(kid, "direct_reason", "") or "",
         }, sort_keys=True)
         if not force and self._last.get(kid) == (rem_json, state_json):
             return

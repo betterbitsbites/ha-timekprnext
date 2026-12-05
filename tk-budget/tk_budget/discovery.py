@@ -24,6 +24,13 @@ WEEK_MODES = ("on", "off this week", "off")  # one control per weekly limit: swi
 WEEK_MODE_KEYS = {"week_mode": (LIMIT_KEY, WEEK_PAUSED_KEY),
                   "play_week_mode": (PLAY_WEEK_KEY, PLAY_WEEK_PAUSED_KEY)}
 MAX_DAILY_MIN = 24 * 60
+REQUEST_KINDS = {"credit bonus": "credit", "redeem bonus": "redeem", "learning time": "learn"}
+REQUEST_MIN, REQUEST_MAX, REQUEST_STEP = 5, 240, 5
+REASON_MAX = 100
+DIRECT_MAX = 600
+# The only entities a kid's ha-rbac role may control (spec: kid card, README ha-rbac guide).
+KID_CONTROLS = ("request_kind", "request_minutes", "request_reason", "request_send", "request_withdraw")
+BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct")
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
 
@@ -284,4 +291,47 @@ def entities(kid: str) -> list[tuple[str, dict]]:
                  icon="mdi:plus-circle" if minutes > 0 else "mdi:minus-circle")
         out.append((_topic("button", kid, obj), p))
 
+    out.extend(bonus_entities(kid))
+    return out
+
+
+def bonus_entities(kid: str) -> list[tuple[str, dict]]:
+    """Bonus account, the kid's request controls and the parents' corner."""
+    st = state_topic(kid)
+    out: list[tuple[str, dict]] = []
+
+    def add(component: str, obj: str, name: str, **kw: object) -> None:
+        p = _base(kid, component, obj, name)
+        p.update(kw)
+        out.append((_topic(component, kid, obj), p))
+
+    add("sensor", "bonus", "Bonus account", state_topic=st, unit_of_measurement="min", icon="mdi:piggy-bank",
+        value_template="{{ value_json.bonus_min }}", json_attributes_topic=st,
+        json_attributes_template="{{ {'bookings': value_json.bonus_bookings} | tojson }}")
+    add("sensor", "request", "Request", state_topic=st, icon="mdi:hand-wave",
+        value_template="{{ value_json.request }}")
+    add("sensor", "learn_today", "Learning time today", state_topic=st, unit_of_measurement="min",
+        icon="mdi:school", value_template="{{ value_json.learn_today_min }}")
+    add("select", "request_kind", "Request kind", state_topic=st, command_topic=set_topic(kid, "request_kind"),
+        value_template="{{ value_json.request_kind }}", options=list(REQUEST_KINDS), icon="mdi:format-list-bulleted")
+    add("number", "request_minutes", "Request minutes", state_topic=st,
+        command_topic=set_topic(kid, "request_minutes"), value_template="{{ value_json.request_minutes }}",
+        min=REQUEST_MIN, max=REQUEST_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
+        icon="mdi:timer-plus")
+    add("text", "request_reason", "Request reason", state_topic=st, command_topic=set_topic(kid, "request_reason"),
+        value_template="{{ value_json.request_reason }}", max=REASON_MAX, icon="mdi:comment-text")
+    add("button", "request_send", "Send request", command_topic=set_topic(kid, "request_send"),
+        payload_press="PRESS", icon="mdi:send")
+    add("button", "request_withdraw", "Withdraw request", command_topic=set_topic(kid, "request_withdraw"),
+        payload_press="PRESS", icon="mdi:undo")
+    add("number", "direct_minutes", "Direct bonus minutes", state_topic=st,
+        command_topic=set_topic(kid, "direct_minutes"), value_template="{{ value_json.direct_minutes }}",
+        min=REQUEST_MIN, max=DIRECT_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
+        icon="mdi:piggy-bank-outline")
+    add("text", "direct_reason", "Direct bonus reason", state_topic=st, command_topic=set_topic(kid, "direct_reason"),
+        value_template="{{ value_json.direct_reason }}", max=REASON_MAX, icon="mdi:comment-text-outline")
+    add("button", "bonus_book", "Book bonus", command_topic=set_topic(kid, "bonus_book"), payload_press="PRESS",
+        icon="mdi:plus-box")
+    add("button", "bonus_deduct", "Deduct bonus", command_topic=set_topic(kid, "bonus_deduct"),
+        payload_press="PRESS", icon="mdi:minus-box")
     return out

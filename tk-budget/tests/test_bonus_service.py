@@ -182,3 +182,172 @@ def drain(svc):
     while not svc.outbox.empty():
         items.append(svc.outbox.get_nowait())
     return items
+
+
+# --- requests (kid controls), parent corner, outbox ------------------------------------------------
+
+PARENTS = [{"name": "Parent A", "telegram_id": 111}, {"name": "Parent B", "telegram_id": 222}]
+
+
+def make_service(tmp_path, clock=None, parents=PARENTS, lang="en"):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    store.set_setting(KID, "weekly_total_min", "600")
+    store.set_setting(KID, "limit_active", "ON")
+    clock = clock or FixedClock(MONDAY)
+    svc = BudgetService(bus, store, clock, parents=parents, lang=lang)
+    svc.start()
+    return bus, store, clock, svc
+
+
+@pytest.fixture
+def penv(tmp_path):
+    return make_service(tmp_path)
+
+
+def ask(bus, kind, minutes, reason=""):
+    bus.publish(discovery.set_topic(KID, "request_kind"), kind)
+    bus.publish(discovery.set_topic(KID, "request_minutes"), str(minutes))
+    bus.publish(discovery.set_topic(KID, "request_reason"), reason)
+    bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
+
+
+def test_redeem_request_queues_telegram_with_amounts(penv):
+    bus, store, clock, svc = penv
+    set_play(bus, weekly=120)
+    svc.book(KID, 125, "direct", "x", "Parent A")
+    drain(svc)
+    ask(bus, "redeem bonus", 60, "Minecraft with Max")
+    items = drain(svc)
+    assert len(items) == 1 and items[0]["op"] == "send"
+    labels = [label for label, _ in items[0]["buttons"]]
+    assert labels == ["✅ 60", "✅ 45", "✅ 30", "✅ 15", "❌"]
+    rid = items[0]["request_id"]
+    assert items[0]["buttons"][0][1] == f"/tkb {rid} 60" and items[0]["buttons"][-1][1] == f"/tkb {rid} no"
+    assert "60" in items[0]["text"] and "125" in items[0]["text"] and "Minecraft with Max" in items[0]["text"]
+    assert state(bus)["request"].startswith("pending")
+
+
+def test_second_request_refused_while_open(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "learning time", 30)
+    drain(svc)
+    ask(bus, "learning time", 30)
+    assert drain(svc) == []
+    assert state(bus)["request"].startswith("refused")
+
+
+def test_redeem_over_balance_refused(penv):
+    bus, store, clock, svc = penv
+    set_play(bus, weekly=120)
+    svc.book(KID, 40, "direct", "x", "Parent A")
+    drain(svc)
+    ask(bus, "redeem bonus", 60)
+    assert drain(svc) == []
+    assert "40" in state(bus)["request"]
+
+
+def test_redeem_without_play_limit_refused(penv):
+    bus, store, clock, svc = penv
+    svc.book(KID, 60, "direct", "x", "Parent A")
+    drain(svc)
+    ask(bus, "redeem bonus", 30)
+    assert drain(svc) == []
+    assert state(bus)["request"].startswith("refused")
+
+
+def test_credit_needs_reason(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "credit bonus", 30, "")
+    assert drain(svc) == []
+    ask(bus, "credit bonus", 30, "helped in the household")
+    assert [i["op"] for i in drain(svc)] == ["send"]
+
+
+def test_bad_minutes_refused(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "learning time", 7)
+    assert drain(svc) == [] and state(bus)["request"].startswith("refused")
+
+
+def test_no_parent_configured_refused(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, parents=[])
+    ask(bus, "learning time", 30)
+    assert drain(svc) == [] and state(bus)["request"].startswith("refused")
+
+
+def test_withdraw_edits_messages(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "learning time", 30)
+    rid = drain(svc)[0]["request_id"]
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")
+    items = drain(svc)
+    assert items == [{"op": "edit", "request_id": rid, "text": items[0]["text"]}]
+    assert store.get_request(rid)["state"] == "withdrawn" and state(bus)["request"] == "withdrawn"
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")   # nothing pending: no-op
+    assert drain(svc) == []
+
+
+def test_learning_request_expires_at_midnight_credit_after_7_days(penv):
+    bus, store, clock, svc = penv
+    ask(bus, "learning time", 30)
+    rid = drain(svc)[0]["request_id"]
+    clock.set(MONDAY + timedelta(hours=13, minutes=59))   # 23:59
+    svc.tick()
+    assert store.get_request(rid)["state"] == "pending"
+    clock.set(MONDAY + timedelta(days=1, minutes=1))
+    svc.tick()
+    assert store.get_request(rid)["state"] == "expired"
+    assert [i["op"] for i in drain(svc)] == ["edit"]
+    ask(bus, "credit bonus", 30, "helped")
+    rid = drain(svc)[0]["request_id"]
+    clock.set(MONDAY + timedelta(days=7, hours=23))
+    svc.tick()
+    assert store.get_request(rid)["state"] == "pending"
+    clock.set(MONDAY + timedelta(days=8, minutes=2))
+    svc.tick()
+    assert store.get_request(rid)["state"] == "expired"
+
+
+def test_pending_request_requeued_after_restart(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path)
+    ask(bus, "learning time", 30)
+    rid = drain(svc)[0]["request_id"]               # taken from the outbox but never sent
+    svc2 = BudgetService(InMemoryBus(), store, clock, parents=PARENTS)
+    svc2.start()
+    items = drain(svc2)
+    assert [(i["op"], i["request_id"]) for i in items] == [("send", rid)]
+    store.mark_notified(rid)
+    svc3 = BudgetService(InMemoryBus(), store, clock, parents=PARENTS)
+    svc3.start()
+    assert drain(svc3) == []
+
+
+def test_direct_book_and_deduct_not_below_zero(penv):
+    bus, store, clock, svc = penv
+    bus.publish(discovery.set_topic(KID, "direct_minutes"), "30")
+    bus.publish(discovery.set_topic(KID, "direct_reason"), "helped")
+    bus.publish(discovery.set_topic(KID, "bonus_book"), "PRESS")
+    assert state(bus)["bonus_min"] == 30
+    bus.publish(discovery.set_topic(KID, "direct_minutes"), "45")
+    bus.publish(discovery.set_topic(KID, "bonus_deduct"), "PRESS")
+    assert state(bus)["bonus_min"] == 30                 # would go below 0: refused
+    bus.publish(discovery.set_topic(KID, "direct_minutes"), "10")
+    bus.publish(discovery.set_topic(KID, "bonus_deduct"), "PRESS")
+    st = state(bus)
+    assert st["bonus_min"] == 20 and st["bonus_bookings"][0]["kind"] == "deduct"
+
+
+def test_discovery_has_kid_controls_and_parent_corner():
+    objs = {p["unique_id"].removeprefix(f"tk_{KID}_") for _, p in discovery.entities(KID)}
+    assert set(discovery.KID_CONTROLS) <= objs
+    assert {"bonus", "request", "learn_today", "direct_minutes", "direct_reason", "bonus_book",
+            "bonus_deduct"} <= objs
+
+
+def test_request_texts_in_german(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path, lang="de")
+    ask(bus, "learning time", 30, "Referat")
+    item = drain(svc)[0]
+    assert "Lernzeit" in item["text"] and state(bus)["request"].startswith("wartet")
