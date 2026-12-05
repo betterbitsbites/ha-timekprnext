@@ -79,26 +79,46 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
     return config, res
 
 
+def kid_url_path(kid: str) -> str:
+    return f"{URL_PATH}-{kid.replace('_', '-')}"
+
+
 def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
-         title: str | None = None) -> SyncResult:
+         title: str | None = None, kid_dashboards: bool = False) -> SyncResult:
+    """The parents' dashboard; with kid_dashboards also one template-free dashboard per kid (for ha-rbac)."""
     if style not in cards.PARENT_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     if not kids:
         return SyncResult()
     title = title or TITLES.get(lang, TITLES["en"])
-    config, res = build_config(call("config/entity_registry/list"), kids, style, lang, title)
-    if not any(d.get("url_path") == URL_PATH for d in call("lovelace/dashboards/list")):
-        call("lovelace/dashboards/create", url_path=URL_PATH, title=title, icon="mdi:monitor-account",
+    registry = call("config/entity_registry/list")
+    config, res = build_config(registry, kids, style, lang, title)
+    existing = {d.get("url_path") for d in call("lovelace/dashboards/list")}
+    res.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config)
+    if kid_dashboards:
+        for kid in res.added:
+            card = cards.card(kid, cards.ids_from_registry(kid, registry).get, "kid", lang)
+            kid_config = {"title": kid, "views": [{"title": kid, "path": "me", "icon": "mdi:account-child",
+                                                   "cards": [card]}]}
+            res.changed |= _keep(call, existing, kid_url_path(kid), kid, "mdi:account-child", kid_config)
+    return res
+
+
+def _keep(call: Call, existing: set, url_path: str, title: str, icon: str, config: dict) -> bool:
+    """Create the storage dashboard if missing and save config if it differs; True if anything changed."""
+    changed = False
+    if url_path not in existing:
+        call("lovelace/dashboards/create", url_path=url_path, title=title, icon=icon,
              show_in_sidebar=True, require_admin=False)
-        res.changed = True
+        changed = True
     try:
-        current = call("lovelace/config", url_path=URL_PATH)
+        current = call("lovelace/config", url_path=url_path)
     except HaError:  # new dashboard: no config saved yet
         current = None
     if current != config:
-        call("lovelace/config/save", url_path=URL_PATH, config=config)
-        res.changed = True
-    return res
+        call("lovelace/config/save", url_path=url_path, config=config)
+        changed = True
+    return changed
 
 
 class HaWebSocket:
@@ -153,8 +173,9 @@ class DashboardKeeper:
     """Runs sync() now and then; logs only when the outcome changes."""
 
     def __init__(self, kids: list[str], style: str, lang: str, title: str | None,
-                 connect: Callable[[], Any]) -> None:
+                 connect: Callable[[], Any], kid_dashboards: bool = False) -> None:
         self._args = (kids, style, lang, title)
+        self._kid_dashboards = kid_dashboards
         self._connect = connect
         self._last: tuple | None = None
 
@@ -165,7 +186,7 @@ class DashboardKeeper:
         try:
             ws = self._connect()
             try:
-                res = sync(ws, kids, style, lang, title)
+                res = sync(ws, kids, style, lang, title, kid_dashboards=self._kid_dashboards)
             finally:
                 ws.close()
         except Exception as e:  # HA down, no permission, network: try again next time

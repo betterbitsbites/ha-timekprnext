@@ -148,7 +148,7 @@ def start_dashboard(opts: Mapping, env: Mapping[str, str], bus) -> threading.Thr
         announce_button(bus, enabled=False, on_press=lambda: None)
         return None
     keeper = DashboardKeeper(kids, opts["dashboard_style"], opts["dashboard_language"], opts["dashboard_title"],
-                             connect=lambda: HaWebSocket(token))
+                             connect=lambda: HaWebSocket(token), kid_dashboards=opts.get("kid_dashboard", False))
     runner = DashboardRunner(keeper, dashboard.FIRST_S, dashboard.EVERY_S)
     announce_button(bus, enabled=True, on_press=runner.trigger)
     t = runner.start()

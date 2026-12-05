@@ -253,3 +253,29 @@ def test_hint_says_renewed_every_5_minutes(lang, words):
     assert hint["type"] == "markdown" and words in hint["content"]
     assert "Update dashboard" not in hint["content"]  # no button registered yet
     assert dashboard.EVERY_S == 300
+
+
+# --- kid dashboards ------------------------------------------------------------------------------
+
+def test_kid_dashboard_created_and_template_free():
+    ha = FakeHa(kids=("kid_a", "kid-b"))
+    ha.registry = [r for r in ha.registry if not r["unique_id"].startswith("tk_kid-b_")]  # kid-b: no entities
+    res = dashboard.sync(ha, ["kid_a", "kid-b"], lang="de", kid_dashboards=True)
+    assert res.added == ["kid_a"] and res.missing == ["kid-b"]
+    d = ha.dashboards["screen-time-kid-a"]
+    assert d["title"] == "kid_a" and d["icon"] == "mdi:account-child" and d["require_admin"] is False
+    assert "screen-time-kid-b" not in ha.dashboards
+    view_cards = ha.configs["screen-time-kid-a"]["views"][0]["cards"]
+    assert len(view_cards) == 1 and view_cards[0] == cards.card(
+        "kid_a", cards.default_ids("kid_a").get, "kid", "de")
+    text = json.dumps(ha.configs["screen-time-kid-a"])
+    assert "{{" not in text and "{%" not in text
+    ha.calls.clear()
+    dashboard.sync(ha, ["kid_a", "kid-b"], lang="de", kid_dashboards=True)
+    assert "lovelace/config/save" not in ha.calls                    # unchanged: not saved again
+
+
+def test_kid_dashboard_off_by_default():
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"])
+    assert set(ha.dashboards) == {dashboard.URL_PATH}
