@@ -7,6 +7,15 @@ from __future__ import annotations
 
 import re
 
+TEXTS = {
+    "en": {
+        "rollover": "{kid}: {minutes} min from {week} onto the bonus account, balance {balance} min",
+    },
+    "de": {
+        "rollover": "{kid}: {minutes} min aus {week} aufs Bonuskonto, Stand {balance} min",
+    },
+}
+
 CALLBACK_PREFIX = "/tkb"
 _CALLBACK_RE = re.compile(r"^/tkb (\d+) (\d+|no)$")
 
@@ -49,3 +58,7 @@ def parse_callback(data: object) -> tuple[int, int | None] | None:
     if not m:
         return None
     return int(m.group(1)), None if m.group(2) == "no" else int(m.group(2))
+
+
+def text(lang: str, key: str, **kw: object) -> str:
+    return TEXTS.get(lang, TEXTS["en"])[key].format(**kw)

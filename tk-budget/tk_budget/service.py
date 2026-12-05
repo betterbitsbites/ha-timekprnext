@@ -9,10 +9,11 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import queue
 import threading
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from tk_protocol import topics
 from tk_protocol.bus import Bus
@@ -27,6 +28,11 @@ log = logging.getLogger(__name__)
 
 APPLY_TIMEOUT_S = 120  # after this long without an ack, `applying` goes off
 REV_KEY = "rev"  # setting: per-kid revision of parent input
+BONUS_SINCE_KEY = "bonus_since"  # setting: first week with a bonus account; earlier weeks never roll over
+SNAPSHOT_KEYS = ("weekly_total_min", discovery.LIMIT_KEY, discovery.WEEK_PAUSED_KEY, "daily_total_min",
+                 discovery.DAILY_KEY, "weekly_play_min", discovery.PLAY_WEEK_KEY,
+                 discovery.PLAY_WEEK_PAUSED_KEY, "daily_play_min", discovery.PLAY_DAY_KEY)
+BOOKINGS_SHOWN = 20
 _KIND_LABELS = {"wayland": "Wayland", "x11": "X11", "tty": "Text"}
 
 
@@ -79,7 +85,9 @@ class Snapshot:
 
 class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
-                 link_base: str = "") -> None:
+                 link_base: str = "", lang: str = "en") -> None:
+        self._lang = lang if lang in bonus.TEXTS else "en"
+        self.outbox: queue.Queue[dict] = queue.Queue()  # Telegram work for the TelegramWorker
         self._link_base = link_base.rstrip("/")  # e.g. http://homeassistant.local:8199; "" = path only
         self._phone_kids = frozenset(phone_kids)
         self._bus = bus
@@ -121,6 +129,8 @@ class BudgetService:
     def _announce(self, kid: str) -> None:
         if kid not in self._kids:
             self._kids.append(kid)
+        if self._store.get_setting(kid, BONUS_SINCE_KEY) is None:
+            self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
         for topic, payload in discovery.entities(kid):
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         if kid in self._phone_kids:
@@ -135,8 +145,72 @@ class BudgetService:
     @_locked
     def tick(self) -> None:
         """Call periodically: picks up week and day changes without new messages."""
+        now = self._clock.now()
         for kid in self._kids:
+            self._settle(kid, now.date())
+            self._store.set_setting(kid, f"snap:{week_key(now.date())}", json.dumps(
+                {k: v for k in SNAPSHOT_KEYS if (v := self._store.get_setting(kid, k)) is not None}))
             self._publish(kid, force=False)
+
+    # --- bonus account ----------------------------------------------------------
+
+    @_locked
+    def book(self, kid: str, minutes: int, kind: str, reason: str, by: str) -> int:
+        """Book signed minutes onto the bonus account; returns the new balance in minutes."""
+        if self._store.bonus_balance_s(kid) + minutes * 60 < 0:
+            raise ValueError("bonus balance would go below 0")
+        self._store.add_booking(kid, self._clock.now().isoformat(timespec="seconds"), minutes * 60, kind,
+                                reason, by)
+        self._publish(kid, force=False)
+        return self._store.bonus_balance_s(kid) // 60
+
+    @_locked
+    def redeem(self, kid: str, minutes: int, by: str) -> int:
+        """Redeem bonus as play time today (play and total limits rise); returns granted minutes."""
+        granted = min(minutes, self._store.bonus_balance_s(kid) // 60)
+        if granted <= 0:
+            return 0
+        now = self._clock.now()
+        self._store.add_booking(kid, now.isoformat(timespec="seconds"), -granted * 60, "redeem", "", by)
+        self._add_play(kid, granted * 60)
+        self._store.add_redeemed_s(kid, now.date().isoformat(), granted * 60)
+        self._bump_rev(kid)
+        self._publish(kid, force=False)
+        return granted
+
+    def _settle(self, kid: str, today: date) -> None:
+        """Nightly return of unused redeemed bonus, then the rollover of the last completed week."""
+        now = self._clock.now().isoformat(timespec="seconds")
+        for d, redeemed in sorted(self._store.redeemed_days(kid).items()):
+            if d >= today.isoformat() or self._store.returned(kid, d):
+                continue
+            s = self._snapshot(kid, date.fromisoformat(d))
+            back = bonus.return_s(redeemed, s.play_rem if s.play_limited else None)
+            if back > 0:
+                self._store.add_booking(kid, now, back, "return", "unused", "tk-budget")
+                self._store.add_play_adjustment_s(kid, week_key(date.fromisoformat(d)), -back)
+                self._store.add_adjustment_s(kid, week_key(date.fromisoformat(d)), -back)
+            self._store.mark_returned(kid, d, back)
+        sunday = today - timedelta(days=today.weekday() + 1)
+        week = week_key(sunday)
+        since = self._store.get_setting(kid, BONUS_SINCE_KEY) or week
+        if week < since or self._store.rolled(kid, week):
+            return
+        raw = self._store.get_setting(kid, f"snap:{week}")
+        settings = json.loads(raw) if raw else None
+        s = self._snapshot(kid, sunday, settings)
+        rolled = 0
+        if s.play_week_switch and not s.play_week_paused:
+            total = None
+            if s.week_lim.active:  # unused learning of that Sunday is no room for play
+                total = s.week_lim.allowance_s - s.learn_today_s + min(s.learn_today_s, s.today_s)
+            rolled = bonus.rollover_s(s.play_week_lim.allowance_s, s.play_week_s, total)
+        if rolled > 0:
+            self._store.add_booking(kid, now, rolled, "rollover", week, "tk-budget")
+            self.outbox.put({"op": "info", "text": bonus.text(
+                self._lang, "rollover", kid=kid, minutes=rolled // 60, week=week,
+                balance=self._store.bonus_balance_s(kid) // 60)})
+        self._store.mark_rolled(kid, week, rolled)
 
     @_locked
     def republish(self, kid: str) -> None:
@@ -533,6 +607,8 @@ class BudgetService:
             "play_remaining_s": play_s,
             "time_up_action": self._time_up_action(kid),
             "learn_today_min": s.learn_today_s // 60,
+            "bonus_min": self._store.bonus_balance_s(kid) // 60,
+            "bonus_bookings": self._store.bookings(kid, BOOKINGS_SHOWN),
         }, sort_keys=True)
         if not force and self._last.get(kid) == (rem_json, state_json):
             return
