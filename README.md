@@ -14,6 +14,7 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
 - **Limits are opt-in.** "Limit active" off (default): no limit, the agent writes nothing to timekpr; usage is still counted. On: the weekly budget applies; no budget set = 0 minutes. Turning it off releases a locked kid (time left back to the end of the day). timekpr's own daily limit, if configured there, still applies.
 - **Fail closed.** Without a fresh `remaining` the agent keeps enforcing the last one it received, minus what the PC used since; it never grants unlimited time. The last value survives a reboot without broker.
 - Adjustments (`+15 min` / `−15 min`) apply to the current week only and reset on Monday.
+- **A grant counts from 0.** If a limit is overrun (more used than allowed), a grant that raises it (`+15`, play `+15`, computer time, redeemed reserve) first forgives the overrun, so the kid gets the full grant. Only the allowance grows; the used time in the statistics stays as reported. `−15` forgives nothing.
 - Two PCs used at once drain the budget twice as fast. Overshoot is bounded by about one or two report intervals (45 s).
 - timekpr ignores writes for users who are not logged in, so a kid is limited from the first report after login (≤ 45 s); until then timekpr's own settings apply.
 - At midnight timekpr resets "time left" to its own daily limit; the agent writes the budget again within one interval.
@@ -123,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to add-on 0.15.7
+
+A grant on an overrun limit now arrives in full. Before, the overrun was a hidden debt: the card showed 0 min, and e.g. 30 min of computer time on a week 50 min over left 0 min. Now the grant first forgives the overrun of each active limit it raises, then adds its minutes. Used time and statistics are unchanged; the forgiven minutes are kept apart in the database (table `forgiven`).
 
 ### Upgrade to add-on 0.15.6
 

@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS redeems (
     kid TEXT NOT NULL, day TEXT NOT NULL, redeemed_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
 CREATE TABLE IF NOT EXISTS rollovers (
     kid TEXT NOT NULL, week TEXT NOT NULL, rolled_s INTEGER NOT NULL, PRIMARY KEY (kid, week));
+CREATE TABLE IF NOT EXISTS forgiven (
+    kid TEXT NOT NULL, lim TEXT NOT NULL, period TEXT NOT NULL, forgiven_s INTEGER NOT NULL,
+    PRIMARY KEY (kid, lim, period));
 CREATE TABLE IF NOT EXISTS returns (
     kid TEXT NOT NULL, day TEXT NOT NULL, returned_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
 """
@@ -110,6 +113,16 @@ class Store:
                    "ON CONFLICT (kid, day) DO UPDATE SET adjustment_s=adjustment_s+excluded.adjustment_s",
                    (kid, day, delta_s))
         return self.get_day_adjustment_s(kid, day)
+
+    def get_forgiven_s(self, kid: str, lim: str, period: str) -> int:
+        """Overrun of limit `lim` (Limit.key) in `period` (week or day) forgiven by grants."""
+        row = self._one("SELECT forgiven_s FROM forgiven WHERE kid=? AND lim=? AND period=?", (kid, lim, period))
+        return row[0] if row else 0
+
+    def add_forgiven_s(self, kid: str, lim: str, period: str, delta_s: int) -> None:
+        self._exec("INSERT INTO forgiven (kid, lim, period, forgiven_s) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT (kid, lim, period) DO UPDATE SET forgiven_s=forgiven_s+excluded.forgiven_s",
+                   (kid, lim, period, delta_s))
 
     def record_daily(self, kid: str, day: str, host: str, total_s: int) -> None:
         self._exec("INSERT INTO daily (kid, day, host, total_s) VALUES (?, ?, ?, ?) "

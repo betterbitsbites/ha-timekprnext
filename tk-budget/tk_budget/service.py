@@ -33,6 +33,9 @@ SNAPSHOT_KEYS = ("weekly_total_min", discovery.LIMIT_KEY, discovery.WEEK_PAUSED_
                  discovery.DAILY_KEY, "weekly_play_min", discovery.PLAY_WEEK_KEY,
                  discovery.PLAY_WEEK_PAUSED_KEY, "daily_play_min", discovery.PLAY_DAY_KEY)
 BOOKINGS_SHOWN = 20
+_TOTAL_LIMITS = ("week", "day", "combined")
+_PLAY_LIMITS = ("play_week", "play_day")
+_WEEK_LIMITS = ("week", "play_week")  # the others count per day
 _KIND_LABELS = {"wayland": "Wayland", "x11": "X11", "tty": "Text"}
 
 
@@ -486,6 +489,8 @@ class BudgetService:
             log.warning("ignoring malformed cmd on %s: %s", topic, e)
             return
         if c.op == "adjust_total":
+            if c.minutes > 0:
+                self._forgive(kid, _TOTAL_LIMITS)
             self._store.add_adjustment_s(kid, self._week(), c.minutes * 60)
             self._store.add_day_adjustment_s(kid, self._clock.now().date().isoformat(), c.minutes * 60)
         elif c.op == "adjust_play":
@@ -598,11 +603,23 @@ class BudgetService:
 
     def _add_play(self, kid: str, delta_s: int) -> None:
         """Play time given or taken is always usable: total time moves by the same amount."""
+        if delta_s > 0:
+            self._forgive(kid, _TOTAL_LIMITS + _PLAY_LIMITS)
         week, day = self._week(), self._clock.now().date().isoformat()
         self._store.add_play_adjustment_s(kid, week, delta_s)
         self._store.add_play_day_adjustment_s(kid, day, delta_s)
         self._store.add_adjustment_s(kid, week, delta_s)
         self._store.add_day_adjustment_s(kid, day, delta_s)
+
+    def _forgive(self, kid: str, keys: tuple[str, ...]) -> None:
+        """A grant counts from 0: forgive the overrun of each active limit it raises. Only the
+        allowance grows (table `forgiven`); reported usage and statistics stay as they are."""
+        s = self._snapshot(kid, self._clock.now().date())
+        for lim in (s.week_lim, s.day_lim, s.comb_lim, s.play_week_lim, s.play_day_lim):
+            if lim.key in keys and lim.active and lim.over_s > 0:
+                period = s.week if lim.key in _WEEK_LIMITS else s.day
+                self._store.add_forgiven_s(kid, lim.key, period, lim.over_s)
+                log.info("%s: %s overrun of %d min forgiven by a grant", kid, lim.key, lim.over_s // 60)
 
     def _week(self) -> str:
         return week_key(self._clock.now().date())
@@ -707,9 +724,14 @@ class BudgetService:
         used_by_day = {d: sum(v for h, v in self._store.daily_totals(kid, d).items() if h != "_familylink")
                        for d in grants if d < day}
         learn_week = bonus.learn_credit_s(grants, used_by_day, day)
-        week_lim = limit("week", week_on, budget, week_adj + learn_week, self._ledger.used_s(kid, week))
-        day_lim = limit("day", day_on, daily_min, day_adj + learn_today, today_s)
-        comb_lim = limit("combined", combined_on, combined_min, day_adj + learn_today, today_s + phone_s)
+        def forgiven(key: str) -> int:
+            return self._store.get_forgiven_s(kid, key, week if key in _WEEK_LIMITS else day)
+
+        week_lim = limit("week", week_on, budget, week_adj + learn_week + forgiven("week"),
+                         self._ledger.used_s(kid, week))
+        day_lim = limit("day", day_on, daily_min, day_adj + learn_today + forgiven("day"), today_s)
+        comb_lim = limit("combined", combined_on, combined_min, day_adj + learn_today + forgiven("combined"),
+                         today_s + phone_s)
         limited, eff = effective([week_lim, day_lim, comb_lim])
         play_week_min = int(get("weekly_play_min", "0") or 0)  # unset = 0: fail closed
         play_day_min = int(get("daily_play_min", "0") or 0)
@@ -720,9 +742,9 @@ class BudgetService:
         play_today_s = capped_play_s(self._store.play_daily_totals(kid, day), totals)
         play_week_s = self._play_week_s(kid, week, today)
         play_week_lim = limit("play_week", play_week_on, play_week_min,
-                              self._store.get_play_adjustment_s(kid, week), play_week_s)
+                              self._store.get_play_adjustment_s(kid, week) + forgiven("play_week"), play_week_s)
         play_day_lim = limit("play_day", play_day_on, play_day_min,
-                             self._store.get_play_day_adjustment_s(kid, day), play_today_s)
+                             self._store.get_play_day_adjustment_s(kid, day) + forgiven("play_day"), play_today_s)
         play_limited, play_rem = effective([play_week_lim, play_day_lim])
         if play_limited and limited:
             play_rem = min(play_rem, eff)
@@ -735,6 +757,8 @@ class BudgetService:
     @_locked
     def grant_learning(self, kid: str, minutes: int) -> None:
         """Learning time for today: raises today's total limits only (spec: learning time)."""
+        if minutes > 0:
+            self._forgive(kid, _TOTAL_LIMITS)
         self._store.add_learn_s(kid, self._clock.now().date().isoformat(), minutes * 60)
         self._bump_rev(kid)
         self._publish(kid, force=False)

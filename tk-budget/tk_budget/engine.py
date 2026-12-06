@@ -19,6 +19,7 @@ class Limit:
     active: bool
     allowance_s: int  # limit + adjustment, >= 0
     remaining_s: int  # max(0, allowance - used)
+    over_s: int = 0  # max(0, used - allowance): the overrun a grant forgives first
 
     @property
     def pct(self) -> int:
@@ -29,7 +30,7 @@ class Limit:
 
 def limit(key: str, active: bool, limit_min: int, adjustment_s: int, used_s: int) -> Limit:
     allowance = max(0, limit_min * 60 + adjustment_s)
-    return Limit(key, active, allowance, max(0, allowance - used_s))
+    return Limit(key, active, allowance, max(0, allowance - used_s), max(0, used_s - allowance))
 
 
 def effective(limits: list[Limit]) -> tuple[bool, int]:
