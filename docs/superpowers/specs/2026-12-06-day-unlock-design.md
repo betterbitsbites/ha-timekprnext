@@ -1,18 +1,18 @@
 # Day unlock: parent approval before the day's PC and play time
 
-Status: design for approval (2026-12-06)
+Status: approved (2026-12-06)
 
 ## Intent
 
 A kid should not start the day with gaming or too much PC. With the day unlock on, each day a kid
-gets only a few free PC minutes (default 15) and no play at all, until a parent approves the day in
+gets only a few free PC minutes (default 5) and no play at all, until a parent approves the day in
 Telegram. After the approval everything runs as before (all limits, play time, requests) until
 midnight.
 
 ## Behaviour
 
 1. **Switch per kid**, off by default: "Day unlock needed" (`day_unlock`). Number "Free minutes before
-   unlock" (`day_unlock_free_min`, 0–120, step 5, default 15).
+   unlock" (`day_unlock_free_min`, 0–120, step 5, default 5).
 2. **Locked day** (switch on, not unlocked today): tk-budget sends the PCs at most
    `max(0, free_min − PC time used today)` and 0 play, as `limited` / `play_limited` even if no total or
    play limit is on. The free minutes count over all PCs together (PC time only, not phone time). When
@@ -58,7 +58,7 @@ midnight.
    add-on changes; the free minutes are shared across PCs. Login is noticed with the agent's next
    sessions report (≤ ~45 s).
 2. Gate in tk-agent: instant, but every PC needs a new package and shared free minutes are hard.
-3. HA automations setting limits to 15/0 each morning: overwrites real settings, fragile, re-asking
+3. HA automations setting limits to 5/0 each morning: overwrites real settings, fragile, re-asking
    after ❌ and login detection left to the user.
 
 ## Constraints
