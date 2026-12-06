@@ -36,13 +36,33 @@ cards:
         entity: sensor.tk_kid_a_presence
         state: not logged in
   - type: tile
-    entity: sensor.tk_kid_a_presence
+    entity: sensor.tk_kid_a_presence_text
     name: Logged in on
     icon: mdi:monitor-account
     visibility:
       - condition: state
         entity: sensor.tk_kid_a_presence
         state_not: not logged in
+  - type: tile
+    entity: sensor.tk_kid_a_status
+    name: Today
+    icon: mdi:timer-sand
+    state_content:
+      - state
+      - status_bound
+    visibility:
+      - condition: state
+        entity: sensor.tk_kid_a_limited_by
+        state_not: unlimited
+  - type: tile
+    entity: sensor.tk_kid_a_status
+    name: Today
+    icon: mdi:timer-sand
+    state_content: state
+    visibility:
+      - condition: state
+        entity: sensor.tk_kid_a_limited_by
+        state: unlimited
   - type: grid
     columns: 2
     square: false

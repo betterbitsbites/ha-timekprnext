@@ -221,6 +221,22 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              json_attributes_template="{{ {'where': value_json.where} | tojson }}")
     out.append((_topic("sensor", kid, "presence"), p))
 
+    # Ready-made texts in the card language (tk_budget.status), for cards without templates.
+    p = _base(kid, "sensor", "presence_text", "Logged in on")
+    p.update(state_topic=st, icon="mdi:monitor-account", value_template="{{ value_json.presence_text[:255] }}")
+    out.append((_topic("sensor", kid, "presence_text"), p))
+
+    p = _base(kid, "sensor", "limited_by", "Limited by")
+    p.update(state_topic=st, icon="mdi:timer-lock-outline", value_template="{{ value_json.limited_by }}")
+    out.append((_topic("sensor", kid, "limited_by"), p))
+
+    p = _base(kid, "sensor", "status", "Status")
+    p.update(state_topic=st, icon="mdi:timer-sand", value_template="{{ value_json.status[:255] }}",
+             json_attributes_topic=st,
+             json_attributes_template=("{{ {'status_bound': value_json.status_bound,"
+                                       " 'status_detail': value_json.status_detail} | tojson }}"))
+    out.append((_topic("sensor", kid, "status"), p))
+
     p = _base(kid, "switch", WEEK_PAUSED_KEY, "Weekly limit off this week")
     p.update(state_topic=st, command_topic=set_topic(kid, WEEK_PAUSED_KEY), payload_on="ON", payload_off="OFF",
              value_template="{{ 'ON' if value_json.week_paused else 'OFF' }}", icon="mdi:calendar-remove")

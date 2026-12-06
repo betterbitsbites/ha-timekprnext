@@ -124,6 +124,16 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.15.5
+
+tk-budget now publishes ready-made texts in the card language (`dashboard_language`), so cards can show them without templates. There are three new sensors per kid:
+
+- `sensor.tk_<kid>_status`: "96 min left today" or "unlimited", with the attributes `status_bound` ("limited by PC + phone") and `status_detail` ("limited by PC + phone · Play unlimited").
+- `sensor.tk_<kid>_limited_by`: the limit with the least time left ("Week", "Daily limit", "PC + phone"), or "unlimited".
+- `sensor.tk_<kid>_presence_text`: where the kid is logged in, e.g. "pc1: active (Wayland)", or "not logged in".
+
+The kid's card uses them: a status line "Today: 96 min left today · limited by PC + phone", and the login state in the card language. With ha-rbac nothing changes, the new sensors belong to the kid's tk-budget device.
+
 ### Upgrade to add-on 0.15.4
 
 The kid's card also shows the minutes used today (PC, phone, play) in its heading, where the kid is logged in ("not logged in" otherwise) and the bars of the limits that are on, as on the parents' card. "Limited by" is left out: it needs a template. With ha-rbac nothing changes, the kid already reads the whole tk-budget device. The kid dashboard updates itself; copy the kid's card again if you use it elsewhere.

@@ -1,0 +1,46 @@
+import pytest
+
+from tk_budget import status
+from tk_budget.engine import Limit
+
+
+def lims(week=None, day=None, combined=None):
+    return [Limit(k, r is not None, 7200, r or 0) for k, r in (("week", week), ("day", day), ("combined", combined))]
+
+
+@pytest.mark.parametrize("args, want_en, want_de", [
+    ({}, "unlimited", "unbegrenzt"),
+    ({"week": 3000}, "Week", "Woche"),
+    ({"week": 3000, "day": 1200}, "Daily limit", "Tageslimit"),
+    ({"week": 3000, "day": 1200, "combined": 600}, "PC + phone", "PC + Handy"),
+    ({"week": 600, "day": 600}, "Week", "Woche"),  # tie: first in order, as the parents' card
+])
+def test_limited_by(args, want_en, want_de):
+    assert status.limited_by(lims(**args), "en") == want_en
+    assert status.limited_by(lims(**args), "de") == want_de
+
+
+def test_presence_text():
+    where = [{"host": "pc1", "state": "active", "kind": "wayland"},
+             {"host": "pc2", "state": "locked", "kind": "x11"},
+             {"host": "pc3", "state": "none", "kind": "none"}]
+    assert status.presence_text(where, "de") == "pc1: aktiv (Wayland) · pc2: gesperrt (X11) · pc3: angemeldet"
+    assert status.presence_text(where, "en") == "pc1: active (Wayland) · pc2: locked (X11) · pc3: logged in"
+    assert status.presence_text([], "de") == "nirgends angemeldet"
+
+
+def test_status_limited():
+    s = status.status(lims(week=9000, combined=5760), play_limited=False, play_s=0, lang="de")
+    assert s == {"status": "96 min heute noch", "status_bound": "begrenzt durch PC + Handy",
+                 "status_detail": "begrenzt durch PC + Handy · Playtime unbegrenzt"}
+
+
+def test_status_play_limited_and_rounding():
+    s = status.status(lims(day=89), play_limited=True, play_s=2730, lang="en")
+    assert s == {"status": "1 min left today", "status_bound": "limited by Daily limit",
+                 "status_detail": "limited by Daily limit · Play 46 min"}
+
+
+def test_status_unlimited():
+    s = status.status(lims(), play_limited=True, play_s=600, lang="de")
+    assert s == {"status": "unbegrenzt", "status_bound": "", "status_detail": "Playtime 10 min"}

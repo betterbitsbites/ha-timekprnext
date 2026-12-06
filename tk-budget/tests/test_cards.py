@@ -231,9 +231,21 @@ def test_kid_card_shows_usage_presence_and_bars(lang):
     nowhere = next(x for x in c["cards"] if x.get("heading") == t["nowhere"])
     assert nowhere["heading_style"] == "subtitle"
     assert nowhere["visibility"] == [{"condition": "state", "entity": ids["presence"], "state": "not logged in"}]
-    where = next(x for x in c["cards"] if x.get("entity") == ids["presence"])
+    where = next(x for x in c["cards"] if x.get("entity") == ids["presence_text"])
     assert where["visibility"] == [{"condition": "state", "entity": ids["presence"], "state_not": "not logged in"}]
     bars = [x["card"]["entity"] for g in c["cards"] if g.get("type") == "grid"
             for x in g["cards"] if x.get("type") == "conditional"]
     assert bars == [ids[o] for o in ("week_left_pct", "today_left_pct", "combined_left_pct",
                                      "play_week_left_pct", "play_today_left_pct")]
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_kid_card_status_line(lang):
+    ids, c = build("kid", lang, True)
+    t = cards.T[lang]
+    tiles = [x for x in c["cards"] if x.get("entity") == ids["status"]]
+    assert [x["visibility"] for x in tiles] == [
+        [{"condition": "state", "entity": ids["limited_by"], "state_not": t["unlimited"]}],
+        [{"condition": "state", "entity": ids["limited_by"], "state": t["unlimited"]}]]
+    assert tiles[0]["state_content"] == ["state", "status_bound"]
+    assert tiles[1]["state_content"] == "state"

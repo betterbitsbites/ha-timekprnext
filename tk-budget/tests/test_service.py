@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 33 + 12  # + bonus account, kid request controls, parent corner
+    assert len(ents) == 36 + 12  # + bonus account, kid request controls, parent corner
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -1162,3 +1162,27 @@ def test_play_adjust_also_raises_total(env):
     assert (r.total_s, r.play_s) == (15 * 60, 15 * 60)
     bus.publish(topics.cmd(KID), Cmd(op="adjust_play", minutes=-15).to_json())
     assert remaining(bus).total_s == 0
+
+
+def test_state_has_ready_made_status_texts(tmp_path):
+    bus, store = InMemoryBus(), Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    store.set_setting(KID, "weekly_total_min", "600")
+    store.set_setting(KID, "limit_active", "ON")
+    BudgetService(bus, store, FixedClock(MONDAY), lang="de").start()
+    report(bus, "pc1", 3600)
+    presence(bus, "pc1")
+    s = state(bus)
+    assert s["limited_by"] == "Woche"
+    assert s["presence_text"] == "pc1: aktiv (Wayland)"
+    assert s["status"] == "540 min heute noch"
+    assert s["status_bound"] == "begrenzt durch Woche"
+    assert s["status_detail"] == "begrenzt durch Woche · Playtime unbegrenzt"
+
+
+def test_status_text_entities_discovered():
+    by_id = {p["unique_id"]: p for _, p in discovery.entities(KID)}
+    for obj in ("limited_by", "presence_text", "status"):
+        p = by_id[f"tk_{KID}_{obj}"]
+        assert p["state_topic"] == discovery.state_topic(KID) and obj in p["value_template"]
+    assert "status_bound" in by_id[f"tk_{KID}_status"]["json_attributes_template"]

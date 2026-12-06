@@ -20,7 +20,7 @@ from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
 from tk_protocol.payloads import Action, Applied, Cmd, Remaining, Sessions, Settings, Usage
 
-from . import bonus, discovery
+from . import bonus, discovery, status
 from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
 from .store import Store
 
@@ -761,6 +761,9 @@ class BudgetService:
             "applying": self._applying(kid, rev, live),
             "where": where,
             "presence": self._presence(where),
+            "presence_text": status.presence_text(where, self._lang),
+            "limited_by": status.limited_by([week_lim, day_lim, comb_lim], self._lang),
+            **status.status([week_lim, day_lim, comb_lim], play_limited, play_s, self._lang),
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             "sessions": sum(by_host.values()),
