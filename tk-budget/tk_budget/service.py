@@ -33,6 +33,7 @@ SNAPSHOT_KEYS = ("weekly_total_min", discovery.LIMIT_KEY, discovery.WEEK_PAUSED_
                  discovery.DAILY_KEY, "weekly_play_min", discovery.PLAY_WEEK_KEY,
                  discovery.PLAY_WEEK_PAUSED_KEY, "daily_play_min", discovery.PLAY_DAY_KEY)
 BOOKINGS_SHOWN = 20
+UNLOCKED_DAY_KEY = "unlocked_day"  # setting: ISO date of the last day a parent unlocked
 _TOTAL_LIMITS = ("week", "day", "combined")
 _PLAY_LIMITS = ("play_week", "play_day")
 _WEEK_LIMITS = ("week", "play_week")  # the others count per day
@@ -80,6 +81,7 @@ class Snapshot:
     play_limited: bool
     play_rem: int  # smallest rest of the active play limits, also capped by the total limits
     learn_today_s: int
+    locked: bool = False  # day unlock on and today not unlocked yet: free minutes only, no play
 
     @property
     def rem(self) -> int:
@@ -549,6 +551,21 @@ class BudgetService:
                 return
             minutes = max(0, min(discovery.MAX_DAILY_MIN, minutes))
             self._store.set_setting(kid, key, str(minutes))
+        elif key == discovery.DAY_UNLOCK_KEY:
+            if payload not in ("ON", "OFF"):
+                log.warning("ignoring %s %r", key, payload)
+                return
+            if payload == "ON" and self._store.get_setting(kid, key) != "ON":
+                # switched on during a day: that day stays open, the gate starts tomorrow
+                self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
+            self._store.set_setting(kid, key, payload)
+        elif key == discovery.FREE_MIN_KEY:
+            try:
+                minutes = int(float(payload))
+            except ValueError:
+                log.warning("ignoring %s %r", key, payload)
+                return
+            self._store.set_setting(kid, key, str(max(0, min(discovery.MAX_FREE_MIN, minutes))))
         elif key in discovery.WEEK_MODE_KEYS:
             if payload not in discovery.WEEK_MODES:
                 log.warning("ignoring %s %r", key, payload)
@@ -620,6 +637,15 @@ class BudgetService:
                 period = s.week if lim.key in _WEEK_LIMITS else s.day
                 self._store.add_forgiven_s(kid, lim.key, period, lim.over_s)
                 log.info("%s: %s overrun of %d min forgiven by a grant", kid, lim.key, lim.over_s // 60)
+
+    def _free_min(self, kid: str) -> int:
+        return self._int_setting(kid, discovery.FREE_MIN_KEY, discovery.DEFAULT_FREE_MIN)
+
+    def _unlock_day(self, kid: str) -> None:
+        """A parent unlocked today: the gate is gone until midnight."""
+        self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
+        self._bump_rev(kid)
+        self._publish(kid, force=False)
 
     def _week(self) -> str:
         return week_key(self._clock.now().date())
@@ -748,11 +774,17 @@ class BudgetService:
         play_limited, play_rem = effective([play_week_lim, play_day_lim])
         if play_limited and limited:
             play_rem = min(play_rem, eff)
+        locked = (today == self._clock.now().date() and get(discovery.DAY_UNLOCK_KEY) == "ON"
+                  and get(UNLOCKED_DAY_KEY) != day)  # past days (nightly settling) are never gated
+        if locked:
+            free = max(0, self._free_min(kid) * 60 - today_s)
+            limited, eff = True, (min(eff, free) if limited else free)
+            play_limited, play_rem = True, 0
         return Snapshot(week, day, budget, daily_min, week_adj, week_switch, week_paused, day_on, today_s,
                         phone_s, combined_min, combined_on, week_lim, day_lim, comb_lim, limited, eff,
                         play_week_min, play_day_min, play_week_switch, play_week_paused, play_day_on,
                         play_today_s, play_week_s, play_week_lim, play_day_lim, play_limited, play_rem,
-                        learn_today)
+                        learn_today, locked)
 
     @_locked
     def grant_learning(self, kid: str, minutes: int) -> None:
@@ -786,8 +818,11 @@ class BudgetService:
             "where": where,
             "presence": self._presence(where),
             "presence_text": status.presence_text(where, self._lang),
-            "limited_by": status.limited_by([week_lim, day_lim, comb_lim], self._lang),
-            **status.status([week_lim, day_lim, comb_lim], play_limited, play_s, self._lang),
+            "limited_by": status.limited_by([week_lim, day_lim, comb_lim], self._lang, locked=s.locked),
+            **status.status([week_lim, day_lim, comb_lim], play_limited, play_s, self._lang, locked=s.locked),
+            "day_unlock": self._store.get_setting(kid, discovery.DAY_UNLOCK_KEY) == "ON",
+            "day_unlock_free_min": self._free_min(kid),
+            "day_locked": s.locked,
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             "sessions": sum(by_host.values()),

@@ -19,6 +19,9 @@ PLAY_WEEK_KEY = "play_limit_active"  # "ON"/"OFF"; weekly play-time limit
 PLAY_DAY_KEY = "daily_play_active"  # "ON"/"OFF"; daily play-time limit
 WEEK_PAUSED_KEY = "week_paused"  # "ON"/"OFF"; weekly limit off for the current week only
 PLAY_WEEK_PAUSED_KEY = "play_week_paused"  # "ON"/"OFF"; weekly play limit off for the current week only
+DAY_UNLOCK_KEY = "day_unlock"  # "ON"/"OFF"; each day needs a parent's unlock (spec 2026-12-06)
+FREE_MIN_KEY = "day_unlock_free_min"  # PC minutes per day before the unlock
+DEFAULT_FREE_MIN, MAX_FREE_MIN = 5, 120
 WEEK_MODES = ("on", "off this week", "off")  # one control per weekly limit: switch + pause together
 # select key -> (switch key, pause key)
 WEEK_MODE_KEYS = {"week_mode": (LIMIT_KEY, WEEK_PAUSED_KEY),
@@ -181,6 +184,22 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     p.update(state_topic=st, command_topic=set_topic(kid, DAILY_KEY), payload_on="ON", payload_off="OFF",
              value_template="{{ 'ON' if value_json.daily_limited else 'OFF' }}", icon="mdi:timer-lock-outline")
     out.append((_topic("switch", kid, DAILY_KEY), p))
+
+    p = _base(kid, "switch", DAY_UNLOCK_KEY, "Day unlock needed")
+    p.update(state_topic=st, command_topic=set_topic(kid, DAY_UNLOCK_KEY), payload_on="ON", payload_off="OFF",
+             value_template="{{ 'ON' if value_json.day_unlock else 'OFF' }}", icon="mdi:lock-clock")
+    out.append((_topic("switch", kid, DAY_UNLOCK_KEY), p))
+
+    p = _base(kid, "number", FREE_MIN_KEY, "Free minutes before unlock")
+    p.update(state_topic=st, command_topic=set_topic(kid, FREE_MIN_KEY),
+             value_template="{{ value_json.day_unlock_free_min }}", min=0, max=MAX_FREE_MIN,
+             step=5, mode="box", unit_of_measurement="min", icon="mdi:timer-outline")
+    out.append((_topic("number", kid, FREE_MIN_KEY), p))
+
+    p = _base(kid, "binary_sensor", "day_locked", "Day locked")
+    p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:lock",
+             value_template="{{ 'ON' if value_json.day_locked else 'OFF' }}")
+    out.append((_topic("binary_sensor", kid, "day_locked"), p))
 
     for obj, name, key, icon in (("remaining_week", "Remaining this week", "week", "mdi:timer-sand"),
                                  ("remaining_today", "Remaining today", "day", "mdi:timer-sand")):
