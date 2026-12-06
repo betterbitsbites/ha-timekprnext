@@ -25,10 +25,15 @@ class FakeHa:
         if type_ == "config/entity_registry/list":
             return self.registry
         if type_ == "lovelace/dashboards/list":
-            return [{"url_path": u, **d} for u, d in self.dashboards.items()]
+            return [{"id": f"id-{u}", "url_path": u, **d} for u, d in self.dashboards.items()]
         if type_ == "lovelace/dashboards/create":
             self.dashboards[kw["url_path"]] = kw
             return kw
+        if type_ == "lovelace/dashboards/delete":
+            url = kw["dashboard_id"].removeprefix("id-")
+            del self.dashboards[url]
+            self.configs.pop(url, None)
+            return None
         if type_ == "lovelace/config":
             if kw["url_path"] not in self.configs:
                 raise dashboard.HaError("config_not_found")
@@ -262,17 +267,25 @@ def test_kid_dashboard_created_and_template_free():
     ha.registry = [r for r in ha.registry if not r["unique_id"].startswith("tk_kid-b_")]  # kid-b: no entities
     res = dashboard.sync(ha, ["kid_a", "kid-b"], lang="de", kid_dashboards=True)
     assert res.added == ["kid_a"] and res.missing == ["kid-b"]
-    d = ha.dashboards["screen-time-kid-a"]
-    assert d["title"] == "kid_a" and d["icon"] == "mdi:account-child" and d["require_admin"] is False
-    assert "screen-time-kid-b" not in ha.dashboards
-    view_cards = ha.configs["screen-time-kid-a"]["views"][0]["cards"]
+    d = ha.dashboards["kid-a-tk-budget"]
+    assert d["title"] == "kid_a-tk-budget" and d["icon"] == "mdi:account-child" and d["require_admin"] is False
+    assert "kid-b-tk-budget" not in ha.dashboards
+    view_cards = ha.configs["kid-a-tk-budget"]["views"][0]["cards"]
     assert len(view_cards) == 1 and view_cards[0] == cards.card(
         "kid_a", cards.default_ids("kid_a").get, "kid", "de")
-    text = json.dumps(ha.configs["screen-time-kid-a"])
+    text = json.dumps(ha.configs["kid-a-tk-budget"])
     assert "{{" not in text and "{%" not in text
     ha.calls.clear()
     dashboard.sync(ha, ["kid_a", "kid-b"], lang="de", kid_dashboards=True)
     assert "lovelace/config/save" not in ha.calls                    # unchanged: not saved again
+
+
+def test_kid_dashboard_replaces_old_screen_time_kid_dashboard():
+    ha = FakeHa(kids=("kid_a",), dashboards={"screen-time-kid-a": {"title": "kid_a"}, "mine": {"title": "x"}})
+    ha.configs["screen-time-kid-a"] = {"title": "kid_a"}
+    res = dashboard.sync(ha, ["kid_a"], kid_dashboards=True)
+    assert set(ha.dashboards) == {dashboard.URL_PATH, "kid-a-tk-budget", "mine"}
+    assert res.changed is True
 
 
 def test_kid_dashboard_off_by_default():

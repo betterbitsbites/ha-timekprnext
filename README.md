@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.15.3
+
+The kid's own dashboard (option `kid_dashboard`) is now `/<kid-user>-tk-budget` with the title `<kid-user>-tk-budget`. tk-budget creates it and removes the old `/screen-time-<kid-user>`. With ha-rbac, allow the new dashboard in the kid's role instead of the old one.
+
 ### Upgrade to add-on 0.15.2
 
 The kid's card always shows "Left today" and "Play left". With no limit on, the tile reads "Left today · unlimited" (German: "Heute übrig · unbegrenzt") instead of disappearing. Copy the kid's card again from the add-on page.
@@ -249,14 +253,14 @@ The sensor **Request** shows what happened (pending, approved by whom, rejected,
 
 The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
 
-1. In the tk-budget options set `kid_dashboard: true` and list the kid in `dashboard_kids`. tk-budget then also keeps the dashboard `/screen-time-<kid-user>` (underscores become `-`) with only the kid's card.
+1. In the tk-budget options set `kid_dashboard: true` and list the kid in `dashboard_kids`. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title `<kid-user>-tk-budget`, underscores in the path become `-`) with only the kid's card.
 2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
 3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
 4. In Access Control create a role "Kid" based on **Read only**.
 5. Grant **read** on the kid's tk-budget device ("Screen time <kid-user>").
 6. Grant **control** only on the five request entities:
    `select.tk_<kid>_request_kind`, `number.tk_<kid>_request_minutes`, `text.tk_<kid>_request_reason`, `button.tk_<kid>_request_send`, `button.tk_<kid>_request_withdraw` (`<kid>` = the Linux user name with `-` as `_`).
-7. Allow only the dashboard `/screen-time-<kid-user>` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
+7. Allow only the dashboard `/<kid-user>-tk-budget` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
 8. Assign the role to the kid's user.
 9. Check as the kid: searching for "limit" finds nothing to change, opening `/screen-time` is refused, sending a request works. If a card stays empty, the **Denials** tab of Access Control shows what was refused. Also make sure the role denies services that need no entity, above all `mqtt.publish` (with it the kid could publish to tk-budget's topics directly): as the kid, calling `mqtt.publish` must be refused.
 

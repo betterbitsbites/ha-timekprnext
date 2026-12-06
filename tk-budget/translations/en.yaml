@@ -24,7 +24,7 @@ configuration:
     description: Empty = "Screen time" or "Bildschirmzeit" by card language.
   kid_dashboard:
     name: Dashboard per kid
-    description: Also create /screen-time-<kid> with only the kid's own card (no templates, works with ha-rbac).
+    description: Also create /<kid>-tk-budget with only the kid's own card (no templates, works with ha-rbac).
   parents:
     name: Parents (Telegram)
     description: Name and numeric Telegram user id of each parent who may answer the kid's requests. The first answer counts. HA's Telegram bot integration must be set up.

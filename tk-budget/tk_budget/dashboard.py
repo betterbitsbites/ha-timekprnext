@@ -1,8 +1,9 @@
 """The add-on's own dashboard ("Add to dashboard"): one card per listed kid, kept current.
 
 tk-budget owns the storage dashboard at URL_PATH: it creates it if missing and overwrites its
-config whenever the generated cards differ (manual edits there are lost; other dashboards are never
-touched). Entity ids come from HA's entity registry, so renamed or old ids keep working.
+config whenever the generated cards differ (manual edits there are lost). With kid dashboards it also
+owns /<kid>-tk-budget per kid and removes that kid's old /screen-time-<kid>; other dashboards are never
+touched. Entity ids come from HA's entity registry, so renamed or old ids keep working.
 """
 
 from __future__ import annotations
@@ -80,6 +81,15 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
 
 
 def kid_url_path(kid: str) -> str:
+    return f"{kid.replace('_', '-')}-tk-budget"
+
+
+def kid_title(kid: str) -> str:
+    return f"{kid}-tk-budget"
+
+
+def _old_kid_url_path(kid: str) -> str:
+    """Where tk-budget up to 0.15.2 kept the kid's dashboard; removed once the new one exists."""
     return f"{URL_PATH}-{kid.replace('_', '-')}"
 
 
@@ -93,14 +103,20 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
     title = title or TITLES.get(lang, TITLES["en"])
     registry = call("config/entity_registry/list")
     config, res = build_config(registry, kids, style, lang, title)
-    existing = {d.get("url_path") for d in call("lovelace/dashboards/list")}
+    listed = call("lovelace/dashboards/list")
+    existing = {d.get("url_path") for d in listed}
     res.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config)
     if kid_dashboards:
         for kid in res.added:
             card = cards.card(kid, cards.ids_from_registry(kid, registry).get, "kid", lang)
-            kid_config = {"title": kid, "views": [{"title": kid, "path": "me", "icon": "mdi:account-child",
-                                                   "cards": [card]}]}
-            res.changed |= _keep(call, existing, kid_url_path(kid), kid, "mdi:account-child", kid_config)
+            title = kid_title(kid)
+            kid_config = {"title": title, "views": [{"title": title, "path": "me", "icon": "mdi:account-child",
+                                                     "cards": [card]}]}
+            res.changed |= _keep(call, existing, kid_url_path(kid), title, "mdi:account-child", kid_config)
+            for d in listed:
+                if d.get("url_path") == _old_kid_url_path(kid):
+                    call("lovelace/dashboards/delete", dashboard_id=d["id"])
+                    res.changed = True
     return res
 
 

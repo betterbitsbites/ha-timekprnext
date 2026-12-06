@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.15.2"
+version: "0.15.3"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/<owner>/ha-timekprnext
@@ -48,7 +48,7 @@ schema:
   dashboard_style: list(builtin|mushroom)
   dashboard_language: list(en|de)
   dashboard_title: str?
-  # Also one dashboard per kid (/screen-time-<kid>) with only the kid's own card: no templates, so it
+  # Also one dashboard per kid (/<kid>-tk-budget) with only the kid's own card: no templates, so it
   # works for a restricted ha-rbac user (see README "Kid access with ha-rbac").
   kid_dashboard: bool
   # Parents who get the kid's requests in Telegram (HA's telegram_bot integration must be set up and
