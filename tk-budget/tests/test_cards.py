@@ -35,8 +35,8 @@ def test_card_uses_only_existing_entities(style, lang, phone):
     ids, c = build(style, lang, phone)
     used = {m for s in strings(c) for m in ENTITY_RE.findall(s)} - {"button.press", "select.select_next"}
     assert used <= set(ids.values())
-    assert ("sensor.tk_kid_a_phone_today" in used) == (phone and style == "mushroom")
-    assert ("sensor.tk_kid_a_combined_left_pct" in used) == (phone and style != "kid")
+    assert ("sensor.tk_kid_a_phone_today" in used) == (phone and style in ("mushroom", "kid"))
+    assert ("sensor.tk_kid_a_combined_left_pct" in used) == phone
 
 
 @pytest.mark.parametrize("style", cards.STYLES)
@@ -217,3 +217,23 @@ def test_kid_card_limit_tiles_always_show_a_block(lang, obj, state):
     if state == "unknown":
         assert shown[0].get("hide_state") is True
         assert cards.T[lang]["unlimited"] in shown[0]["name"]
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_kid_card_shows_usage_presence_and_bars(lang):
+    ids, c = build("kid", lang, True)
+    t = cards.T[lang]
+    head = c["cards"][0]
+    assert head["type"] == "heading"
+    badges = [b["entity"] for b in head["badges"]]
+    for obj in ("total_today", "phone_today", "play_today"):
+        assert ids[obj] in badges
+    nowhere = next(x for x in c["cards"] if x.get("heading") == t["nowhere"])
+    assert nowhere["heading_style"] == "subtitle"
+    assert nowhere["visibility"] == [{"condition": "state", "entity": ids["presence"], "state": "not logged in"}]
+    where = next(x for x in c["cards"] if x.get("entity") == ids["presence"])
+    assert where["visibility"] == [{"condition": "state", "entity": ids["presence"], "state_not": "not logged in"}]
+    bars = [x["card"]["entity"] for g in c["cards"] if g.get("type") == "grid"
+            for x in g["cards"] if x.get("type") == "conditional"]
+    assert bars == [ids[o] for o in ("week_left_pct", "today_left_pct", "combined_left_pct",
+                                     "play_week_left_pct", "play_today_left_pct")]

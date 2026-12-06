@@ -22,7 +22,7 @@ EidFn = Callable[[str], "str | None"]
 
 T = {
     "en": {
-        "title": "Screen time {kid}", "nowhere": "not logged in", "applying": "applying …",
+        "title": "Screen time {kid}", "nowhere": "not logged in", "where": "Logged in on", "applying": "applying …",
         "states": {"active": "active", "locked": "locked", "away": "away", "none": "logged in"},
         "min_pc": "min PC", "min_phone": "min phone", "min_play": "min play",
         "unlimited": "unlimited", "left_today": "min left today", "bound_by": "limited by",
@@ -49,7 +49,7 @@ T = {
                   "return": "returned", "rollover": "week rest"},
     },
     "de": {
-        "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "applying": "wird übertragen …",
+        "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "where": "Angemeldet an", "applying": "wird übertragen …",
         "states": {"active": "aktiv", "locked": "gesperrt", "away": "weggeschaltet", "none": "angemeldet"},
         "min_pc": "min PC", "min_phone": "min Handy", "min_play": "min Spiel",
         "unlimited": "unbegrenzt", "left_today": "min heute noch", "bound_by": "begrenzt durch",
@@ -375,9 +375,25 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
             tile = {"type": "tile", "entity": e(obj), "name": f"{name} · {t['unlimited']}",
                     "icon": icon, "hide_state": True, "visibility": [_state(e(obj), "unknown")]}
         grid.append(tile)
+    presence = e("presence")
+    used = [("total_today", "mdi:monitor")]
+    if e.has("phone_today"):
+        used.append(("phone_today", "mdi:cellphone"))
+    used.append(("play_today", "mdi:gamepad-variant"))
+    badges = [{"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
+               "visibility": [_state(e("applying"), "on")]},
+              {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square",
+               "visibility": [_state(e("playing"), "none", "state_not")]}]
+    badges += [{"type": "entity", "entity": e(obj), "icon": icon} for obj, icon in used]
     return {"type": "vertical-stack", "cards": [
-        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account"},
+        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account",
+         "badges": badges},
+        {"type": "heading", "heading": t["nowhere"], "heading_style": "subtitle",
+         "visibility": [_state(presence, "not logged in")]},
+        {"type": "tile", "entity": presence, "name": t["where"], "icon": "mdi:monitor-account",
+         "visibility": [_state(presence, "not logged in", "state_not")]},
         {"type": "grid", "columns": 2, "square": False, "cards": grid},
+        _tiles(e, t),
         {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave"},
         {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
             {"entity": e("request_kind"), "name": t["kind"]},

@@ -3,6 +3,46 @@ cards:
   - type: heading
     heading: Bildschirmzeit kid-a
     icon: mdi:monitor-account
+    badges:
+      - type: entity
+        entity: binary_sensor.tk_kid_a_applying
+        icon: mdi:timer-sand
+        color: amber
+        visibility:
+          - condition: state
+            entity: binary_sensor.tk_kid_a_applying
+            state: "on"
+      - type: entity
+        entity: sensor.tk_kid_a_playing
+        icon: mdi:gamepad-square
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_playing
+            state_not: "none"
+      - type: entity
+        entity: sensor.tk_kid_a_total_today
+        icon: mdi:monitor
+      - type: entity
+        entity: sensor.tk_kid_a_phone_today
+        icon: mdi:cellphone
+      - type: entity
+        entity: sensor.tk_kid_a_play_today
+        icon: mdi:gamepad-variant
+  - type: heading
+    heading: nirgends angemeldet
+    heading_style: subtitle
+    visibility:
+      - condition: state
+        entity: sensor.tk_kid_a_presence
+        state: not logged in
+  - type: tile
+    entity: sensor.tk_kid_a_presence
+    name: Angemeldet an
+    icon: mdi:monitor-account
+    visibility:
+      - condition: state
+        entity: sensor.tk_kid_a_presence
+        state_not: not logged in
   - type: grid
     columns: 2
     square: false
@@ -49,6 +89,80 @@ cards:
         entity: sensor.tk_kid_a_learn_today
         name: Computerzeit heute
         icon: mdi:monitor
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_week_left_pct
+          name: Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_today_left_pct
+          name: Heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_combined_limit_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_combined_left_pct
+          name: PC + Handy
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_play_week_mode
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_week_left_pct
+          name: Playtime Woche
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: switch.tk_kid_a_daily_play_active
+            state: "on"
+        card:
+          type: tile
+          entity: sensor.tk_kid_a_play_today_left_pct
+          name: Playtime heute
+          state_content: remaining_min
+          features:
+            - type: bar-gauge
+              min: 0
+              max: 100
   - type: tile
     entity: sensor.tk_kid_a_request
     name: Anfrage
