@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.16.0
+
+The kid now asks in hours on a slider (0.5 to 3 h in half hours) instead of typing minutes. The entity id stays `number.tk_<kid>_request_minutes`, so ha-rbac grants keep working. Parents still see and approve minutes in Telegram (e.g. 1.5 h → ✅ 90 / 70 / 45 / 25).
+
 ### Upgrade to add-on 0.15.1
 
 A settled request in Telegram (approved, rejected, expired, withdrawn) keeps what was asked, shows the outcome below it and ends with a line `━━━━━━━━━━━━━━━━`. A message without that line and with buttons is a new, open request.
@@ -220,7 +224,7 @@ What the cards show: minutes left today and which limit binds, play time left, w
 
 Every kid has a **playtime reserve** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: playtime and computer time (time at the PC that is not play, e.g. for school); the total limits stay as the guard around both.
 
-**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick what to ask for, minutes (5–240, steps of 5) and a reason, press **Send**, and **Withdraw** an open request. One request at a time. The choices follow `dashboard_language`:
+**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick what to ask for, the hours on a slider (0.5 to 3 h in half hours) and a reason, press **Send**, and **Withdraw** an open request. One request at a time. The choices follow `dashboard_language`:
 
 - *Redeem playtime reserve now* / *Playtime-Reserve jetzt einlösen*: playtime today from the reserve. Refused at once if the reserve has less, or if no playtime limit is on (it would buy nothing).
 - *Top up playtime reserve* / *Playtime-Reserve aufstocken*: ask for minutes onto the reserve (a reason is required), e.g. for help in the household. Expires after 7 days.
