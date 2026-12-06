@@ -3,9 +3,8 @@ cards:
   - type: custom:mushroom-title-card
     title: Screen time kid-a
     subtitle: |-
-      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
-      {% set de = {'active': 'active', 'locked': 'locked', 'away': 'away', 'none': 'logged in'} %}
-      {% for p in w %}{{ p.host }} {{ de.get(p.state, p.state) }}{% if not loop.last %} · {% endif %}{% else %}not logged in{% endfor %}
+      {% set w = states('sensor.tk_kid_a_presence_text') %}
+      {{ 'not logged in' if w in ['unknown', 'unavailable'] else w }}
   - type: custom:mushroom-chips-card
     alignment: start
     chips:
@@ -38,16 +37,9 @@ cards:
         content: "{{ states('sensor.tk_kid_a_play_today') }} min play"
   - type: custom:mushroom-template-card
     primary: |-
-      {% set rest = states('sensor.tk_kid_a_remaining_total') %}
-      {{ 'unlimited' if rest in ['unknown', 'unavailable'] else rest ~ ' min left today' }}
-    secondary: |-
-      {% set ns = namespace(name='', low=none) %}
-      {% for n, e in [('Week', 'sensor.tk_kid_a_week_left_pct'), ('Daily limit', 'sensor.tk_kid_a_today_left_pct'), ('PC + phone', 'sensor.tk_kid_a_combined_left_pct')] %}
-      {% set r = state_attr(e, 'remaining_min') %}
-      {% if states(e) not in ['unknown', 'unavailable'] and r is not none and (ns.low is none or r < ns.low) %}{% set ns.low = r %}{% set ns.name = n %}{% endif %}
-      {% endfor %}
-      {% set play = states('sensor.tk_kid_a_remaining_play') %}
-      {{ ('limited by ' ~ ns.name ~ ' · ') if ns.name else '' }}Play {{ 'unlimited' if play in ['unknown', 'unavailable'] else play ~ ' min' }}
+      {% set s = states('sensor.tk_kid_a_status') %}
+      {{ 'unlimited' if s in ['unknown', 'unavailable'] else s }}
+    secondary: "{{ state_attr('sensor.tk_kid_a_status', 'status_detail') or '' }}"
     icon: |-
       {% set rest = states('sensor.tk_kid_a_remaining_total') %}
       {{ 'mdi:timer-off-outline' if rest not in ['unknown', 'unavailable'] and rest | int(0) == 0 else 'mdi:timer-sand' }}

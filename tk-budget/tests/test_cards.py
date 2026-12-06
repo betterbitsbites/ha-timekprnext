@@ -48,10 +48,13 @@ def test_yaml_round_trip(style, lang):
 
 SCENARIOS = {
     "limited": {"sensor.tk_kid_a_remaining_total": "82", "sensor.tk_kid_a_remaining_play": "45",
+                "sensor.tk_kid_a_status": "STATUS-82", "sensor.tk_kid_a_limited_by": "LIMIT-X",
+                "sensor.tk_kid_a_presence_text": "PRESENCE-Y", "status_detail": "DETAIL-Z",
                 "where": [{"host": "pc1", "state": "active", "playing": "java",
                            "link": "http://homeassistant.local:8199/connect/kid-a/pc1"}]},
     "time up": {"sensor.tk_kid_a_remaining_total": "0", "sensor.tk_kid_a_remaining_play": "0", "where": []},
     "unlimited": {"sensor.tk_kid_a_remaining_total": "unknown", "sensor.tk_kid_a_remaining_play": "unavailable",
+                  "sensor.tk_kid_a_limited_by": "unavailable", "sensor.tk_kid_a_status": "unavailable",
                   "where": [{"host": "pc2", "state": "locked", "playing": "", "link": ""}]},
 }
 
@@ -71,6 +74,8 @@ def test_templates_render(style, lang, scenario):
             return sc["where"]
         if a == "bookings":
             return BOOKINGS
+        if a == "status_detail":
+            return sc.get("status_detail")
         return 30 if a == "remaining_min" else None
 
     env = jinja2.Environment(undefined=jinja2.StrictUndefined)
@@ -80,6 +85,10 @@ def test_templates_render(style, lang, scenario):
     text = "\n".join(out)
     if scenario == "limited":
         assert "82" in text and "http://homeassistant.local:8199/connect/kid-a/pc1" in text
+        assert "LIMIT-X" in text if style == "builtin" else ("STATUS-82" in text and "DETAIL-Z" in text
+                                                             and "PRESENCE-Y" in text)
+    if scenario != "limited":
+        assert "unavailable" not in text and "LIMIT-X" not in text
     if scenario == "unlimited":
         assert cards.T[lang]["unlimited"] in text
     assert "+30" in text and "helped" in text and "−20" in text
@@ -249,3 +258,11 @@ def test_kid_card_status_line(lang):
         [{"condition": "state", "entity": ids["limited_by"], "state": t["unlimited"]}]]
     assert tiles[0]["state_content"] == ["state", "status_bound"]
     assert tiles[1]["state_content"] == "state"
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+def test_parent_cards_use_ready_made_texts(style):
+    ids, c = build(style, "en", True)
+    text = "\n".join(strings(c))
+    assert "namespace(" not in text  # no more Jinja search for the binding limit
+    assert ids["limited_by" if style == "builtin" else "status"] in text

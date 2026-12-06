@@ -138,20 +138,6 @@ def _state(entity: str, state: str, key: str = "state") -> dict:
     return {"condition": "state", "entity": entity, key: state}
 
 
-def _bound_by(e: _Ids, t: dict) -> str:
-    """Jinja: name of the binding PC limit (smallest remaining of those on) into ns.name."""
-    pairs = [(t["week"], e("week_left_pct")), (t["daily_limit"], e("today_left_pct"))]
-    if e.has("combined_left_pct"):
-        pairs.append((t["combined"], e("combined_left_pct")))
-    lst = ", ".join(f"('{n}', '{s}')" for n, s in pairs)
-    return ("{% set ns = namespace(name='', low=none) %}\n"
-            f"{{% for n, e in [{lst}] %}}\n"
-            "{% set r = state_attr(e, 'remaining_min') %}\n"
-            f"{{% if states(e) not in {UNKNOWN} and r is not none and (ns.low is none or r < ns.low) %}}"
-            "{% set ns.low = r %}{% set ns.name = n %}{% endif %}\n"
-            "{% endfor %}")
-
-
 def _tiles(e: _Ids, t: dict) -> dict:
     """Bars for the limits that are on (weekly ones also hidden while paused for this week)."""
     rows = [("week_left_pct", t["week"], _state(e("week_mode"), "on")),
@@ -189,13 +175,14 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
     rest, play = e("remaining_total"), e("remaining_play")
     md = (f"{{% set rest = states('{rest}') %}}\n"
           f"{{% set play = states('{play}') %}}\n"
-          f"{_bound_by(e, t)}\n"
+          f"{{% set by = states('{e('limited_by')}') %}}\n"
           f"{{% if rest in {UNKNOWN} %}}\n"
           f"# {t['unlimited']}\n"
           f"{t['no_pc_limit']}\n"
           "{% else %}\n"
           "# {{ rest }} min\n"
-          f"{t['left_on_pc']}{{% if ns.name %}} · {t['bound_by']} **{{{{ ns.name }}}}**{{% endif %}}\n"
+          f"{t['left_on_pc']}{{% if by not in {UNKNOWN} and by != '{t['unlimited']}' %}}"
+          f" · {t['bound_by']} **{{{{ by }}}}**{{% endif %}}\n"
           "{% if rest | int(0) == 0 %}\n"
           f"<ha-alert alert-type=\"warning\">{t['time_up']}</ha-alert>\n"
           "{% endif %}\n"
@@ -282,12 +269,10 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
                   "content": f"{{{{ states('{e('play_today')}') }}}} {t['min_play']}"})
     status = {
         "type": "custom:mushroom-template-card",
-        "primary": (f"{{% set rest = states('{rest}') %}}\n"
-                    f"{{{{ '{t['unlimited']}' if rest in {UNKNOWN} else rest ~ ' {t['left_today']}' }}}}"),
-        "secondary": (f"{_bound_by(e, t)}\n"
-                      f"{{% set play = states('{play}') %}}\n"
-                      f"{{{{ ('{t['bound_by']} ' ~ ns.name ~ ' · ') if ns.name else '' }}}}{t['play']} "
-                      f"{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}"),
+        # ready-made texts from tk-budget (tk_budget.status)
+        "primary": (f"{{% set s = states('{e('status')}') %}}\n"
+                    f"{{{{ '{t['unlimited']}' if s in {UNKNOWN} else s }}}}"),
+        "secondary": f"{{{{ state_attr('{e('status')}', 'status_detail') or '' }}}}",
         "icon": (f"{{% set rest = states('{rest}') %}}\n"
                  f"{{{{ 'mdi:timer-off-outline' if rest not in {UNKNOWN} and rest | int(0) == 0 "
                  "else 'mdi:timer-sand' }}"),
@@ -326,10 +311,8 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
              {"type": "custom:mushroom-entity-card", "entity": e("logout"), "name": t["logout"],
               "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none",
               "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]
-    w_list = (f"{{% set w = state_attr('{presence}', 'where') or [] %}}\n"
-              f"{{% set de = {_where_states(t)} %}}\n"
-              "{% for p in w %}{{ p.host }} {{ de.get(p.state, p.state) }}{% if not loop.last %} · {% endif %}"
-              f"{{% else %}}{t['nowhere']}{{% endfor %}}")
+    w_list = (f"{{% set w = states('{e('presence_text')}') %}}\n"
+              f"{{{{ '{t['nowhere']}' if w in {UNKNOWN} else w }}}}")
     return {"type": "vertical-stack", "cards": [
         {"type": "custom:mushroom-title-card", "title": t["title"].format(kid=kid), "subtitle": w_list},
         {"type": "custom:mushroom-chips-card", "alignment": "start", "chips": chips},

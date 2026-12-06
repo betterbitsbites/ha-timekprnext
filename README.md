@@ -124,6 +124,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.15.6
+
+The parents' cards (built-in and Mushroom) take the status line, "limited by" and where the kid is logged in from the sensors added in 0.15.5 instead of computing them in templates; they look the same. Login states read like "pc1: active (Wayland)". The texts come in the add-on's `dashboard_language`: a card copied in the other language shows them in that language. The add-on's own dashboard updates itself; copy the cards again if you use them elsewhere.
+
 ### Upgrade to add-on 0.15.5
 
 tk-budget now publishes ready-made texts in the card language (`dashboard_language`), so cards can show them without templates. There are three new sensors per kid:

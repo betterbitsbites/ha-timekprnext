@@ -24,17 +24,13 @@ cards:
     content: |-
       {% set rest = states('sensor.tk_kid_a_remaining_total') %}
       {% set play = states('sensor.tk_kid_a_remaining_play') %}
-      {% set ns = namespace(name='', low=none) %}
-      {% for n, e in [('Woche', 'sensor.tk_kid_a_week_left_pct'), ('Tageslimit', 'sensor.tk_kid_a_today_left_pct'), ('PC + Handy', 'sensor.tk_kid_a_combined_left_pct')] %}
-      {% set r = state_attr(e, 'remaining_min') %}
-      {% if states(e) not in ['unknown', 'unavailable'] and r is not none and (ns.low is none or r < ns.low) %}{% set ns.low = r %}{% set ns.name = n %}{% endif %}
-      {% endfor %}
+      {% set by = states('sensor.tk_kid_a_limited_by') %}
       {% if rest in ['unknown', 'unavailable'] %}
       # unbegrenzt
       kein PC-Limit aktiv
       {% else %}
       # {{ rest }} min
-      heute noch am PC{% if ns.name %} · begrenzt durch **{{ ns.name }}**{% endif %}
+      heute noch am PC{% if by not in ['unknown', 'unavailable'] and by != 'unbegrenzt' %} · begrenzt durch **{{ by }}**{% endif %}
       {% if rest | int(0) == 0 %}
       <ha-alert alert-type="warning">Zeit aufgebraucht</ha-alert>
       {% endif %}
