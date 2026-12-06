@@ -209,9 +209,13 @@ class BudgetService:
                 self._store.set_setting(kid, key, kind)
         elif key in ("request_minutes", "direct_minutes"):
             try:
-                self._store.set_setting(kid, key, str(int(float(payload))))
-            except ValueError:
+                value = float(payload)
+                # the kid's slider sends hours, the parents' box minutes
+                minutes = round(value * 60) if key == "request_minutes" else int(value)
+            except (ValueError, OverflowError):
                 log.warning("ignoring %s %r", key, payload)
+            else:
+                self._store.set_setting(kid, key, str(minutes))
         elif key in ("request_reason", "direct_reason"):
             self._store.set_setting(kid, key, payload.strip()[:discovery.REASON_MAX])
         elif key == "request_send":
@@ -223,7 +227,7 @@ class BudgetService:
                 self._queue_edit(r["id"], self._t("msg_withdrawn", kid=kid))
         elif key in ("bonus_book", "bonus_deduct"):
             minutes = self._int_setting(kid, "direct_minutes", 30)
-            if not discovery.REQUEST_MIN <= minutes <= discovery.DIRECT_MAX:
+            if not discovery.DIRECT_MIN <= minutes <= discovery.DIRECT_MAX:
                 return
             sign, kind = (1, "direct") if key == "bonus_book" else (-1, "deduct")
             try:

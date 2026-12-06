@@ -46,7 +46,9 @@ def request_kind(value: str) -> str | None:
             if value == label:
                 return kind
     return REQUEST_KINDS.get(value)
-REQUEST_MIN, REQUEST_MAX, REQUEST_STEP = 5, 240, 5
+# The kid asks in hours on a slider (0.5 to 3 h in half hours); tk-budget stores and books minutes.
+REQUEST_MIN, REQUEST_MAX, REQUEST_STEP = 30, 180, 30
+DIRECT_MIN, DIRECT_STEP = 5, 5
 REASON_MAX = 100
 DIRECT_MAX = 600
 # The only entities a kid's ha-rbac role may control (spec: kid card, README ha-rbac guide).
@@ -371,9 +373,9 @@ def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         icon="mdi:school", value_template="{{ value_json.learn_today_min }}")
     add("select", "request_kind", "Request kind", state_topic=st, command_topic=set_topic(kid, "request_kind"),
         value_template="{{ value_json.request_kind }}", options=list(REQUEST_KIND_LABELS.get(lang, REQUEST_KIND_LABELS["en"]).values()), icon="mdi:format-list-bulleted")
-    add("number", "request_minutes", "Request minutes", state_topic=st,
-        command_topic=set_topic(kid, "request_minutes"), value_template="{{ value_json.request_minutes }}",
-        min=REQUEST_MIN, max=REQUEST_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
+    add("number", "request_minutes", "Request hours", state_topic=st,  # unique id kept: ha-rbac grants stay
+        command_topic=set_topic(kid, "request_minutes"), value_template="{{ value_json.request_minutes / 60 }}",
+        min=REQUEST_MIN / 60, max=REQUEST_MAX // 60, step=REQUEST_STEP / 60, mode="slider", unit_of_measurement="h",
         icon="mdi:timer-plus")
     add("text", "request_reason", "Request reason", state_topic=st, command_topic=set_topic(kid, "request_reason"),
         value_template="{{ value_json.request_reason }}", max=REASON_MAX, icon="mdi:comment-text")
@@ -383,7 +385,7 @@ def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         payload_press="PRESS", icon="mdi:undo")
     add("number", "direct_minutes", "Playtime reserve minutes", state_topic=st,
         command_topic=set_topic(kid, "direct_minutes"), value_template="{{ value_json.direct_minutes }}",
-        min=REQUEST_MIN, max=DIRECT_MAX, step=REQUEST_STEP, mode="box", unit_of_measurement="min",
+        min=DIRECT_MIN, max=DIRECT_MAX, step=DIRECT_STEP, mode="box", unit_of_measurement="min",
         icon="mdi:piggy-bank-outline")
     add("text", "direct_reason", "Playtime reserve reason", state_topic=st, command_topic=set_topic(kid, "direct_reason"),
         value_template="{{ value_json.direct_reason }}", max=REASON_MAX, icon="mdi:comment-text-outline")

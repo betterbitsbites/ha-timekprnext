@@ -209,7 +209,7 @@ def penv(tmp_path):
 
 def ask(bus, kind, minutes, reason=""):
     bus.publish(discovery.set_topic(KID, "request_kind"), kind)
-    bus.publish(discovery.set_topic(KID, "request_minutes"), str(minutes))
+    bus.publish(discovery.set_topic(KID, "request_minutes"), str(minutes / 60))   # the slider sends hours
     bus.publish(discovery.set_topic(KID, "request_reason"), reason)
     bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
 
@@ -428,10 +428,10 @@ def test_redeem_capped_at_balance_after_deduction(penv):
     svc.book(KID, -50, "deduct", "y", "Parent A")
     assert svc.on_callback(111, f"/tkb {rid} 60") == "✅ 10 min"
     assert state(bus)["bonus_min"] == 0
-    svc.book(KID, 5, "direct", "z", "Parent A")
-    rid2 = open_request(bus, svc, "redeem bonus", 5)
-    svc.book(KID, -5, "deduct", "y", "Parent A")
-    assert svc.on_callback(111, f"/tkb {rid2} 5") == "❌"
+    svc.book(KID, 30, "direct", "z", "Parent A")
+    rid2 = open_request(bus, svc, "redeem bonus", 30)
+    svc.book(KID, -30, "deduct", "y", "Parent A")
+    assert svc.on_callback(111, f"/tkb {rid2} 30") == "❌"
     assert state(bus)["request"] == "rejected: playtime reserve is empty"
 
 
@@ -518,3 +518,31 @@ def test_expired_and_withdrawn_messages_end_with_separator(penv):
     clock.set(MONDAY + timedelta(days=1, minutes=1))
     svc.tick()
     assert [i["text"].endswith("\n" + bonus.SEPARATOR) for i in drain(svc) if i["op"] == "edit"] == [True]
+
+
+# --- request amount: hours slider ------------------------------------------------------------------
+
+def test_request_amount_is_an_hours_slider():
+    p = next(o for _, o in discovery.entities(KID) if o["unique_id"].endswith("_request_minutes"))
+    assert (p["min"], p["max"], p["step"], p["mode"], p["unit_of_measurement"]) == (0.5, 3, 0.5, "slider", "h")
+    assert p["unique_id"] == f"tk_{KID}_request_minutes"                   # same entity: ha-rbac grant stays
+
+
+def test_hours_from_slider_become_minutes(penv):
+    bus, store, clock, svc = penv
+    bus.publish(discovery.set_topic(KID, "request_kind"), "learning time")
+    bus.publish(discovery.set_topic(KID, "request_minutes"), "1.5")
+    assert state(bus)["request_minutes"] == 90
+    bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
+    (item,) = drain(svc)
+    assert "90 min" in item["text"] and item["buttons"][0] == ("✅ 90", f"/tkb {item['request_id']} 90")
+
+
+def test_only_half_hours_from_half_to_three(penv):
+    bus, store, clock, svc = penv
+    for hours in ("0.25", "3.5", "1.25"):
+        bus.publish(discovery.set_topic(KID, "request_kind"), "learning time")
+        bus.publish(discovery.set_topic(KID, "request_minutes"), hours)
+        bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
+        assert drain(svc) == [], hours
+        assert state(bus)["request"].startswith("refused")
