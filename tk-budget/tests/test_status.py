@@ -44,3 +44,11 @@ def test_status_play_limited_and_rounding():
 def test_status_unlimited():
     s = status.status(lims(), play_limited=True, play_s=600, lang="de")
     assert s == {"status": "unbegrenzt", "status_bound": "", "status_detail": "Playtime 10 min"}
+
+
+def test_locked_texts():
+    assert status.limited_by(lims(week=3000), "de", locked=True) == "Tagesfreigabe"
+    s = status.status(lims(week=3000), play_limited=True, play_s=0, lang="de", locked=True)
+    assert s == {"status": "wartet auf Tagesfreigabe", "status_bound": "begrenzt durch Tagesfreigabe",
+                 "status_detail": "begrenzt durch Tagesfreigabe · Playtime 0 min"}
+    assert status.status(lims(), True, 0, "en", locked=True)["status"] == "waiting for day unlock"

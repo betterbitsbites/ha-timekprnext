@@ -22,7 +22,9 @@ EidFn = Callable[[str], "str | None"]
 
 T = {
     "en": {
-        "title": "Screen time {kid}", "nowhere": "not logged in", "where": "Logged in on", "applying": "applying …",
+        "title": "Screen time {kid}", "nowhere": "not logged in", "where": "Logged in on",
+        "day_unlock": "Day unlock", "waiting_unlock": "waiting for day unlock", "unlock_day": "Unlock day",
+        "day_unlock_needed": "Day unlock needed", "free_min": "Free minutes", "applying": "applying …",
         "states": {"active": "active", "locked": "locked", "away": "away", "none": "logged in"},
         "min_pc": "min PC", "min_phone": "min phone", "min_play": "min play",
         "unlimited": "unlimited", "left_today": "min left today", "bound_by": "limited by",
@@ -49,7 +51,9 @@ T = {
                   "return": "returned", "rollover": "week rest"},
     },
     "de": {
-        "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "where": "Angemeldet an", "applying": "wird übertragen …",
+        "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "where": "Angemeldet an",
+        "day_unlock": "Tagesfreigabe", "waiting_unlock": "wartet auf Tagesfreigabe",
+        "unlock_day": "Tag freischalten", "day_unlock_needed": "Tagesfreigabe nötig", "free_min": "Freie Minuten", "applying": "wird übertragen …",
         "states": {"active": "aktiv", "locked": "gesperrt", "away": "weggeschaltet", "none": "angemeldet"},
         "min_pc": "min PC", "min_phone": "min Handy", "min_play": "min Spiel",
         "unlimited": "unbegrenzt", "left_today": "min heute noch", "bound_by": "begrenzt durch",

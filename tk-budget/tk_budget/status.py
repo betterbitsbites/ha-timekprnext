@@ -24,9 +24,12 @@ def _min(s: int) -> int:
     return int(round(s / 60))  # as the minute sensors round
 
 
-def limited_by(limits: Iterable[Limit], lang: str) -> str:
-    """Name of the active total limit with the least time left (first on a tie); "unlimited" if none."""
+def limited_by(limits: Iterable[Limit], lang: str, locked: bool = False) -> str:
+    """Name of the active total limit with the least time left (first on a tie); "unlimited" if none;
+    "Day unlock" while the day waits for the parents' unlock."""
     t = _t(lang)
+    if locked:
+        return t["day_unlock"]
     low: Limit | None = None
     for lim in limits:
         if lim.active and (low is None or lim.remaining_s < low.remaining_s):
@@ -46,10 +49,15 @@ def presence_text(where: list[dict], lang: str) -> str:
     return " · ".join(parts) or t["nowhere"]
 
 
-def status(limits: list[Limit], play_limited: bool, play_s: int, lang: str) -> dict[str, str]:
+def status(limits: list[Limit], play_limited: bool, play_s: int, lang: str,
+           locked: bool = False) -> dict[str, str]:
     """The parents' status line as state keys: `status` (time left), `status_bound` ("limited by …",
     "" without a limit) and `status_detail` (bound plus play)."""
     t = _t(lang)
+    if locked:
+        bound = f"{t['bound_by']} {t['day_unlock']}"
+        return {"status": t["waiting_unlock"], "status_bound": bound,
+                "status_detail": f"{bound} · {t['play']} 0 min"}
     active = [lim for lim in limits if lim.active]
     if active:
         rest = min(lim.remaining_s for lim in active)
