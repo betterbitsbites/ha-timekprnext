@@ -191,3 +191,29 @@ def test_example_files_are_current(style, lang):
     """docs/cards/ holds the generated cards for the placeholder kid; regenerate with scripts/gen-cards.py."""
     _, c = build(style, lang, True)
     assert (EXAMPLES / f"{style}-{lang}.yaml").read_text() == cards.to_yaml(c)
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+@pytest.mark.parametrize("obj", ["remaining_total", "remaining_play"])
+@pytest.mark.parametrize("state", ["82", "0", "unknown", "unavailable"])
+def test_kid_card_limit_tiles_always_show_a_block(lang, obj, state):
+    """With or without a limit on, each limit keeps exactly one visible tile in the grid."""
+    ids, c = build("kid", lang, True)
+    entity = ids[obj]
+    grid = next(x for x in c["cards"] if x.get("type") == "grid")
+
+    def visible(tile):
+        for cond in tile.get("visibility", []):
+            if cond["entity"] != entity:
+                continue
+            states = cond.get("state", cond.get("state_not"))
+            states = states if isinstance(states, list) else [states]
+            if (state in states) != ("state" in cond):
+                return False
+        return True
+
+    shown = [x for x in grid["cards"] if x.get("entity") == entity and visible(x)]
+    assert len(shown) == 1
+    if state == "unknown":
+        assert shown[0].get("hide_state") is True
+        assert cards.T[lang]["unlimited"] in shown[0]["name"]

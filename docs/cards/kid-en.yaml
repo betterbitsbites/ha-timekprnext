@@ -14,9 +14,16 @@ cards:
         visibility:
           - condition: state
             entity: sensor.tk_kid_a_remaining_total
-            state_not:
-              - unknown
-              - unavailable
+            state_not: unknown
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_total
+        name: "Left today · unlimited"
+        icon: mdi:timer-sand
+        hide_state: true
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_total
+            state: unknown
       - type: tile
         entity: sensor.tk_kid_a_remaining_play
         name: Play left
@@ -24,9 +31,16 @@ cards:
         visibility:
           - condition: state
             entity: sensor.tk_kid_a_remaining_play
-            state_not:
-              - unknown
-              - unavailable
+            state_not: unknown
+      - type: tile
+        entity: sensor.tk_kid_a_remaining_play
+        name: "Play left · unlimited"
+        icon: mdi:gamepad-variant
+        hide_state: true
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_remaining_play
+            state: unknown
       - type: tile
         entity: sensor.tk_kid_a_bonus
         name: Playtime reserve

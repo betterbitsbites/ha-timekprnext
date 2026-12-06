@@ -362,16 +362,18 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
 def _kid(kid: str, e: _Ids, t: dict) -> dict:
     """The kid's own card: no templates and only `state` conditions (ha-rbac refuses the rest);
     the only controls are discovery.KID_CONTROLS."""
-    unknown = ["unknown", "unavailable"]
     tiles = [("remaining_total", t["left_today_short"], "mdi:timer-sand", True),
              ("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
              ("bonus", t["bonus"], "mdi:piggy-bank", False),
              ("learn_today", t["learn_today"], "mdi:monitor", False)]
     grid = []
-    for obj, name, icon, hide_unknown in tiles:
+    for obj, name, icon, limit in tiles:
         tile: dict = {"type": "tile", "entity": e(obj), "name": name, "icon": icon}
-        if hide_unknown:  # no limit on: nothing to show
-            tile["visibility"] = [_state(e(obj), unknown, "state_not")]
+        if limit:  # no limit on (state unknown): the same slot says so instead of "Unknown"
+            tile["visibility"] = [_state(e(obj), "unknown", "state_not")]
+            grid.append(tile)
+            tile = {"type": "tile", "entity": e(obj), "name": f"{name} · {t['unlimited']}",
+                    "icon": icon, "hide_state": True, "visibility": [_state(e(obj), "unknown")]}
         grid.append(tile)
     return {"type": "vertical-stack", "cards": [
         {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account"},
