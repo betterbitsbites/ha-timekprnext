@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -266,3 +267,11 @@ def test_parent_cards_use_ready_made_texts(style):
     text = "\n".join(strings(c))
     assert "namespace(" not in text  # no more Jinja search for the binding limit
     assert ids["limited_by" if style == "builtin" else "status"] in text
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+def test_parent_cards_have_day_unlock_controls(style):
+    ids, c = build(style, "de", True)
+    text = json.dumps(c)
+    for obj in ("day_unlock", "day_unlock_free_min", "unlock_day", "day_locked"):
+        assert ids[obj] in text

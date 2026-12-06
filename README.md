@@ -125,6 +125,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.16.0
+
+New, optional **day unlock** (see "Day unlock" below): each day only a few free PC minutes (default 5) and no play until a parent unlocks the day in Telegram or on the parents' card; the request goes out automatically at the day's first login. It is off for every kid until you switch on "Day unlock needed". New entities per kid: switch `day_unlock`, number `day_unlock_free_min`, button `unlock_day`, binary sensor `day_locked`; the request choice "Unlock the day" / "Tag freischalten" is new. With ha-rbac nothing changes: the kid's controls are the same five entities. The add-on's dashboards update themselves; copy the cards again if you use them elsewhere.
+
 ### Upgrade to add-on 0.15.7
 
 A grant on an overrun limit now arrives in full. Before, the overrun was a hidden debt: the card showed 0 min, and e.g. 30 min of computer time on a week 50 min over left 0 min. Now the grant first forgives the overrun of each active limit it raises, then adds its minutes. Used time and statistics are unchanged; the forgiven minutes are kept apart in the database (table `forgiven`).
@@ -271,6 +275,18 @@ The sensor **Request** shows what happened (pending, approved by whom, rejected,
   Example: weekly playtime 300 min, weekly total 600 min, played 250 min, 350 min computer time → 50 min into the reserve. With weekly playtime 700 min and total 600 min fully played: 0 (the total limit never allowed more).
 - Computer time used on a day is given back to the week's total, so it never costs normal time; unused computer time does not carry over and never goes into the reserve.
 - A Telegram notice tells the parents about each rollover above 0 min.
+
+## Day unlock (optional)
+
+So that a day does not start with gaming or too much PC: with **Day unlock needed** on, a kid gets each day only a few free PC minutes and no play until a parent unlocks the day. After the unlock everything runs as before until midnight.
+
+- **Free minutes before unlock** (default 5, 0–120): PC time over all PCs together, not phone time. When they are used up, the kid's "When time is up" action applies, as at 0 min. No play at all before the unlock, even without a play limit.
+- **Asking is automatic:** at the day's first login on any PC, the parents get in Telegram "<kid-user> logged in on <client-host> – unlock the day?" with ✅ / ❌. At most one automatic request per day (two PCs, re-logins, add-on restarts and a kid still logged in at midnight included).
+- **After ❌** (or if the request expired) the kid can ask again on their card with **Unlock the day** / **Tag freischalten** (no minutes, no reason). While the day is locked, only this request can be sent; an open top-up request does not block it.
+- **Unlock day** on the parents' card unlocks at once, also before any login; an open unlock request then counts as approved by "Home Assistant".
+- An unlock request expires at midnight. Grants on a locked day (+15, computer time, redeemed reserve) are booked but take effect only once the day is unlocked.
+- Switching it on during a day does not lock that day; the gate starts with the next day. Usage statistics and the limit settings are not touched.
+- The cards show "waiting for day unlock" / "wartet auf Tagesfreigabe" and "limited by Day unlock" while the day is locked.
 
 ## Kid access with ha-rbac
 

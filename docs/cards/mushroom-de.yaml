@@ -246,6 +246,32 @@ cards:
         name: min / Tag
         icon: mdi:clock-outline
         display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: switch.tk_kid_a_day_unlock
+        name: "Tagesfreigabe nötig"
+        icon_color: amber
+        tap_action:
+          action: toggle
+      - type: custom:mushroom-number-card
+        entity: number.tk_kid_a_day_unlock_free_min
+        name: Freie Minuten
+        icon: mdi:timer-outline
+        display_mode: buttons
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_unlock_day
+        name: Tag freischalten
+        icon: mdi:lock-open-variant
+        icon_color: green
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_unlock_day
+        visibility:
+          - condition: state
+            entity: binary_sensor.tk_kid_a_day_locked
+            state: "on"
       - type: custom:mushroom-select-card
         entity: select.tk_kid_a_time_up_action
         name: Bei Zeitende
