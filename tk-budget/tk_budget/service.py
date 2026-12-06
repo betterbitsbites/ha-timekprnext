@@ -106,6 +106,9 @@ class BudgetService:
         self._play_ledger = UsageLedger()
         self._sessions: dict[tuple[str, str], Sessions] = {}  # (host, kid) -> latest report
         self._offline: set[str] = set()  # hosts whose last status is "offline": their reports count 0
+        # (host, kid) whose last live (not replayed) report shows an unlocked session: someone is really
+        # at that PC, so a locked day may ask the parents (stale retained reports never ask)
+        self._at_pc: set[tuple[str, str]] = set()
         self._last: dict[str, tuple[str, str]] = {}  # kid -> (remaining json, state json)
         self._acked: dict[tuple[str, str], int] = {}  # (host, kid) -> last rev the agent applied
         self._rev_at: dict[str, float] = {}  # kid -> clock time of the last rev bump (in memory)
@@ -123,6 +126,7 @@ class BudgetService:
             self._announce(kid)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/usage", self._on_usage)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/sessions", self._on_sessions)
+        self._bus.subscribe(f"{topics.PREFIX}/+/+/sessions", self._on_live_sessions, retained=False)
         self._bus.subscribe(f"{topics.PREFIX}/+/status", self._on_status)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/applied", self._on_applied)
         self._bus.subscribe(topics.cmd("+"), self._on_cmd, retained=False)  # a button press, never a replay
@@ -160,9 +164,8 @@ class BudgetService:
         self._expire(now)
         for kid in self._kids:
             self._settle(kid, now.date())
-            live = sorted(h for (h, k), v in self._sessions.items()
-                          if k == kid and v.count > 0 and h not in self._offline)
-            if live:  # still logged in after midnight: no new login report comes
+            live = sorted(h for h, k in self._at_pc if k == kid and h not in self._offline)
+            if live:  # still at the PC after midnight: no new login report comes
                 self._ask_unlock(kid, live[0])
             self._store.set_setting(kid, f"snap:{week_key(now.date())}", json.dumps(
                 {k: v for k in SNAPSHOT_KEYS if (v := self._store.get_setting(kid, k)) is not None}))
@@ -510,6 +513,19 @@ class BudgetService:
         self._publish(kid, force=False)
 
     @_locked
+    def _on_live_sessions(self, topic: str, payload: str) -> None:
+        """A live sessions report (after `_on_sessions` stored it): ask on a locked day if the kid is at the PC."""
+        parsed = topics.parse_sessions_topic(topic)
+        if parsed is None or parsed[1] not in self._kids or parsed not in self._sessions:
+            return
+        s = self._sessions[parsed]
+        if s.count > s.locked and parsed[0] not in self._offline:
+            self._at_pc.add(parsed)
+            self._ask_unlock(parsed[1], parsed[0])
+        else:
+            self._at_pc.discard(parsed)
+
+    @_locked
     def _on_sessions(self, topic: str, payload: str) -> None:
         parsed = topics.parse_sessions_topic(topic)
         if parsed is None:
@@ -522,8 +538,6 @@ class BudgetService:
         except ValueError as e:
             log.warning("ignoring malformed sessions on %s: %s", topic, e)
             return
-        if self._sessions[(host, kid)].count > 0 and host not in self._offline:
-            self._ask_unlock(kid, host)
         self._publish(kid, force=False)
 
     @_locked
@@ -535,6 +549,7 @@ class BudgetService:
             return
         if payload == "offline":
             self._offline.add(host)
+            self._at_pc = {(h, k) for h, k in self._at_pc if h != host}
         else:
             self._offline.discard(host)
         for kid in {k for h, k in self._sessions if h == host}:

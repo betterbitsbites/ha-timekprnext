@@ -221,3 +221,35 @@ def test_unlock_button_discovered():
     topic, p = by_id[f"tk_{KID}_unlock_day"]
     assert topic.startswith("homeassistant/button/") and p["command_topic"] == discovery.set_topic(KID, "unlock_day")
     assert "unlock" in discovery.REQUEST_KIND_LABELS["en"] and discovery.request_kind("Tag freischalten") == "unlock"
+
+
+# --- review fixes: ask only for someone really at the PC -----------------------------------------
+
+def test_stale_retained_session_after_restart_does_not_ask(penv_parents):
+    bus, store, clock, svc = penv_parents
+    stale = InMemoryBus()
+    presence(stale, "pc1")                            # retained from yesterday, PC since powered off
+    svc2 = BudgetService(stale, store, clock, parents=PARENTS)
+    svc2.start()
+    svc2.tick()
+    assert sends(svc2) == []
+    presence(stale, "pc1")                            # a fresh login report asks
+    assert len(sends(svc2)) == 1
+
+
+def test_locked_screen_does_not_ask_until_unlocked(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1", locked=1, st="locked")
+    svc.tick()
+    assert sends(svc) == []
+    presence(bus, "pc1", locked=0, st="active")
+    assert len(sends(svc)) == 1
+
+
+def test_locked_overnight_does_not_ask_at_midnight(penv_parents):
+    bus, store, clock, svc = penv_parents
+    store.set_setting(KID, "unlocked_day", MONDAY.date().isoformat())
+    presence(bus, "pc1", locked=1, st="locked")
+    clock.set(MONDAY + timedelta(days=1))
+    svc.tick()
+    assert state(bus)["day_locked"] is True and sends(svc) == []
