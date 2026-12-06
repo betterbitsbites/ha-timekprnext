@@ -2,9 +2,14 @@
 
 from datetime import timedelta
 
-from tk_budget import discovery
+import pytest
 
-from test_service import KID, MONDAY, env, remaining, report, state  # noqa: F401
+from tk_budget import discovery
+from tk_budget.service import BudgetService
+from tk_protocol.bus import InMemoryBus
+
+from test_bonus_service import PARENTS, ask, drain, make_service
+from test_service import KID, MONDAY, env, presence, remaining, report, state  # noqa: F401
 
 
 def locked_env(env):
@@ -74,3 +79,145 @@ def test_gate_entities_discovered():
     num = by_id[f"tk_{KID}_day_unlock_free_min"][1]
     assert (num["min"], num["max"], num["step"]) == (0, 120, 5)
     assert by_id[f"tk_{KID}_day_locked"][0].startswith("homeassistant/binary_sensor/")
+
+
+# --- unlock request ------------------------------------------------------------------------------
+
+@pytest.fixture
+def penv_parents(tmp_path):
+    bus, store, clock, svc = make_service(tmp_path)
+    store.set_setting(KID, "day_unlock", "ON")
+    svc.republish(KID)
+    drain(svc)
+    return bus, store, clock, svc
+
+
+def sends(svc):
+    return [i for i in drain(svc) if i["op"] == "send"]
+
+
+def test_first_login_asks_once(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    presence(bus, "pc2")
+    presence(bus, "pc1", count=0, st="none", kind="none")
+    presence(bus, "pc1")
+    out = sends(svc)
+    assert len(out) == 1 and "pc1" in out[0]["text"] and "unlock the day" in out[0]["text"]
+    assert [b[0] for b in out[0]["buttons"]] == ["✅", "❌"]
+    assert state(bus)["request"] == "waiting: unlock the day"
+
+
+def test_restart_does_not_ask_again(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    svc.on_callback(111, f"/tkb {rid} no")            # rejected: the kid stays locked
+    bus2 = InMemoryBus()
+    svc2 = BudgetService(bus2, store, clock, parents=PARENTS)
+    svc2.start()
+    presence(bus2, "pc1")
+    assert sends(svc2) == []
+
+
+def test_still_logged_in_at_midnight_asks_on_tick(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    assert svc.on_callback(111, f"/tkb {rid} 0") == "✅ unlocked"
+    assert state(bus)["day_locked"] is False
+    clock.set(MONDAY + timedelta(days=1))
+    svc.tick()
+    assert state(bus)["day_locked"] is True
+    assert len(sends(svc)) == 1
+
+
+def test_approve_unlocks_and_reject_keeps_locked(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    assert svc.on_callback(111, f"/tkb {rid} 15") == "invalid"
+    assert svc.on_callback(111, f"/tkb {rid} no") == "❌"
+    assert state(bus)["day_locked"] is True
+    ask(bus, "Unlock the day", 30)
+    rid = sends(svc)[0]["request_id"]
+    svc.on_callback(222, f"/tkb {rid} 0")
+    assert state(bus)["day_locked"] is False
+    assert state(bus)["request"] == "day unlocked by Parent B"
+    edits = [i for i in drain(svc) if i["op"] == "edit"]
+    assert "✅ day unlocked by Parent B" in edits[-1]["text"]
+
+
+def test_answer_after_midnight_does_not_unlock_new_day(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    clock.set(MONDAY.replace(hour=0, minute=0, second=30) + timedelta(days=1))
+    assert svc.on_callback(111, f"/tkb {rid} 0") == "expired"
+    assert state(bus)["day_locked"] is True
+
+
+def test_kid_can_ask_again_after_reject(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    svc.on_callback(111, f"/tkb {sends(svc)[0]['request_id']} no")
+    ask(bus, "Tag freischalten", 30)
+    out = sends(svc)
+    assert len(out) == 1 and out[0]["text"] == "kid-a would like to unlock the day"
+    ask(bus, "Unlock the day", 30)                    # one open unlock request at a time
+    assert sends(svc) == []
+
+
+def test_other_kinds_refused_while_locked(penv_parents):
+    bus, store, clock, svc = penv_parents
+    ask(bus, "Raise computer time now", 30)
+    assert sends(svc) == []
+    assert state(bus)["request"] == "refused: unlock the day first"
+
+
+def test_unlock_request_alongside_open_top_up(penv_parents):
+    bus, store, clock, svc = penv_parents
+    store.set_setting(KID, "unlocked_day", MONDAY.date().isoformat())
+    ask(bus, "Top up playtime reserve", 30, "dishes")
+    top_up = sends(svc)[0]["request_id"]
+    clock.set(MONDAY + timedelta(days=1))
+    svc.tick()
+    presence(bus, "pc1")
+    out = sends(svc)
+    assert len(out) == 1 and out[0]["request_id"] != top_up
+    bus.publish(discovery.set_topic(KID, "request_withdraw"), "PRESS")
+    assert store.get_request(out[0]["request_id"])["state"] == "withdrawn"
+    assert store.get_request(top_up)["state"] == "pending"
+
+
+def test_parents_button_unlocks_and_settles(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    assert state(bus)["day_locked"] is False
+    assert store.get_request(rid)["state"] == "approved"
+    edits = [i for i in drain(svc) if i["op"] == "edit"]
+    assert edits and "Home Assistant" in edits[-1]["text"]
+
+
+def test_parents_button_before_login_means_no_ask(penv_parents):
+    bus, store, clock, svc = penv_parents
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    presence(bus, "pc1")
+    assert sends(svc) == []
+
+
+def test_kid_send_refused_when_already_unlocked(penv_parents):
+    bus, store, clock, svc = penv_parents
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    ask(bus, "Unlock the day", 30)
+    assert sends(svc) == []
+    assert state(bus)["request"] == "refused: the day is already unlocked"
+
+
+def test_unlock_button_discovered():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    topic, p = by_id[f"tk_{KID}_unlock_day"]
+    assert topic.startswith("homeassistant/button/") and p["command_topic"] == discovery.set_topic(KID, "unlock_day")
+    assert "unlock" in discovery.REQUEST_KIND_LABELS["en"] and discovery.request_kind("Tag freischalten") == "unlock"

@@ -222,9 +222,13 @@ class Store:
     def get_request(self, request_id: int) -> dict | None:
         return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE id=?", (request_id,))
 
-    def open_request(self, kid: str) -> dict | None:
-        return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? AND state='pending' "
-                             "ORDER BY id DESC LIMIT 1", (kid,))
+    def open_request(self, kid: str, kind: str | None = None) -> dict | None:
+        """Newest pending request of `kid`, of `kind` only if given."""
+        if kind is None:
+            return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? AND state='pending' "
+                                 "ORDER BY id DESC LIMIT 1", (kid,))
+        return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? AND kind=? AND state='pending' "
+                             "ORDER BY id DESC LIMIT 1", (kid, kind))
 
     def latest_request(self, kid: str) -> dict | None:
         return self._request(f"SELECT {_REQUEST_COLS} FROM requests WHERE kid=? ORDER BY id DESC LIMIT 1", (kid,))

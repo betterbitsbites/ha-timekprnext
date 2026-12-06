@@ -451,7 +451,8 @@ def test_refusal_does_not_hide_open_request_result(penv):
 
 # --- wording: computer time, playtime reserve -----------------------------------------------------
 
-DE_KINDS = ["Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen"]
+DE_KINDS = ["Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen",
+            "Tag freischalten"]
 
 
 def test_request_kind_options_follow_language(tmp_path):
@@ -464,7 +465,7 @@ def test_request_kind_options_follow_language(tmp_path):
     assert state(bus)["request_kind"] == "Computerzeit jetzt erhöhen"
     assert [o for _, o in discovery.entities(KID)
             if o["unique_id"].endswith("_request_kind")][0]["options"] == [
-        "Top up playtime reserve", "Redeem playtime reserve now", "Raise computer time now"]
+        "Top up playtime reserve", "Redeem playtime reserve now", "Raise computer time now", "Unlock the day"]
 
 
 def test_old_and_other_language_kind_values_still_work(tmp_path):

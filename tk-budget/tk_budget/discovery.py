@@ -30,16 +30,16 @@ MAX_DAILY_MIN = 24 * 60
 # What the kid picks, in the card language. tk-budget stores only the kind ("credit", "redeem", "learn").
 REQUEST_KIND_LABELS = {
     "en": {"credit": "Top up playtime reserve", "redeem": "Redeem playtime reserve now",
-           "learn": "Raise computer time now"},
+           "learn": "Raise computer time now", "unlock": "Unlock the day"},
     "de": {"credit": "Playtime-Reserve aufstocken", "redeem": "Playtime-Reserve jetzt einlösen",
-           "learn": "Computerzeit jetzt erhöhen"},
+           "learn": "Computerzeit jetzt erhöhen", "unlock": "Tag freischalten"},
 }
 REQUEST_KINDS = {"credit bonus": "credit", "redeem bonus": "redeem", "learning time": "learn"}  # 0.14 values
 
 
 def request_kind(value: str) -> str | None:
     """Kind for a select value in any language (also the 0.14 values and the kinds themselves)."""
-    if value in ("credit", "redeem", "learn"):
+    if value in ("credit", "redeem", "learn", "unlock"):
         return value
     for labels in REQUEST_KIND_LABELS.values():
         for kind, label in labels.items():
@@ -195,6 +195,10 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              value_template="{{ value_json.day_unlock_free_min }}", min=0, max=MAX_FREE_MIN,
              step=5, mode="box", unit_of_measurement="min", icon="mdi:timer-outline")
     out.append((_topic("number", kid, FREE_MIN_KEY), p))
+
+    p = _base(kid, "button", "unlock_day", "Unlock day")
+    p.update(command_topic=set_topic(kid, "unlock_day"), payload_press="PRESS", icon="mdi:lock-open-variant")
+    out.append((_topic("button", kid, "unlock_day"), p))
 
     p = _base(kid, "binary_sensor", "day_locked", "Day locked")
     p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:lock",

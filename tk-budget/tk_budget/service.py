@@ -34,6 +34,8 @@ SNAPSHOT_KEYS = ("weekly_total_min", discovery.LIMIT_KEY, discovery.WEEK_PAUSED_
                  discovery.PLAY_WEEK_PAUSED_KEY, "daily_play_min", discovery.PLAY_DAY_KEY)
 BOOKINGS_SHOWN = 20
 UNLOCKED_DAY_KEY = "unlocked_day"  # setting: ISO date of the last day a parent unlocked
+UNLOCK_ASKED_KEY = "unlock_asked_day"  # setting: ISO date of the last automatic unlock request
+_REQUEST_KINDS = ("credit", "redeem", "learn")  # requests other than "unlock"
 _TOTAL_LIMITS = ("week", "day", "combined")
 _PLAY_LIMITS = ("play_week", "play_day")
 _WEEK_LIMITS = ("week", "play_week")  # the others count per day
@@ -158,6 +160,10 @@ class BudgetService:
         self._expire(now)
         for kid in self._kids:
             self._settle(kid, now.date())
+            live = sorted(h for (h, k), v in self._sessions.items()
+                          if k == kid and v.count > 0 and h not in self._offline)
+            if live:  # still logged in after midnight: no new login report comes
+                self._ask_unlock(kid, live[0])
             self._store.set_setting(kid, f"snap:{week_key(now.date())}", json.dumps(
                 {k: v for k in SNAPSHOT_KEYS if (v := self._store.get_setting(kid, k)) is not None}))
             self._publish(kid, force=False)
@@ -208,7 +214,7 @@ class BudgetService:
         elif key == "request_send":
             self._send_request(kid)
         elif key == "request_withdraw":
-            r = self._store.open_request(kid)
+            r = self._store.open_request(kid, "unlock") or self._store.open_request(kid)
             if r:
                 self._store.set_request_state(r["id"], "withdrawn")
                 self._queue_edit(r["id"], self._t("msg_withdrawn", kid=kid))
@@ -243,7 +249,16 @@ class BudgetService:
         now = self._clock.now()
         if not self._parents:
             return self._refuse(kid, "refused_parents")
-        if self._store.open_request(kid):  # the sensor keeps showing the open request
+        locked = self._snapshot(kid, now.date()).locked
+        if kind == "unlock":
+            if not locked:
+                return self._refuse(kid, "refused_unlocked")
+            if not self._store.open_request(kid, "unlock"):
+                self._add_unlock_request(kid, "")
+            return
+        if locked:
+            return self._refuse(kid, "refused_locked")
+        if any(self._store.open_request(kid, k) for k in _REQUEST_KINDS):  # the sensor shows the open one
             return
         if (not discovery.REQUEST_MIN <= minutes <= discovery.REQUEST_MAX) or minutes % discovery.REQUEST_STEP:
             return self._refuse(kid, "refused_minutes")
@@ -262,8 +277,38 @@ class BudgetService:
         self._store.set_setting(kid, "request_note", "")
         self._queue_send(self._store.get_request(rid))
 
+    def _add_unlock_request(self, kid: str, host: str) -> None:
+        """Unlock request: no minutes; `reason` holds the login host of the automatic one ("" if the kid asked)."""
+        now = self._clock.now()
+        expires = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+        rid = self._store.add_request(kid, "unlock", 0, host, now.isoformat(timespec="seconds"),
+                                      expires.isoformat(timespec="seconds"))
+        self._store.set_setting(kid, "request_note", "")
+        self._queue_send(self._store.get_request(rid))
+
+    def _ask_unlock(self, kid: str, host: str) -> None:
+        """The kid is logged in on `host`: on a locked day, ask the parents once (spec: day unlock)."""
+        today = self._clock.now().date()
+        if not self._parents or self._store.get_setting(kid, UNLOCK_ASKED_KEY) == today.isoformat():
+            return
+        if not self._snapshot(kid, today).locked:
+            return
+        self._store.set_setting(kid, UNLOCK_ASKED_KEY, today.isoformat())
+        if not self._store.open_request(kid, "unlock"):
+            self._add_unlock_request(kid, host)
+
+    def _settle_unlock(self, kid: str, by: str) -> None:
+        """Day unlocked: an open unlock request counts as approved by `by`."""
+        r = self._store.open_request(kid, "unlock")
+        if r:
+            self._store.set_request_state(r["id"], "approved", by, 0)
+            self._queue_edit(r["id"], self._t("msg_unlocked", by=by))
+
     def _ask_text(self, r: dict, balance: bool) -> str:
         kid = r["kid"]
+        if r["kind"] == "unlock":
+            return (self._t("ask_unlock_login", kid=kid, host=r["reason"]) if r["reason"]
+                    else self._t("ask_unlock", kid=kid))
         text = self._t("ask", kid=kid, kind=discovery.REQUEST_KIND_LABELS[self._lang][r["kind"]],
                        minutes=r["minutes"])
         if balance and r["kind"] in ("credit", "redeem"):  # the reserve matters only when it changes
@@ -281,7 +326,10 @@ class BudgetService:
 
     def _queue_send(self, r: dict) -> None:
         text = self._ask_text(r, balance=True)
-        buttons = [(f"✅ {m}", bonus.callback_data(r["id"], m)) for m in bonus.offered_amounts(r["minutes"])]
+        if r["kind"] == "unlock":
+            buttons = [("✅", bonus.callback_data(r["id"], 0))]
+        else:
+            buttons = [(f"✅ {m}", bonus.callback_data(r["id"], m)) for m in bonus.offered_amounts(r["minutes"])]
         buttons.append(("❌", bonus.callback_data(r["id"], None)))
         self.outbox.put({"op": "send", "request_id": r["id"], "text": text, "buttons": buttons})
 
@@ -298,6 +346,8 @@ class BudgetService:
         r = self._store.latest_request(kid)
         if not r:
             return self._t("none")
+        if r["kind"] == "unlock" and r["state"] in ("pending", "approved"):
+            return self._t("pending_unlock") if r["state"] == "pending" else self._t("unlocked", by=r["decided_by"])
         if r["state"] == "pending":
             return self._t("pending", kind=discovery.REQUEST_KIND_LABELS[self._lang][r["kind"]],
                            minutes=r["minutes"])
@@ -335,6 +385,14 @@ class BudgetService:
             self._queue_edit(rid, self._t("msg_rejected", by=name))
             self._publish(kid, force=False)
             return self._t("ans_no")
+        if r["kind"] == "unlock":
+            if minutes != 0:
+                return self._t("ans_invalid")
+            self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
+            self._settle_unlock(kid, name)
+            self._bump_rev(kid)
+            self._publish(kid, force=False)
+            return self._t("ans_unlocked")
         if minutes not in bonus.offered_amounts(r["minutes"]):
             return self._t("ans_invalid")
         if r["kind"] == "redeem":
@@ -464,6 +522,8 @@ class BudgetService:
         except ValueError as e:
             log.warning("ignoring malformed sessions on %s: %s", topic, e)
             return
+        if self._sessions[(host, kid)].count > 0 and host not in self._offline:
+            self._ask_unlock(kid, host)
         self._publish(kid, force=False)
 
     @_locked
@@ -559,6 +619,9 @@ class BudgetService:
                 # switched on during a day: that day stays open, the gate starts tomorrow
                 self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
             self._store.set_setting(kid, key, payload)
+        elif key == "unlock_day":
+            self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
+            self._settle_unlock(kid, "Home Assistant")
         elif key == discovery.FREE_MIN_KEY:
             try:
                 minutes = int(float(payload))
