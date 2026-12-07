@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400" role="img" aria-label="One budget, every PC">
+<title>One budget, every PC</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1a2f"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>
+<rect x="0.75" y="0.75" width="598.5" height="398.5" rx="18" fill="url(#g)" stroke="#24324a" stroke-width="1.5" />
+<rect x="36" y="34" width="34" height="5" rx="2.5" fill="#38bdf8"/>
+<text x="36" y="72" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#f1f5f9" text-anchor="start" >One budget, every PC</text>
+<text x="36" y="102" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >Usage on all Linux PCs adds up to one weekly</text>
+<text x="36" y="124" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >budget per kid; each PC enforces what is left.</text>
+<rect x="52" y="196" width="74" height="45.88" rx="6" fill="#131c2e" stroke="#38bdf8" stroke-width="1.5" /><rect x="58" y="202" width="62" height="33.88" rx="3" fill="#0f2236" /><path d="M79.0 251.88 h20 M89.0 241.88 v10" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/><text x="89.0" y="223.94" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#38bdf8" text-anchor="middle" >pc1</text>
+<text x="89" y="274" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="middle" >62 min</text>
+<path d="M89 284 C89 312, 300 300, 420 318" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 5"/>
+<rect x="156" y="196" width="74" height="45.88" rx="6" fill="#131c2e" stroke="#38bdf8" stroke-width="1.5" /><rect x="162" y="202" width="62" height="33.88" rx="3" fill="#0f2236" /><path d="M183.0 251.88 h20 M193.0 241.88 v10" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/><text x="193.0" y="223.94" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#38bdf8" text-anchor="middle" >pc2</text>
+<text x="193" y="274" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="middle" >41 min</text>
+<path d="M193 284 C193 312, 300 300, 420 318" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 5"/>
+<rect x="260" y="196" width="74" height="45.88" rx="6" fill="#131c2e" stroke="#38bdf8" stroke-width="1.5" /><rect x="266" y="202" width="62" height="33.88" rx="3" fill="#0f2236" /><path d="M287.0 251.88 h20 M297.0 241.88 v10" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/><text x="297.0" y="223.94" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#38bdf8" text-anchor="middle" >pc3</text>
+<text x="297" y="274" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="middle" >15 min</text>
+<path d="M297 284 C297 312, 300 300, 420 318" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 5"/>
+<rect x="372" y="190" width="196" height="172" rx="14" fill="#131c2e" stroke="#24324a" stroke-width="1.5" />
+<text x="392" y="222" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#94a3b8" text-anchor="start" >kid-a · this week</text>
+<text x="392" y="266" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="40" font-weight="800" fill="#f1f5f9" text-anchor="start" >482</text><text x="470" y="266" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#94a3b8" text-anchor="start" >min left</text>
+<rect x="392" y="286" width="156" height="14" rx="7.0" fill="#24324a" /><rect x="392" y="286" width="125.32000000000001" height="14" rx="7.0" fill="#38bdf8" />
+<text x="392" y="326" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >Weekly budget 600 min</text>
+<text x="392" y="346" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >enforced by Timekpr-nExT</text>
+</svg>

@@ -1,5 +1,7 @@
 # ha-timekprnext
 
+<p align="center"><img src="docs/images/hero.svg" width="100%" alt="ha-timekprnext: screen time for Linux PCs, run from Home Assistant"></p>
+
 Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on Arch/Manjaro PCs, with **one shared weekly time budget per kid across all PCs**.
 
 - **tk-budget** (Home Assistant add-on) sums usage per kid and ISO week, owns limit switch, budget, weekly adjustment and time-up action, keeps daily statistics (SQLite), publishes `remaining` and the HA entities via MQTT discovery.
@@ -7,6 +9,14 @@ Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on 
 - **tk_protocol** (`protocol/`) is shared by both.
 
 Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings: `spike/RESULTS.md`.
+
+## What it does
+
+<table>
+  <tr><td width="50%"><img src="docs/images/feature-shared-budget.svg" width="100%" alt="One budget across all PCs"></td><td width="50%"><img src="docs/images/feature-playtime-computer-time.svg" width="100%" alt="Playtime and computer time limits"></td></tr>
+  <tr><td width="50%"><img src="docs/images/feature-telegram.svg" width="100%" alt="Kid requests approved by parents in Telegram"></td><td width="50%"><img src="docs/images/feature-playtime-reserve.svg" width="100%" alt="Unused playtime goes into a reserve"></td></tr>
+  <tr><td width="50%"><img src="docs/images/feature-day-unlock.svg" width="100%" alt="Optional day unlock by a parent"></td><td width="50%"><img src="docs/images/feature-dashboards.svg" width="100%" alt="Home Assistant dashboards and kid card"></td></tr>
+</table>
 
 ## Behaviour worth knowing
 

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400" role="img" aria-label="Playtime and computer time">
+<title>Playtime and computer time</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1a2f"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>
+<rect x="0.75" y="0.75" width="598.5" height="398.5" rx="18" fill="url(#g)" stroke="#24324a" stroke-width="1.5" />
+<rect x="36" y="34" width="34" height="5" rx="2.5" fill="#a78bfa"/>
+<text x="36" y="72" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#f1f5f9" text-anchor="start" >Playtime and computer time</text>
+<text x="36" y="102" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >Separate limits for gaming and for the rest,</text>
+<text x="36" y="124" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >per week and per day, phone time on top.</text>
+<rect x="36" y="178" width="528" height="188" rx="14" fill="#131c2e" stroke="#24324a" stroke-width="1.5" />
+<circle cx="64" cy="209" r="6" fill="#a78bfa"/>
+<text x="80" y="214" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="650" fill="#f1f5f9" text-anchor="start" >Playtime</text><text x="80" y="232" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >games, launchers</text>
+<rect x="290" y="202" width="120" height="12" rx="6.0" fill="#24324a" /><rect x="290" y="202" width="45.0" height="12" rx="6.0" fill="#a78bfa" />
+<text x="540" y="213" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#f1f5f9" text-anchor="end" >45 min left</text>
+<circle cx="64" cy="263" r="6" fill="#2dd4bf"/>
+<text x="80" y="268" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="650" fill="#f1f5f9" text-anchor="start" >Computer time</text><text x="80" y="286" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >school, chat, everything else</text>
+<rect x="290" y="256" width="120" height="12" rx="6.0" fill="#24324a" /><rect x="290" y="256" width="86.66666666666667" height="12" rx="6.0" fill="#2dd4bf" />
+<text x="540" y="267" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#f1f5f9" text-anchor="end" >2 h 10 min left</text>
+<circle cx="64" cy="317" r="6" fill="#fbbf24"/>
+<text x="80" y="322" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="650" fill="#f1f5f9" text-anchor="start" >PC + phone</text><text x="80" y="340" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >with Google Family Link</text>
+<rect x="290" y="310" width="120" height="12" rx="6.0" fill="#24324a" /><rect x="290" y="310" width="47.5" height="12" rx="6.0" fill="#fbbf24" />
+<text x="540" y="321" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#f1f5f9" text-anchor="end" >95 min left</text>
+</svg>

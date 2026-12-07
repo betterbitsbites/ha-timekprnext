@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400" role="img" aria-label="Made for Home Assistant">
+<title>Made for Home Assistant</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1a2f"/><stop offset="1" stop-color="#0b1220"/></linearGradient></defs>
+<rect x="0.75" y="0.75" width="598.5" height="398.5" rx="18" fill="url(#g)" stroke="#24324a" stroke-width="1.5" />
+<rect x="36" y="34" width="34" height="5" rx="2.5" fill="#38bdf8"/>
+<text x="36" y="72" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" fill="#f1f5f9" text-anchor="start" >Made for Home Assistant</text>
+<text x="36" y="102" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >Dashboards kept current by the add-on, a safe</text>
+<text x="36" y="124" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="400" fill="#94a3b8" text-anchor="start" >card for the kid, one-tap remote connect.</text>
+<rect x="36" y="168" width="318" height="204" rx="14" fill="#131c2e" stroke="#24324a" stroke-width="1.5" />
+<text x="54" y="194" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="650" fill="#94a3b8" text-anchor="start" >Screen time kid-a</text>
+<text x="54" y="236" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="24" font-weight="800" fill="#f1f5f9" text-anchor="start" >82 min left today</text>
+<text x="54" y="258" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >limited by Week · Play 45 min</text>
+<text x="54" y="292" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start" >Week</text><rect x="140" y="282" width="196" height="10" rx="5.0" fill="#24324a" /><rect x="140" y="282" width="121.52" height="10" rx="5.0" fill="#38bdf8" />
+<text x="54" y="318" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start" >Today</text><rect x="140" y="308" width="196" height="10" rx="5.0" fill="#24324a" /><rect x="140" y="308" width="78.4" height="10" rx="5.0" fill="#2dd4bf" />
+<text x="54" y="344" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#94a3b8" text-anchor="start" >Play today</text><rect x="140" y="334" width="196" height="10" rx="5.0" fill="#24324a" /><rect x="140" y="334" width="58.8" height="10" rx="5.0" fill="#a78bfa" />
+<rect x="372" y="168" width="192" height="96" rx="14" fill="#131c2e" stroke="#24324a" stroke-width="1.5" />
+<circle cx="394" cy="198" r="5" fill="#4ade80"/><text x="406" y="203" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#f1f5f9" text-anchor="start" >pc1: active (Wayland)</text>
+<rect x="392" y="218" width="152" height="30" rx="8" fill="#12324a" /><text x="468" y="238" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="650" fill="#38bdf8" text-anchor="middle" >connect via RDP</text>
+<rect x="372" y="276" width="192" height="96" rx="14" fill="#131c2e" stroke="#24324a" stroke-width="1.5" />
+<text x="390" y="302" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="650" fill="#f1f5f9" text-anchor="start" >Kid’s own card</text>
+<text x="390" y="322" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >no templates,</text><text x="390" y="340" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#64748b" text-anchor="start" >works with ha-rbac</text>
+<rect x="390" y="350" width="156" height="6" rx="3" fill="#24324a" /><rect x="390" y="350" width="78" height="6" rx="3" fill="#2dd4bf" /><circle cx="468" cy="353" r="7" fill="#f1f5f9"/>
+</svg>
