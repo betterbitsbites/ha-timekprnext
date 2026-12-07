@@ -218,7 +218,7 @@ def hero():
             x, y = 66, y + 44
         a.append(rect(x, y, cw, 32, PANEL, r=16, stroke=c) + t(x + cw / 2, y + 21, label, 13.5, TEXT, 600, "middle"))
         x += cw + 10
-    a.append(t(66, 338, "Timekpr-nExT on Arch/Manjaro · MQTT · Home Assistant add-on", 14, DIM))
+    a.append(t(66, 338, "Timekpr-nExT on Ubuntu, Debian, Fedora, Arch · MQTT · Home Assistant add-on", 14, DIM))
     # hub
     cx, cy = 930, 190
     for px, py, lab in ((720, 92, "pc1"), (720, 262, "pc2")):

@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/images/hero.svg" width="100%" alt="ha-timekprnext: screen time for Linux PCs, run from Home Assistant"></p>
 
-Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on Arch/Manjaro PCs, with **one shared weekly time budget per kid across all PCs**.
+Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on Linux PCs (Ubuntu, Debian, Fedora, Arch and their derivatives), with **one shared weekly time budget per kid across all PCs**.
 
 - **tk-budget** (Home Assistant add-on) sums usage per kid and ISO week, owns limit switch, budget, weekly adjustment and time-up action, keeps daily statistics (SQLite), publishes `remaining` and the HA entities via MQTT discovery.
 - **tk-agent** (each PC, root, systemd) measures usage of every timekpr user through the `timekpra` CLI, reports it, and enforces the remaining time as timekpr's "time left today" for kids whose limit is active.
@@ -121,7 +121,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 ### Upgrade to add-on 0.6.0 / agent 0.3.0
 
-Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.3.0) and update the add-on to 0.6.0. Presence, remote links and the hourglass need both; with an old agent the sensor "Presence" shows the sessions without state, kind or link and the hourglass does not wait for that PC. Add `[remote]` to `/etc/tk-agent.conf` if the host name is not what your PC can reach (see `packaging/tk-agent.conf.example`). In the add-on's Network settings the port appears after the update.
+Update tk-agent on every PC (see 3., tk-agent 0.3.0) and update the add-on to 0.6.0. Presence, remote links and the hourglass need both; with an old agent the sensor "Presence" shows the sessions without state, kind or link and the hourglass does not wait for that PC. Add `[remote]` to `/etc/tk-agent.conf` if the host name is not what your PC can reach (see `packaging/tk-agent.conf.example`). In the add-on's Network settings the port appears after the update.
 
 ### Upgrade to add-on 0.6.1
 
@@ -129,11 +129,15 @@ The host-side link port moves from 8099 to 8199, because 8099 is often already u
 
 ### Upgrade to agent 0.3.1
 
-Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Rebuild and install the package on every PC (`makepkg -si`). With add-on 0.6.2 or later, play time already over-counted is repaired at once (see below).
+Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Update tk-agent on every PC (see 3.). With add-on 0.6.2 or later, play time already over-counted is repaired at once (see below).
 
 ### Upgrade to add-on 0.6.2
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
+
+### Upgrade to tk-agent 0.5.0
+
+tk-agent now runs on Ubuntu, Debian, Fedora and all Arch-based systems (see 3.): `install.sh` for any of them, the pacman package stays for Arch. Python 3.10 is enough now (Ubuntu 22.04). The package installs its modules into `/usr/lib/tk-agent` instead of Python's site-packages, so a Python upgrade no longer leaves them behind; just run `makepkg -si` again. Nothing changes in HA.
 
 ### Upgrade to add-on 0.18.1
 
@@ -225,11 +229,11 @@ New switch "Weekly limit off this week" (see Limits). Add-on only; agents need n
 
 ### Upgrade to add-on 0.7.0 / agent 0.4.0
 
-New sensor "Playing" (what PlayTime activity runs now). It needs both: rebuild and install the package on every PC (`makepkg -si`) and update the add-on. With an older agent the sensor shows `none`.
+New sensor "Playing" (what PlayTime activity runs now). It needs both: update tk-agent on every PC (see 3.) and update the add-on. With an older agent the sensor shows `none`.
 
 ### Upgrade to add-on 0.5.0 / agent 0.2.0
 
-Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.2.0) and update the add-on to 0.5.0. On PCs still running agent 0.1.x the total limits keep working, but **play limits are not enforced** there and no sessions are reported.
+Update tk-agent on every PC (see 3., tk-agent 0.2.0) and update the add-on to 0.5.0. On PCs still running agent 0.1.x the total limits keep working, but **play limits are not enforced** there and no sessions are reported.
 
 ### Phone time from Google Family Link (optional)
 
@@ -246,13 +250,33 @@ Rebuild and install the package on every PC (`makepkg -si`, tk-agent 0.2.0) and 
 
 ## 3. tk-agent on each PC
 
+Runs on any Linux with systemd and Python 3.10+: tested on Ubuntu 22.04 and 24.04, Debian 12, Fedora 45, Arch and Manjaro (derivatives such as Linux Mint, Pop!_OS, EndeavourOS or CachyOS are detected as their base). It needs only Python, paho-mqtt and Timekpr-nExT.
+
+**1. Install Timekpr-nExT**
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install timekpr-next` |
+| Arch, Manjaro, EndeavourOS, ... | from the AUR, e.g. `yay -S timekpr-next` or `pamac build timekpr-next` |
+| Fedora | no official package; e.g. the COPR `johanh/timekpr-next` (`sudo dnf copr enable johanh/timekpr-next && sudo dnf install timekpr-next`) or [upstream](https://launchpad.net/timekpr-next) |
+
+**2. Install tk-agent** from a [release](../../releases) archive or a clone:
+
 ```sh
-git clone <repository-url> ha-timekprnext
-cd ha-timekprnext/tk-agent/packaging
-makepkg -si                         # depends: python, python-paho-mqtt, timekpr-next
-sudoedit /etc/tk-agent.conf         # HA host + the shared HA user tk-agent (same file on every PC)
+git clone <repository-url> ha-timekprnext     # or unpack a release archive
+sudo sh ha-timekprnext/tk-agent/packaging/install.sh
+sudoedit /etc/tk-agent.conf                   # HA host + the shared HA user tk-agent (same file on every PC)
 sudo systemctl enable --now tk-agent
 journalctl -u tk-agent -f
+```
+
+`install.sh` installs Python and paho-mqtt with the distribution's package manager (pacman, apt or dnf), puts tk-agent into `/usr/local/lib/tk-agent` and the unit into `/etc/systemd/system`. On other distributions install `python3` and paho-mqtt yourself and run it with `--no-deps`. **Upgrade:** pull or unpack the new version and run `install.sh` again; it keeps `/etc/tk-agent.conf` and restarts a running agent. **Remove:** `sudo sh .../install.sh --uninstall` (keeps the config and `/var/lib/tk-agent`).
+
+**Arch-based alternative, as a pacman package** (use either this or `install.sh`, not both):
+
+```sh
+cd ha-timekprnext/tk-agent/packaging
+makepkg -si                                   # depends: python, python-paho-mqtt, timekpr-next (AUR)
 ```
 
 `/etc/tk-agent.conf` is installed with mode 600 (it holds the MQTT password) and kept on upgrades. The optional `[remote]` section sets the host and ports of the remote-desktop links (see Presence and remote links). Kids are the timekpr users: add a kid to timekpr on a PC and it appears in HA after the next report (≤ 45 s).

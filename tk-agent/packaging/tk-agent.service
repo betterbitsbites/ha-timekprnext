@@ -6,6 +6,8 @@ After=network-online.target timekpr.service
 [Service]
 Type=simple
 User=root
+# the package installs to /usr/lib/tk-agent, install.sh to /usr/local/lib/tk-agent
+Environment=PYTHONPATH=/usr/lib/tk-agent:/usr/local/lib/tk-agent
 ExecStart=/usr/bin/python3 -m tk_agent.main /etc/tk-agent.conf
 Restart=always
 RestartSec=10

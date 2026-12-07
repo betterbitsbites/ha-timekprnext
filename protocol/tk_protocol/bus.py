@@ -102,7 +102,7 @@ class InMemoryBus:
 class PahoBus:
     """paho-mqtt client with a retained last will. paho is imported lazily.
 
-    Works with paho 2.x (tk-budget's venv) and 1.x (Arch/Manjaro `python-paho-mqtt` 1.6)."""
+    Works with paho 2.x (tk-budget's venv) and 1.x (Debian/Ubuntu ship 1.5/1.6)."""
 
     def __init__(self, host: str, port: int, username: str | None, password: str | None,
                  client_id: str, will_topic: str | None = None, will_payload: str | None = None) -> None:

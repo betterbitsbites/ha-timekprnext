@@ -6,7 +6,10 @@ import dataclasses
 import json
 import typing
 from dataclasses import dataclass
-from typing import Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:  # typing.Self is Python 3.11+; Ubuntu 22.04 ships 3.10
+    from typing import Self
 
 EventType = Literal["time_low", "time_up", "login", "logout"]
 CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout"]

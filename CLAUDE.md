@@ -1,6 +1,6 @@
 # ha-timekprnext
 
-Home Assistant control of Timekpr-nExT parental controls on Arch/Manjaro clients, with one shared time budget per kid across all PCs. Two parts: `tk-agent` (per client) and `tk-budget` (HA add-on), sharing `tk_protocol`.
+Home Assistant control of Timekpr-nExT parental controls on Linux clients (Ubuntu, Debian, Fedora, Arch and derivatives), with one shared time budget per kid across all PCs. Two parts: `tk-agent` (per client) and `tk-budget` (HA add-on), sharing `tk_protocol`.
 
 ## Where things are
 
@@ -19,6 +19,6 @@ Home Assistant control of Timekpr-nExT parental controls on Arch/Manjaro clients
 ## Rules
 
 - Commit messages must not contain `Claude-Session` lines or links to Claude sessions.
-- Touch timekpr only through the `timekpra` CLI. `tk-agent` uses stdlib + `python-paho-mqtt` (pacman) only.
+- Touch timekpr only through the `timekpra` CLI. `tk-agent` uses stdlib + paho-mqtt (the distribution's package, 1.5+ or 2.x) only, Python 3.10+.
 - Never put real hostnames, usernames, MQTT credentials or kid names in the repo; use placeholders (`<kid-user>`, `<client-host>`).
 - When giving Home Assistant card YAML, always give the whole card element, never partial snippets.

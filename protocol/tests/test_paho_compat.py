@@ -1,4 +1,4 @@
-"""PahoBus must run on paho-mqtt 1.x (Arch/Manjaro `python-paho-mqtt` 1.6) and 2.x (tk-budget)."""
+"""PahoBus must run on paho-mqtt 1.x (Debian/Ubuntu ship 1.5/1.6) and 2.x (tk-budget)."""
 
 import sys
 import types
