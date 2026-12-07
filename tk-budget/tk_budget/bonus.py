@@ -41,6 +41,10 @@ TEXTS = {
         "refused_locked": "refused: unlock the day first",
         "refused_unlocked": "refused: the day is already unlocked",
         "ans_unlocked": "✅ unlocked",
+        "revoked": "revoked: {minutes} min by {by}",
+        "msg_revoked": "↩️ {minutes} min revoked by {by}",
+        "ans_revoked": "↩️ {minutes} min", "ans_too_late": "too late", "ans_already_revoked": "already revoked",
+        "btn_undo": "↩️ Revoke", "by_card": "parent",
     },
     "de": {
         "rollover": "{kid}: {minutes} min Playtime aus {week} in die Playtime-Reserve, jetzt {balance} min",
@@ -75,13 +79,18 @@ TEXTS = {
         "refused_locked": "nicht gesendet: erst den Tag freischalten",
         "refused_unlocked": "nicht gesendet: der Tag ist schon freigeschaltet",
         "ans_unlocked": "✅ freigeschaltet",
+        "revoked": "zurückgenommen: {minutes} min von {by}",
+        "msg_revoked": "↩️ {minutes} min zurückgenommen von {by}",
+        "ans_revoked": "↩️ {minutes} min", "ans_too_late": "zu spät", "ans_already_revoked": "schon zurückgenommen",
+        "btn_undo": "↩️ Zurücknehmen", "by_card": "Eltern (Karte)",
     },
 }
 
 SEPARATOR = "━━━━━━━━━━━━━━━━"  # ends every settled request message in Telegram
 
 CALLBACK_PREFIX = "/tkb"
-_CALLBACK_RE = re.compile(r"^/tkb (\d+) (\d+|no)$")
+_CALLBACK_RE = re.compile(r"^/tkb (\d+) (\d+|no|undo)$")
+UNDO = "undo"  # callback: take back the unused part of today's approval
 
 
 def offered_amounts(minutes: int) -> list[int]:
@@ -117,11 +126,13 @@ def callback_data(request_id: int, minutes: int | None) -> str:
     return f"{CALLBACK_PREFIX} {request_id} {'no' if minutes is None else minutes}"
 
 
-def parse_callback(data: object) -> tuple[int, int | None] | None:
+def parse_callback(data: object) -> tuple[int, int | str | None] | None:
+    """(request id, minutes | None for reject | UNDO), or None if the data is not ours."""
     m = _CALLBACK_RE.match(data) if isinstance(data, str) else None
     if not m:
         return None
-    return int(m.group(1)), None if m.group(2) == "no" else int(m.group(2))
+    v = m.group(2)
+    return int(m.group(1)), None if v == "no" else UNDO if v == UNDO else int(v)
 
 
 def text(lang: str, key: str, **kw: object) -> str:

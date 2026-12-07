@@ -297,11 +297,21 @@ cards:
                 entity_id: button.tk_kid_a_bonus_deduct
               confirmation:
                 text: "Deduct these minutes from kid-a's playtime reserve?"
+          - entity: button.tk_kid_a_bonus_revoke
+            name: Revoke today
+            icon: mdi:undo-variant
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_bonus_revoke
+              confirmation:
+                text: "Take back the unused part of kid-a's approvals of today?"
   - type: markdown
     title: Last bookings
     content: |-
       {% set b = state_attr('sensor.tk_kid_a_bonus', 'bookings') or [] %}
-      {% set k = {'credit': 'topped up', 'direct': 'added', 'deduct': 'deducted', 'redeem': 'redeemed', 'return': 'returned', 'rollover': 'week rest'} %}
+      {% set k = {'credit': 'topped up', 'direct': 'added', 'deduct': 'deducted', 'redeem': 'redeemed', 'revoke': 'revoked', 'return': 'returned', 'rollover': 'week rest'} %}
       {% for x in b[:5] %}
       {{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · {{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}
       {% else %}no bookings yet{% endfor %}

@@ -353,11 +353,24 @@ cards:
             entity_id: button.tk_kid_a_bonus_deduct
           confirmation:
             text: "Diese Minuten von der Playtime-Reserve von kid-a abziehen?"
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_bonus_revoke
+        name: "Heute zurücknehmen"
+        icon: mdi:undo-variant
+        icon_color: amber
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_bonus_revoke
+          confirmation:
+            text: "Unverbrauchten Teil der heutigen Freigaben von kid-a zurücknehmen?"
   - type: markdown
     title: Letzte Buchungen
     content: |-
       {% set b = state_attr('sensor.tk_kid_a_bonus', 'bookings') or [] %}
-      {% set k = {'credit': 'aufgestockt', 'direct': 'hinzugefügt', 'deduct': 'abgezogen', 'redeem': 'eingelöst', 'return': 'zurück', 'rollover': 'Wochenrest'} %}
+      {% set k = {'credit': 'aufgestockt', 'direct': 'hinzugefügt', 'revoke': 'zurückgenommen', 'deduct': 'abgezogen', 'redeem': 'eingelöst', 'return': 'zurück', 'rollover': 'Wochenrest'} %}
       {% for x in b[:5] %}
       {{ x.ts[:16] | replace('T', ' ') }} · **{{ '+' if x.delta_min > 0 else '−' }}{{ x.delta_min | abs }}** · {{ k.get(x.kind, x.kind) }}{% if x.reason %} · {{ x.reason }}{% endif %} · {{ x.by }}
       {% else %}noch keine Buchungen{% endfor %}

@@ -125,6 +125,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.18.0
+
+Today's approvals of computer time and redeemed playtime reserve can be revoked until midnight: button **↩️ Zurücknehmen / Revoke** under the approved Telegram message, and **Revoke today** in the parents' corner (new entity `button.tk_<kid>_bonus_revoke`; do not grant it to the kid's ha-rbac role). Only the unused part is taken back. Settled messages still end with the separator line; the only button a settled message can keep is Revoke, until midnight.
+
 ### Upgrade to add-on 0.17.0
 
 The kid now asks in hours on a slider (0.5 to 3 h in half hours) instead of typing minutes. The entity id stays `number.tk_<kid>_request_minutes`, so ha-rbac grants keep working. Parents still see and approve minutes in Telegram (e.g. 1.5 h → ✅ 90 / 70 / 45 / 25).
@@ -279,6 +283,7 @@ The sensor **Request** shows what happened (pending, approved by whom, rejected,
   Example: weekly playtime 300 min, weekly total 600 min, played 250 min, 350 min computer time → 50 min into the reserve. With weekly playtime 700 min and total 600 min fully played: 0 (the total limit never allowed more).
 - Computer time used on a day is given back to the week's total, so it never costs normal time; unused computer time does not carry over and never goes into the reserve.
 - A Telegram notice tells the parents about each rollover above 0 min.
+- **Revoke today's approval:** until midnight, an approved "raise computer time" or "redeem playtime reserve" keeps a button **↩️ Revoke** in Telegram, and the parents' card has **Revoke today** (all of today's approvals of that kid). Only the unused part is taken back, never more than is left today, so the kid never ends up below zero; redeemed reserve goes back into the reserve. Topping up the reserve is not revoked this way; use **Deduct**.
 
 ## Day unlock (optional)
 

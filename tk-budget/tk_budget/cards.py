@@ -47,7 +47,9 @@ T = {
         "ask": "Ask your parents", "left_today_short": "Left today", "play_left": "Play left",
         "confirm_book": "Add these minutes to {kid}'s playtime reserve?",
         "confirm_deduct": "Deduct these minutes from {kid}'s playtime reserve?",
+        "revoke": "Revoke today", "confirm_revoke": "Take back the unused part of {kid}'s approvals of today?",
         "kinds": {"credit": "topped up", "direct": "added", "deduct": "deducted", "redeem": "redeemed",
+                  "revoke": "revoked",
                   "return": "returned", "rollover": "week rest"},
     },
     "de": {
@@ -77,7 +79,9 @@ T = {
         "ask": "Eltern fragen", "left_today_short": "Heute übrig", "play_left": "Playtime übrig",
         "confirm_book": "Diese Minuten zur Playtime-Reserve von {kid} hinzufügen?",
         "confirm_deduct": "Diese Minuten von der Playtime-Reserve von {kid} abziehen?",
-        "kinds": {"credit": "aufgestockt", "direct": "hinzugefügt", "deduct": "abgezogen", "redeem": "eingelöst",
+        "revoke": "Heute zurücknehmen",
+        "confirm_revoke": "Unverbrauchten Teil der heutigen Freigaben von {kid} zurücknehmen?",
+        "kinds": {"credit": "aufgestockt", "direct": "hinzugefügt", "revoke": "zurückgenommen", "deduct": "abgezogen", "redeem": "eingelöst",
                   "return": "zurück", "rollover": "Wochenrest"},
     },
 }
@@ -251,7 +255,9 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                 {"entity": e("bonus_book"), "name": t["book"], "icon": "mdi:plus-box",
                  "tap_action": _press(e("bonus_book"), t["confirm_book"].format(kid=kid))},
                 {"entity": e("bonus_deduct"), "name": t["deduct"], "icon": "mdi:minus-box",
-                 "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))}]}]},
+                 "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))},
+                {"entity": e("bonus_revoke"), "name": t["revoke"], "icon": "mdi:undo-variant",
+                 "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]}]},
         _bookings_md(e, t)]}
 
 
@@ -351,7 +357,10 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
              "tap_action": _press(e("bonus_book"), t["confirm_book"].format(kid=kid))},
             {"type": "custom:mushroom-entity-card", "entity": e("bonus_deduct"), "name": t["deduct"],
              "icon": "mdi:minus-box", "icon_color": "red", "secondary_info": "none",
-             "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))}]},
+             "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))},
+            {"type": "custom:mushroom-entity-card", "entity": e("bonus_revoke"), "name": t["revoke"],
+             "icon": "mdi:undo-variant", "icon_color": "amber", "secondary_info": "none",
+             "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]},
         _bookings_md(e, t)]}
 
 

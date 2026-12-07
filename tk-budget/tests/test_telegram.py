@@ -246,3 +246,11 @@ def test_gives_up_after_max_tries(caplog):
     results = [w.drain_once() for _ in range(10)]
     assert results.count(False) == 5 and results[5:] == [None] * 5
     assert "giving up" in caplog.text
+
+
+def test_edit_can_keep_one_button():
+    conn = FakeConn()
+    svc, w = worker(conn)
+    svc.ids[7] = [(111, 5001)]
+    w.send_once({"op": "edit", "request_id": 7, "text": "done", "buttons": [("↩️ Revoke", "/tkb 7 undo")]})
+    assert conn.calls[0][1]["service_data"]["inline_keyboard"] == ["↩️ Revoke:/tkb 7 undo"]

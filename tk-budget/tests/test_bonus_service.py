@@ -546,3 +546,89 @@ def test_only_half_hours_from_half_to_three(penv):
         bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
         assert drain(svc) == [], hours
         assert state(bus)["request"].startswith("refused")
+
+
+# --- revoke today's approval (unused part only) ----------------------------------------------------
+
+def approve(bus, svc, kind, minutes, granted=None, reason="x"):
+    rid = open_request(bus, svc, kind, minutes, reason)
+    assert svc.on_callback(111, f"/tkb {rid} {granted or minutes}").startswith("✅")
+    return rid
+
+
+def test_approved_message_has_undo_button_until_midnight(penv):
+    bus, store, clock, svc = penv
+    rid = approve(bus, svc, "learning time", 60)
+    (item,) = drain(svc)
+    assert item["op"] == "edit" and item["buttons"] == [("↩️ Revoke", f"/tkb {rid} undo")]
+    clock.set(MONDAY + timedelta(days=1, minutes=1))
+    svc.tick()
+    edits = [i for i in drain(svc) if i["op"] == "edit"]
+    assert [(i["request_id"], i.get("buttons", [])) for i in edits] == [(rid, [])]
+    svc.tick()
+    assert [i for i in drain(svc) if i["op"] == "edit"] == []          # only once
+    assert svc.on_callback(111, f"/tkb {rid} undo") == "too late"
+
+
+def test_credit_approval_has_no_undo(penv):
+    bus, store, clock, svc = penv
+    approve(bus, svc, "credit bonus", 60)
+    assert drain(svc)[0].get("buttons", []) == []
+
+
+def test_revoke_learning_takes_back_unused_only(penv):
+    bus, store, clock, svc = penv
+    set_daily(bus, 60)
+    rid = approve(bus, svc, "learning time", 60)                        # today's limit 120
+    usage_on(bus, MONDAY.date(), play_s=0, total_s=90 * 60)
+    drain(svc)
+    assert svc.on_callback(222, f"/tkb {rid} undo") == "↩️ 30 min"
+    st = state(bus)
+    assert st["learn_today_min"] == 30 and st["request"] == "revoked: 30 min by Parent B"
+    assert remaining(bus).total_s == 0
+    (item,) = drain(svc)
+    assert "↩️ 30 min revoked by Parent B" in item["text"].split("\n") and item.get("buttons", []) == []
+    assert svc.on_callback(111, f"/tkb {rid} undo") == "already revoked"
+    assert svc.on_callback(999, f"/tkb {rid} undo") == "not allowed"
+
+
+def test_revoke_redeem_returns_unused_to_reserve(penv):
+    bus, store, clock, svc = penv
+    set_play(bus, weekly=120)
+    svc.book(KID, 60, "direct", "x", "Parent A")
+    rid = approve(bus, svc, "redeem bonus", 60)                         # play allowance 180
+    usage_on(bus, MONDAY.date(), play_s=150 * 60, total_s=150 * 60)
+    assert svc.on_callback(111, f"/tkb {rid} undo") == "↩️ 30 min"
+    st = state(bus)
+    assert st["bonus_min"] == 30 and st["bonus_bookings"][0]["kind"] == "revoke"
+    assert remaining(bus).play_s == 0
+    clock.set(MONDAY + timedelta(days=1, minutes=1))
+    svc.tick()
+    assert state(bus)["bonus_min"] == 30                                # nothing returned twice
+
+
+def test_revoke_with_nothing_unused(penv):
+    bus, store, clock, svc = penv
+    set_daily(bus, 60)
+    rid = approve(bus, svc, "learning time", 30)
+    usage_on(bus, MONDAY.date(), play_s=0, total_s=90 * 60)             # all used
+    assert svc.on_callback(111, f"/tkb {rid} undo") == "↩️ 0 min"
+    assert state(bus)["learn_today_min"] == 30
+
+
+def test_parent_card_revokes_all_of_today(penv):
+    bus, store, clock, svc = penv
+    approve(bus, svc, "learning time", 30)
+    approve(bus, svc, "learning time", 60)
+    approve(bus, svc, "credit bonus", 30)
+    drain(svc)
+    bus.publish(discovery.set_topic(KID, "bonus_revoke"), "PRESS")
+    st = state(bus)
+    assert st["learn_today_min"] == 0 and st["bonus_min"] == 30         # credit stays
+    edits = drain(svc)
+    assert len(edits) == 2 and all("by parent" in i["text"] for i in edits)
+
+
+def test_revoke_button_in_discovery_not_for_kids():
+    objs = {p["unique_id"].removeprefix(f"tk_{KID}_") for _, p in discovery.entities(KID)}
+    assert "bonus_revoke" in objs and "bonus_revoke" not in discovery.KID_CONTROLS
