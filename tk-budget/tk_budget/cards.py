@@ -116,7 +116,7 @@ def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict
     if lang not in LANGS:
         raise ValueError(f"unknown card language {lang!r}")
     build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid}[style]
-    return build(kid, _Ids(eid), T[lang])
+    return build(kid, _Ids(eid), {**T[lang], "lang": lang})
 
 
 class _Ids:
@@ -369,6 +369,8 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
 def _kid(kid: str, e: _Ids, t: dict) -> dict:
     """The kid's own card: no templates and only `state` conditions (ha-rbac refuses the rest);
     the only controls are discovery.KID_CONTROLS."""
+    from . import discovery
+    unlock = discovery.REQUEST_KIND_LABELS[t["lang"]]["unlock"]
     tiles = [("remaining_total", t["left_today_short"], "mdi:timer-sand", True),
              ("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
              ("bonus", t["bonus"], "mdi:piggy-bank", False),
@@ -410,8 +412,9 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave"},
         {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
             {"entity": e("request_kind"), "name": t["kind"]},
-            {"entity": e("request_minutes"), "name": t["hours"]},
-            {"entity": e("request_reason"), "name": t["reason"]},
+            # unlocking the day needs neither hours nor a reason: hide both while it is picked
+            _row_if(e("request_kind"), unlock, e("request_minutes"), t["hours"], negate=True),
+            _row_if(e("request_kind"), unlock, e("request_reason"), t["reason"], negate=True),
             {"type": "button", "entity": e("request_send"), "name": t["send"], "icon": "mdi:send",
              "action_name": t["send"], "tap_action": _press(e("request_send"))},
             {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",

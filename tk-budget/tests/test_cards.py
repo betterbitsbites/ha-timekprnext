@@ -137,7 +137,7 @@ def test_kid_card_controls_only_kid_controls():
     pressed = set(controlled(c))
     assert pressed and pressed <= allowed
     rows = [r for x in c["cards"] if x.get("type") == "entities" for r in x["entities"]]
-    assert {r["entity"] for r in rows} <= allowed
+    assert {r.get("row", r)["entity"] for r in rows} <= allowed
     tiles = {x.get("entity") for x in strings_cards(c) if x.get("type") == "tile"}
     assert {ids[o] for o in ("remaining_total", "remaining_play", "bonus", "learn_today", "request")} <= tiles
     assert all(x.get("tap_action", {"action": "more-info"})["action"] in ("more-info", "none")
@@ -276,3 +276,15 @@ def test_parent_cards_have_day_unlock_controls(style):
     text = json.dumps(c)
     for obj in ("day_unlock", "day_unlock_free_min", "unlock_day", "day_locked"):
         assert ids[obj] in text
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_kid_card_hides_time_and_reason_for_day_unlock(lang):
+    from tk_budget import discovery
+    ids, c = build("kid", lang, True)
+    rows = [r for x in c["cards"] if x.get("type") == "entities" for r in x["entities"]]
+    unlock = discovery.REQUEST_KIND_LABELS[lang]["unlock"]
+    for obj in ("request_minutes", "request_reason"):
+        (row,) = [r for r in rows if r.get("row", r).get("entity") == ids[obj]]
+        assert row["type"] == "conditional"
+        assert row["conditions"] == [{"condition": "state", "entity": ids["request_kind"], "state_not": unlock}]

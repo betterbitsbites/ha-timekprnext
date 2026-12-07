@@ -193,10 +193,22 @@ cards:
     entities:
       - entity: select.tk_kid_a_request_kind
         name: Art
-      - entity: number.tk_kid_a_request_minutes
-        name: Stunden
-      - entity: text.tk_kid_a_request_reason
-        name: "Begründung"
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_request_kind
+            state_not: Tag freischalten
+        row:
+          entity: number.tk_kid_a_request_minutes
+          name: Stunden
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_request_kind
+            state_not: Tag freischalten
+        row:
+          entity: text.tk_kid_a_request_reason
+          name: "Begründung"
       - type: button
         entity: button.tk_kid_a_request_send
         name: Senden

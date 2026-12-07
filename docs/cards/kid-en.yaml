@@ -193,10 +193,22 @@ cards:
     entities:
       - entity: select.tk_kid_a_request_kind
         name: Kind
-      - entity: number.tk_kid_a_request_minutes
-        name: Hours
-      - entity: text.tk_kid_a_request_reason
-        name: Reason
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_request_kind
+            state_not: Unlock the day
+        row:
+          entity: number.tk_kid_a_request_minutes
+          name: Hours
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: select.tk_kid_a_request_kind
+            state_not: Unlock the day
+        row:
+          entity: text.tk_kid_a_request_reason
+          name: Reason
       - type: button
         entity: button.tk_kid_a_request_send
         name: Send

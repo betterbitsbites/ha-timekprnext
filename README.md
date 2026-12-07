@@ -125,6 +125,10 @@ Agents up to 0.3.0 could count hours of play time at once: when the total time l
 
 tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
 
+### Upgrade to add-on 0.18.1
+
+On the kid's card, "Unlock the day" / "Tag freischalten" no longer asks for hours or a reason: both rows are hidden while it is picked (a state condition, fine with ha-rbac). Copy the kid's card again if you use it outside the add-on's dashboards.
+
 ### Upgrade to add-on 0.18.0
 
 Today's approvals of computer time and redeemed playtime reserve can be revoked until midnight: button **↩️ Zurücknehmen / Revoke** under the approved Telegram message, and **Revoke today** in the parents' corner (new entity `button.tk_<kid>_bonus_revoke`; do not grant it to the kid's ha-rbac role). Only the unused part is taken back. Settled messages still end with the separator line; the only button a settled message can keep is Revoke, until midnight.
