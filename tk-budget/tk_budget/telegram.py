@@ -49,8 +49,7 @@ class TelegramWorker:
     def send_once(self, item: dict) -> None:
         op = item["op"]
         if op == "send":
-            keyboard = [", ".join(f"{label}:{data}" for label, data in item["buttons"])]
-            data = {"message": item["text"], "chat_id": self._targets, "inline_keyboard": keyboard}
+            data = {"message": item["text"], "chat_id": self._targets, "inline_keyboard": _keyboard(item)}
             try:
                 result = self._call("send_message", data, response=True)
             except Exception as e:
@@ -69,7 +68,7 @@ class TelegramWorker:
                 chat_id, message_id = item["left"][0]
                 try:
                     self._call("edit_message", {"chat_id": chat_id, "message_id": message_id,
-                                                "message": item["text"], "inline_keyboard": []})
+                                                "message": item["text"], "inline_keyboard": _keyboard(item)})
                 except Exception as e:
                     if "not modified" not in str(e).lower():  # already edited by an earlier try
                         raise
@@ -141,6 +140,12 @@ class TelegramWorker:
                         pass
             time.sleep(backoff)
             backoff = min(BACKOFF_MAX_S, backoff * 2)
+
+
+def _keyboard(item: dict) -> list[str]:
+    """HA's inline_keyboard string form: one row "Label:/data, Label:/data"; [] removes all buttons."""
+    buttons = item.get("buttons") or []
+    return [", ".join(f"{label}:{data}" for label, data in buttons)] if buttons else []
 
 
 def _message_ids(result: object) -> list[tuple[int, int]]:

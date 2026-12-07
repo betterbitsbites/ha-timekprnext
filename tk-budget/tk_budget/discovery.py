@@ -50,7 +50,7 @@ REASON_MAX = 100
 DIRECT_MAX = 600
 # The only entities a kid's ha-rbac role may control (spec: kid card, README ha-rbac guide).
 KID_CONTROLS = ("request_kind", "request_minutes", "request_reason", "request_send", "request_withdraw")
-BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct")
+BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct", "bonus_revoke")
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
 
@@ -352,6 +352,8 @@ def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         value_template="{{ value_json.direct_reason }}", max=REASON_MAX, icon="mdi:comment-text-outline")
     add("button", "bonus_book", "Top up playtime reserve", command_topic=set_topic(kid, "bonus_book"), payload_press="PRESS",
         icon="mdi:plus-box")
+    add("button", "bonus_revoke", "Revoke today's approvals", command_topic=set_topic(kid, "bonus_revoke"),
+        payload_press="PRESS", icon="mdi:undo-variant")
     add("button", "bonus_deduct", "Deduct from playtime reserve", command_topic=set_topic(kid, "bonus_deduct"),
         payload_press="PRESS", icon="mdi:minus-box")
     return out

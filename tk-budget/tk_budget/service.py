@@ -151,6 +151,7 @@ class BudgetService:
         """Call periodically: picks up week and day changes without new messages."""
         now = self._clock.now()
         self._expire(now)
+        self._close_undo(now.date())
         for kid in self._kids:
             self._settle(kid, now.date())
             self._store.set_setting(kid, f"snap:{week_key(now.date())}", json.dumps(
@@ -211,6 +212,12 @@ class BudgetService:
             if r:
                 self._store.set_request_state(r["id"], "withdrawn")
                 self._queue_edit(r["id"], self._t("msg_withdrawn", kid=kid))
+        elif key == "bonus_revoke":
+            today = self._clock.now().date().isoformat()
+            for rid in self._undo_open(kid):
+                r = self._store.get_request(rid)
+                if r and r["state"] == "approved" and r["created"][:10] == today:
+                    self._revoke(r, self._t("by_card"))
         elif key in ("bonus_book", "bonus_deduct"):
             minutes = self._int_setting(kid, "direct_minutes", 30)
             if not discovery.DIRECT_MIN <= minutes <= discovery.DIRECT_MAX:
@@ -271,12 +278,63 @@ class BudgetService:
             text += f"\n„{r['reason']}“"
         return text
 
-    def _queue_edit(self, rid: int, outcome: str) -> None:
+    def _queue_edit(self, rid: int, outcome: str, undo: bool = False) -> None:
         """Decided, expired or withdrawn: the request, the outcome, then a separator line, so a
-        glance at the chat tells settled messages from a new open request (which has buttons)."""
+        glance at the chat tells settled messages from a new open request (which has ✅/❌ buttons).
+        undo: today's approval keeps one "Revoke" button until midnight."""
         r = self._store.get_request(rid)
         text = f"{self._ask_text(r, balance=False)}\n\n{outcome}\n{bonus.SEPARATOR}"
-        self.outbox.put({"op": "edit", "request_id": rid, "text": text})
+        item: dict = {"op": "edit", "request_id": rid, "text": text}
+        if undo:
+            item["buttons"] = [(self._t("btn_undo"), f"{bonus.CALLBACK_PREFIX} {rid} {bonus.UNDO}")]
+        self.outbox.put(item)
+
+    # --- revoke today's approval --------------------------------------------------------------
+
+    def _undo_open(self, kid: str) -> list[int]:
+        """Approved requests whose Telegram message still shows the Revoke button."""
+        return json.loads(self._store.get_setting(kid, "undo_open") or "[]")
+
+    def _set_undo_open(self, kid: str, rids: list[int]) -> None:
+        self._store.set_setting(kid, "undo_open", json.dumps(rids))
+
+    def _revoke(self, r: dict, by: str) -> int:
+        """Take back the unused part of an approval of today; returns the minutes taken back."""
+        kid, rid = r["kid"], r["id"]
+        today = self._clock.now().date()
+        s = self._snapshot(kid, today)
+        granted = (r["granted_min"] or 0) * 60
+        if r["kind"] == "learn":
+            back = min(granted, max(0, s.eff)) if s.limited else granted
+            back = back // 60 * 60
+            self._store.add_learn_s(kid, today.isoformat(), -back)
+        else:  # redeem: like the nightly return, the unused part goes back into the reserve
+            back = bonus.return_s(granted, s.play_rem if s.play_limited else None) // 60 * 60
+            if back > 0:
+                self._store.add_booking(kid, self._clock.now().isoformat(timespec="seconds"), back, "revoke", "",
+                                        by)
+                self._add_play(kid, -back)
+                self._store.add_redeemed_s(kid, today.isoformat(), -back)
+        approved = self._t("msg_approved", minutes=r["granted_min"], by=r["decided_by"])
+        self._store.set_request_state(rid, "revoked", by, back // 60)
+        self._set_undo_open(kid, [x for x in self._undo_open(kid) if x != rid])
+        self._queue_edit(rid, f"{approved}\n{self._t('msg_revoked', minutes=back // 60, by=by)}")
+        self._bump_rev(kid)
+        self._publish(kid, force=False)
+        return back // 60
+
+    def _close_undo(self, today: date) -> None:
+        """At the day change: approvals of earlier days lose their Revoke button."""
+        for kid in self._kids:
+            keep = []
+            for rid in self._undo_open(kid):
+                r = self._store.get_request(rid)
+                if r and r["state"] == "approved" and r["created"][:10] < today.isoformat():
+                    self._queue_edit(rid, self._t("msg_approved", minutes=r["granted_min"], by=r["decided_by"]))
+                elif r and r["state"] == "approved":
+                    keep.append(rid)
+            if keep != self._undo_open(kid):
+                self._set_undo_open(kid, keep)
 
     def _queue_send(self, r: dict) -> None:
         text = self._ask_text(r, balance=True)
@@ -302,6 +360,8 @@ class BudgetService:
                            minutes=r["minutes"])
         if r["state"] == "approved":
             return self._t("approved", minutes=r["granted_min"], by=r["decided_by"])
+        if r["state"] == "revoked":
+            return self._t("revoked", minutes=r["granted_min"], by=r["decided_by"])
         if r["state"] == "rejected":
             return self._t("no_balance") if r["decided_by"] is None else self._t("rejected", by=r["decided_by"])
         return self._t(r["state"])
@@ -323,6 +383,14 @@ class BudgetService:
         r = self._store.get_request(rid)
         if r is None:
             return self._t("ans_invalid")
+        if minutes == bonus.UNDO:
+            if r["state"] == "revoked":
+                return self._t("ans_already_revoked")
+            if r["state"] != "approved" or r["kind"] not in ("learn", "redeem"):
+                return self._t("ans_invalid")
+            if r["created"][:10] != self._clock.now().date().isoformat():
+                return self._t("ans_too_late")
+            return self._t("ans_revoked", minutes=self._revoke(r, name))
         if r["state"] == "pending" and r["expires"] <= self._clock.now().isoformat(timespec="seconds"):
             self._expire(self._clock.now())
             r = self._store.get_request(rid)
@@ -348,7 +416,10 @@ class BudgetService:
         else:
             self.grant_learning(kid, minutes)
         self._store.set_request_state(rid, "approved", name, minutes)
-        self._queue_edit(rid, self._t("msg_approved", minutes=minutes, by=name))
+        undo = r["kind"] in ("learn", "redeem")  # today's approvals can be taken back until midnight
+        if undo:
+            self._set_undo_open(kid, self._undo_open(kid) + [rid])
+        self._queue_edit(rid, self._t("msg_approved", minutes=minutes, by=name), undo=undo)
         self._publish(kid, force=False)
         return self._t("ans_ok", minutes=minutes)
 

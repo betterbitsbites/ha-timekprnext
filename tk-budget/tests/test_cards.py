@@ -149,10 +149,11 @@ def strings_cards(node):
 def test_parent_cards_have_bonus_corner(style, lang):
     ids, c = build(style, lang, False)
     used = {m for s in strings(c) for m in ENTITY_RE.findall(s)}
-    for obj in ("bonus", "request", "direct_minutes", "direct_reason", "bonus_book", "bonus_deduct"):
+    for obj in ("bonus", "request", "direct_minutes", "direct_reason", "bonus_book", "bonus_deduct",
+                "bonus_revoke"):
         assert ids[obj] in used, obj
     nodes = list(strings_cards(c))
-    for obj in ("bonus_book", "bonus_deduct"):
+    for obj in ("bonus_book", "bonus_deduct", "bonus_revoke"):
         actions = [n["tap_action"] for n in nodes if isinstance(n.get("tap_action"), dict)
                    and n["tap_action"].get("target", {}).get("entity_id") == ids[obj]]
         assert actions and all("confirmation" in a for a in actions), obj
