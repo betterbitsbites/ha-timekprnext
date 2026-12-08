@@ -31,7 +31,21 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
    sudo systemctl enable --now tk-agent
    ```
 
-4. **In HA:** within a minute every timekpr user appears as a device "Screen time <user>". Set a limit and turn on "Limit active".
+4. **Let HA govern, on every PC for every kid:** timekpr's own limits must not bind, because the lower limit always wins. Open them wide (values in seconds):
+
+   ```sh
+   sudo timekpra --settimelimitweek <kid-user> 604800                                          # weekly: 7 days
+   sudo timekpra --settimelimitmonth <kid-user> 2678400                                        # monthly: 31 days
+   sudo timekpra --setalloweddays <kid-user> '1;2;3;4;5;6;7'                                   # all days allowed
+   sudo timekpra --settimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'        # daily: 24 h
+   sudo timekpra --setplaytimeenabled <kid-user> true                                          # PlayTime, for play limits
+   sudo timekpra --setplaytimealloweddays <kid-user> '1;2;3;4;5;6;7'
+   sudo timekpra --setplaytimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'    # PlayTime daily: 24 h
+   ```
+
+   Leave allowed hours unrestricted unless you mean it. For play limits also see [Play time](#play-time-optional) (activity masks, global PlayTime switch).
+
+5. **In HA:** within a minute every timekpr user appears as a device "Screen time <user>". Set a limit and turn on "Limit active".
 
 Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described below. Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -91,19 +105,7 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 
 - **PlayTime must be enabled in timekpr** for the kid, with activity masks (process names) for the games or launchers. Do not rely on the `PLAYTIME_ENABLED` flag in `timekpra --getuserinfo`; it can be stale.
 - **Play counts only while a matching process runs.** A running Steam client counts as play if a mask matches it. Locked screen time counts for neither total nor play (timekpr's `TRACK_INACTIVE` off).
-- **timekpr's own limits must not bind**, because the lower limit always wins: HA governs. On every PC, per kid (values in seconds):
-
-  ```sh
-  sudo timekpra --settimelimitweek <kid-user> 604800        # weekly limit: 7 days
-  sudo timekpra --setalloweddays <kid-user> '1;2;3;4;5;6;7' # all days allowed (check with `timekpra --help`)
-  sudo timekpra --settimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'          # daily: 24 h per allowed day
-  sudo timekpra --settimelimitmonth <kid-user> 2678400      # monthly limit: 31 days
-  sudo timekpra --setplaytimeenabled <kid-user> true
-  sudo timekpra --setplaytimealloweddays <kid-user> '1;2;3;4;5;6;7'  # PlayTime on all days (check with `timekpra --help`)
-  sudo timekpra --setplaytimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'      # PlayTime daily: 24 h
-  ```
-
-  The option names are taken from our timekpr notes and `spike/probe-play.sh`, not from a captured `timekpra --help`; `--setalloweddays` and its value format in particular are unverified, so check them with `timekpra --help`. Allowed hours (`--setallowedhours`) are a separate restriction: HA does not lift them, so only restrict hours there on purpose. PlayTime also needs the global switch `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (then `systemctl restart timekpr`).
+- **timekpr's own limits must not bind** (the lower limit always wins, HA governs): set them as in [Quick install, step 4](#quick-install). Allowed hours (`--setallowedhours`) are a separate restriction: HA does not lift them, so only restrict hours there on purpose. PlayTime also needs the global switch `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (then `systemctl restart timekpr`).
 - **What is played:** the sensor "Playing" names the PlayTime activities running now on any PC (`none` if none), e.g. `Factorio, java`; its attribute `playing_by_host` has them per PC, and each `where` entry of "Presence" has `playing`. The name is the activity's description in timekpr (`mask[description]`) if it has one, else the program name. The agent looks only while timekpr counts a running activity, and matches the masks like timekpr does: against the real executable path, or, if no executable matches, against the command line (timekpr's "enhanced activity monitor"). Masks like `.*java.*` or `.*wine.*` match every Java or Wine program, not only games.
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 - **Play limits are verified on real hardware only once** `sudo spike/probe-play.sh write` (test user only) has been run. Until then, watch the agent log (`journalctl -u tk-agent`) for "PlayTime seems off".
