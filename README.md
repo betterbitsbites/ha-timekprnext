@@ -18,6 +18,23 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
   <tr><td width="50%"><img src="docs/images/feature-day-unlock.svg" width="100%" alt="Optional day unlock by a parent"></td><td width="50%"><img src="docs/images/feature-dashboards.svg" width="100%" alt="Home Assistant dashboards and kid card"></td></tr>
 </table>
 
+## Screenshots
+
+The dashboards the add-on creates by itself, here from a test Home Assistant with simulated data (one kid on two PCs):
+
+<table>
+  <tr>
+    <th>Parents, Home Assistant cards</th>
+    <th>Parents, Mushroom cards</th>
+    <th>Kid (phone, works with ha-rbac)</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/screenshots/parents-builtin.png" width="100%" alt="Parents' dashboard with built-in Home Assistant cards"></td>
+    <td valign="top"><img src="docs/images/screenshots/parents-mushroom.png" width="100%" alt="Parents' dashboard with Mushroom cards"></td>
+    <td valign="top"><img src="docs/images/screenshots/kid.png" width="100%" alt="Kid's dashboard with the request slider"></td>
+  </tr>
+</table>
+
 ## Quick install
 
 1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
