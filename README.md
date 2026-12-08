@@ -18,6 +18,23 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
   <tr><td width="50%"><img src="docs/images/feature-day-unlock.svg" width="100%" alt="Optional day unlock by a parent"></td><td width="50%"><img src="docs/images/feature-dashboards.svg" width="100%" alt="Home Assistant dashboards and kid card"></td></tr>
 </table>
 
+## Quick install
+
+1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
+2. **Add-on:** Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`, install **tk-budget** and start it.
+3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT (see [3.](#3-tk-agent-on-each-pc)), then
+
+   ```sh
+   git clone https://github.com/betterbitsbites/ha-timekprnext
+   sudo sh ha-timekprnext/tk-agent/packaging/install.sh
+   sudoedit /etc/tk-agent.conf          # [broker] host = <ha-host>, username = tk-agent, password = ...
+   sudo systemctl enable --now tk-agent
+   ```
+
+4. **In HA:** within a minute every timekpr user appears as a device "Screen time <user>". Set a limit and turn on "Limit active".
+
+Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described below. Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
+
 ## Behaviour worth knowing
 
 - **Kids appear by themselves.** Every user in timekpr on any PC (`timekpra --userlist`) shows up in HA as "Screen time <user>" after its first report, parents included. The user name is the kid id, so it must be the same on every PC and match `[a-z0-9_-]+`.
@@ -118,122 +135,6 @@ After you change anything as a parent (limits, switches, the time-up action, the
 - At most 120 s after the change (in practice up to about 150 s, as the check runs every 30 s); then it goes off and the add-on log says on which PCs the revision was not applied.
 - It works from the first change on, once a PC with agent 0.3.0 has received a remaining value and the kid is logged in there. A PC where the kid only has a text or ssh session that timekpr does not track may not acknowledge; the hourglass then ends after the 120 s timeout.
 - The dashboard cards show an hourglass while it is on.
-
-### Upgrade to add-on 0.6.0 / agent 0.3.0
-
-Update tk-agent on every PC (see 3., tk-agent 0.3.0) and update the add-on to 0.6.0. Presence, remote links and the hourglass need both; with an old agent the sensor "Presence" shows the sessions without state, kind or link and the hourglass does not wait for that PC. Add `[remote]` to `/etc/tk-agent.conf` if the host name is not what your PC can reach (see `packaging/tk-agent.conf.example`). In the add-on's Network settings the port appears after the update.
-
-### Upgrade to add-on 0.6.1
-
-The host-side link port moves from 8099 to 8199, because 8099 is often already used by another add-on ("port 8099 is already in use", the add-on did not start). If you set a host port yourself in the add-on's Network settings, it stays. Otherwise change the links in your card from `:8099` to `:8199`.
-
-### Upgrade to agent 0.3.1
-
-Agents up to 0.3.0 could count hours of play time at once: when the total time left was cut (a limit switched on) or PlayTime was switched off in timekpr while a PlayTime activity ran, the whole drop of timekpr's play time left counted as play. From 0.3.1 on, play counts at most as much as the total time used in the same interval. Update tk-agent on every PC (see 3.). With add-on 0.6.2 or later, play time already over-counted is repaired at once (see below).
-
-### Upgrade to add-on 0.6.2
-
-tk-budget counts play time on each PC at most as the total time used on that PC (play is part of the total), per day and per week: what a PC reported for a day above its total use that day is taken out of its week play time. This repairs play time that an agent before 0.3.1 over-counted, without waiting for the next week, and guards against such reports in the future. Days without stored statistics take nothing out. "Play time today" and the play limits use the capped values; the reported raw values stay in the database.
-
-### Upgrade to tk-agent 0.5.0
-
-tk-agent now runs on Ubuntu, Debian, Fedora and all Arch-based systems (see 3.): `install.sh` for any of them, the pacman package stays for Arch. Python 3.10 is enough now (Ubuntu 22.04). The package installs its modules into `/usr/lib/tk-agent` instead of Python's site-packages, so a Python upgrade no longer leaves them behind; just run `makepkg -si` again. Nothing changes in HA.
-
-### Upgrade to add-on 0.18.1
-
-On the kid's card, "Unlock the day" / "Tag freischalten" no longer asks for hours or a reason: both rows are hidden while it is picked (a state condition, fine with ha-rbac). Copy the kid's card again if you use it outside the add-on's dashboards.
-
-### Upgrade to add-on 0.18.0
-
-Today's approvals of computer time and redeemed playtime reserve can be revoked until midnight: button **↩️ Zurücknehmen / Revoke** under the approved Telegram message, and **Revoke today** in the parents' corner (new entity `button.tk_<kid>_bonus_revoke`; do not grant it to the kid's ha-rbac role). Only the unused part is taken back. Settled messages still end with the separator line; the only button a settled message can keep is Revoke, until midnight.
-
-### Upgrade to add-on 0.17.0
-
-The kid now asks in hours on a slider (0.5 to 3 h in half hours) instead of typing minutes. The entity id stays `number.tk_<kid>_request_minutes`, so ha-rbac grants keep working. Parents still see and approve minutes in Telegram (e.g. 1.5 h → ✅ 90 / 70 / 45 / 25).
-
-### Upgrade to add-on 0.16.0
-
-New, optional **day unlock** (see "Day unlock" below): each day only a few free PC minutes (default 5) and no play until a parent unlocks the day in Telegram or on the parents' card; the request goes out automatically at the day's first login. It is off for every kid until you switch on "Day unlock needed". New entities per kid: switch `day_unlock`, number `day_unlock_free_min`, button `unlock_day`, binary sensor `day_locked`; the request choice "Unlock the day" / "Tag freischalten" is new. With ha-rbac nothing changes: the kid's controls are the same five entities. The add-on's dashboards update themselves; copy the cards again if you use them elsewhere.
-
-### Upgrade to add-on 0.15.7
-
-A grant on an overrun limit now arrives in full. Before, the overrun was a hidden debt: the card showed 0 min, and e.g. 30 min of computer time on a week 50 min over left 0 min. Now the grant first forgives the overrun of each active limit it raises, then adds its minutes. Used time and statistics are unchanged; the forgiven minutes are kept apart in the database (table `forgiven`).
-
-### Upgrade to add-on 0.15.6
-
-The parents' cards (built-in and Mushroom) take the status line, "limited by" and where the kid is logged in from the sensors added in 0.15.5 instead of computing them in templates; they look the same. Login states read like "pc1: active (Wayland)". The texts come in the add-on's `dashboard_language`: a card copied in the other language shows them in that language. The add-on's own dashboard updates itself; copy the cards again if you use them elsewhere.
-
-### Upgrade to add-on 0.15.5
-
-tk-budget now publishes ready-made texts in the card language (`dashboard_language`), so cards can show them without templates. There are three new sensors per kid:
-
-- `sensor.tk_<kid>_status`: "96 min left today" or "unlimited", with the attributes `status_bound` ("limited by PC + phone") and `status_detail` ("limited by PC + phone · Play unlimited").
-- `sensor.tk_<kid>_limited_by`: the limit with the least time left ("Week", "Daily limit", "PC + phone"), or "unlimited".
-- `sensor.tk_<kid>_presence_text`: where the kid is logged in, e.g. "pc1: active (Wayland)", or "not logged in".
-
-The kid's card uses them: a status line "Today: 96 min left today · limited by PC + phone", and the login state in the card language. With ha-rbac nothing changes, the new sensors belong to the kid's tk-budget device.
-
-### Upgrade to add-on 0.15.4
-
-The kid's card also shows the minutes used today (PC, phone, play) in its heading, where the kid is logged in ("not logged in" otherwise) and the bars of the limits that are on, as on the parents' card. "Limited by" is left out: it needs a template. With ha-rbac nothing changes, the kid already reads the whole tk-budget device. The kid dashboard updates itself; copy the kid's card again if you use it elsewhere.
-
-### Upgrade to add-on 0.15.3
-
-The kid's own dashboard (option `kid_dashboard`) is now `/<kid-user>-tk-budget` with the title `<kid-user>-tk-budget`. tk-budget creates it and removes the old `/screen-time-<kid-user>`. With ha-rbac, allow the new dashboard in the kid's role instead of the old one.
-
-### Upgrade to add-on 0.15.2
-
-The kid's card always shows "Left today" and "Play left". With no limit on, the tile reads "Left today · unlimited" (German: "Heute übrig · unbegrenzt") instead of disappearing. Copy the kid's card again from the add-on page.
-
-### Upgrade to add-on 0.15.1
-
-A settled request in Telegram (approved, rejected, expired, withdrawn) keeps what was asked, shows the outcome below it and ends with a line `━━━━━━━━━━━━━━━━`. A message without that line and with buttons is a new, open request.
-
-### Upgrade to add-on 0.15.0
-
-New wording: the bonus account is now the **playtime reserve**, learning time is **computer time**. The kid's choices are in the card language (German: "Playtime-Reserve aufstocken", "Playtime-Reserve jetzt einlösen", "Computerzeit jetzt erhöhen"). Entity ids stay the same; only names and texts change. A request to raise computer time no longer shows the reserve in the parents' Telegram message.
-
-### Upgrade to add-on 0.14.1
-
-Telegram messages now address parents with `chat_id`, as current Home Assistant versions require (the old `target` field is gone). Each parent's id must be an allowed chat id of the bot. With more than one Telegram bot set up in Home Assistant, set `telegram_config_entry_id`, otherwise Home Assistant answers "Please specify at least 1 notify entity".
-
-### Upgrade to add-on 0.14.0
-
-"Play +15" / "Play −15" now also change total time by the same amount (week and today), so play time you give is always usable even when the total limit is used up.
-
-New: bonus account, learning time and kid requests approved in Telegram (see Playtime reserve, computer time and requests), and an optional dashboard per kid for use with ha-rbac (see Kid access with ha-rbac). New options `parents`, `telegram_config_entry_id`, `kid_dashboard`. From now on the unused weekly play rest goes onto the bonus account every Monday (first time for the week the add-on was updated in); without a weekly play limit nothing rolls.
-
-### Upgrade to add-on 0.13.0
-
-New button "Update dashboard" on the new device "tk-budget": rewrites the add-on's dashboard at once instead of waiting for the next check (see Dashboard). It exists only while `dashboard_kids` lists a kid. A note at the bottom of the dashboard says that it is renewed every 5 minutes.
-
-### Upgrade to add-on 0.12.0
-
-New options `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: the add-on creates and maintains the dashboard "Screen time" with a card per listed kid (see Dashboard). The long example card in this README is replaced by the generated files in `docs/cards/`.
-
-### Upgrade to add-on 0.11.0
-
-New option `link_base_url` (default `http://homeassistant.local:8199`): how dashboards reach the redirect links. The `link` of each "Presence" `where` entry is now a full URL, so cards use `{{ p.link }}` as is instead of `http://<ha-host>:8199{{ p.link }}`. Set it to your HA host name or IP and the host-side port if `homeassistant.local` does not resolve on your devices; leave it empty to get the old path-only links.
-
-### Upgrade to add-on 0.10.0
-
-New selects "Weekly limit" and "Weekly play limit" (`on` / `off this week` / `off`, see Limits). Add-on only.
-
-### Upgrade to add-on 0.9.0
-
-New switch "Weekly play limit off this week" (see Limits). Add-on only.
-
-### Upgrade to add-on 0.8.0
-
-New switch "Weekly limit off this week" (see Limits). Add-on only; agents need no update.
-
-### Upgrade to add-on 0.7.0 / agent 0.4.0
-
-New sensor "Playing" (what PlayTime activity runs now). It needs both: update tk-agent on every PC (see 3.) and update the add-on. With an older agent the sensor shows `none`.
-
-### Upgrade to add-on 0.5.0 / agent 0.2.0
-
-Update tk-agent on every PC (see 3., tk-agent 0.2.0) and update the add-on to 0.5.0. On PCs still running agent 0.1.x the total limits keep working, but **play limits are not enforced** there and no sessions are reported.
 
 ### Phone time from Google Family Link (optional)
 
