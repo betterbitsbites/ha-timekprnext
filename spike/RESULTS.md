@@ -37,3 +37,7 @@ Replace real host names with `<client-host>` before pasting.
 
 1. **Baseline = read-back.** After `set_time_left_s(x)` the agent reads `ACTUAL_TIME_LEFT_DAY` and persists *that* as the last written value. Writing more than the time until midnight is otherwise measured as fake usage (write 86400 at 23:00 → read 3600 → "82800 s used").
 2. **Midnight gap.** Between 00:00 and the agent's next tick (≤ 45 s) timekpr uses its own daily limit (24 h). With the agent running this is harmless: the next tick writes the remaining budget again; the jump is not counted as usage. If the agent is not running at midnight, the kid gets timekpr's own limit for that day. Keep systemd `Restart=always`; a lower timekpr daily limit as a backstop is an option for later.
+
+## Play limits on a real client (2026-12-08)
+
+Confirmed in daily use on a real client by the human partner: the play limits apply (the agent's `--setplaytimeleft` takes effect with PlayTime enabled for the kid and the global switch on). This replaces the open item "verify play limits with `spike/probe-play.sh write`".
