@@ -22,14 +22,19 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
 
 1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
 2. **Add-on:** Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`, install **tk-budget** and start it.
-3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT (see [3.](#3-tk-agent-on-each-pc)), then
+3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT and tk-agent. `git` must be installed; the kids are the normal user accounts on the PC.
 
    ```sh
+   sudo apt install timekpr-next              # Arch: from the AUR, Fedora: COPR, see 3. below
+   sudo systemctl enable --now timekpr
    git clone https://github.com/betterbitsbites/ha-timekprnext
    sudo sh ha-timekprnext/tk-agent/packaging/install.sh
-   sudoedit /etc/tk-agent.conf          # [broker] host = <ha-host>, username = tk-agent, password = ...
+   sudoedit /etc/tk-agent.conf                # [broker] host = <ha-ip>, username = tk-agent, password = <its password>
    sudo systemctl enable --now tk-agent
+   journalctl -u tk-agent -n 20               # expect "MQTT connected"
    ```
+
+   Use Home Assistant's IP address as `host`: `homeassistant.local` only resolves on PCs with mDNS (Avahi/nss-mdns).
 
 4. **Let HA govern, on every PC for every kid:** timekpr's own limits must not bind, because the lower limit always wins. Open them wide (values in seconds):
 
@@ -45,7 +50,7 @@ Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings
 
    Leave allowed hours unrestricted unless you mean it. For play limits also see [Play time](#play-time-optional) (activity masks, global PlayTime switch).
 
-5. **In HA:** within a minute every timekpr user appears as a device "Screen time <user>". Set a limit and turn on "Limit active".
+5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, add the kid to the add-on option `dashboard_kids` ("Add to dashboard"): the dashboard "Screen time" appears in the sidebar.
 
 Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described below. Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
