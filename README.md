@@ -69,7 +69,7 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 6. **Optional, the kid's own access** (asking for more time from their phone): set `kid_dashboard: true` in the add-on options, give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
 
-Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described in [Features in detail](#features-in-detail). Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
+Optional: Telegram requests ([step by step](#telegram-for-the-kids-requests-step-by-step)), Family Link phone time, playtime limits, day unlock and dashboards are described in [Features in detail](#features-in-detail). Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Behaviour worth knowing
 
@@ -111,8 +111,8 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    | Card language | `dashboard_language` | `en` or `de`, for the cards and the texts tk-budget publishes (e.g. "50 min left today"). |
    | Dashboard title | `dashboard_title` | Empty = "Screen time" / "Bildschirmzeit". |
    | Dashboard per kid | `kid_dashboard` | Also a dashboard `/<kid-user>-tk-budget` with only the kid's card, for the kid's own login, see [Kid access with ha-rbac](#kid-access-with-ha-rbac). |
-   | Parents (Telegram) | `parents` | Name and numeric Telegram user id of each parent who answers the kid's requests, see [Playtime reserve, computer time and requests](#playtime-reserve-computer-time-and-requests). Empty = requests are refused. |
-   | Telegram bot entry | `telegram_config_entry_id` | Only with several Telegram bots in HA: which one to use. |
+   | Parents (Telegram) | `parents` | Name and numeric Telegram user id of each parent who answers the kid's requests, see [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Empty = requests are refused. |
+   | Telegram bot entry | `telegram_config_entry_id` | Only with several Telegram bots in HA: which one to use (same section, step 6). |
    | MQTT broker host / port / user / password | `broker_*` | Leave empty: the add-on gets the Mosquitto add-on's login by itself. Only for another broker. |
 
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail.
@@ -228,7 +228,7 @@ Every kid has a **playtime reserve** in minutes that never expires (e.g. saved u
 
 The sensor **Request** shows what happened (pending, approved by whom, rejected, expired, or why it was not sent).
 
-**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids. Requests to redeem or top up the reserve show its current balance. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
+**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids; setup step by step: [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Requests to redeem or top up the reserve show its current balance. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
 
 **Parents' corner** (parents' cards): minutes, reason, **Top up** and **Deduct** (a deduction never takes the reserve below 0), the balance, the open request and the last 5 bookings.
 
@@ -241,6 +241,68 @@ The sensor **Request** shows what happened (pending, approved by whom, rejected,
 - Computer time used on a day is given back to the week's total, so it never costs normal time; unused computer time does not carry over and never goes into the reserve.
 - A Telegram notice tells the parents about each rollover above 0 min.
 - **Revoke today's approval:** until midnight, an approved "raise computer time" or "redeem playtime reserve" keeps a button **↩️ Revoke** in Telegram, and the parents' card has **Revoke today** (all of today's approvals of that kid). Only the unused part is taken back, never more than is left today, so the kid never ends up below zero; redeemed reserve goes back into the reserve. Topping up the reserve is not revoked this way; use **Deduct**.
+
+### Telegram for the kid's requests (step by step)
+
+The kid's requests (more computer time, redeem or top up the playtime reserve, unlock the day) go to the parents in Telegram, with buttons to answer. tk-budget sends them through Home Assistant's own Telegram bot integration, so you need your own bot once. About 15 minutes.
+
+**1. Create a bot** (in the Telegram app, on your phone or PC)
+
+1. Search for **@BotFather** (the official one, with the blue check mark) and open the chat.
+2. Send `/newbot`.
+3. Send a display name, e.g. `Screen time`.
+4. Send a user name for the bot; it must end in `bot`, e.g. `screen_time_example_bot`.
+5. BotFather answers with the **token**, a line like `123456789:AAF...`. Keep it secret: whoever has it controls the bot.
+
+**2. Find each parent's numeric Telegram id**
+
+Each parent opens **@userinfobot** in Telegram and sends `/start`; it answers with the id, a number like `123456789`. Note it down per parent.
+
+**3. Each parent starts the bot**
+
+Each parent searches for the bot's user name from step 1.4, opens the chat and presses **Start** (or sends `/start`). A bot may only write to people who started it.
+
+**4. Add the Telegram bot integration in Home Assistant**
+
+1. Settings → Devices & services → **Add integration** → **Telegram bot**.
+2. Platform: choose **Polling**. (*Broadcast* can only send: the answer buttons would not reach tk-budget. *Webhooks* also works but needs Home Assistant reachable from the internet.)
+3. API key: paste the token from step 1.5. Finish the dialog.
+4. Open the new Telegram bot entry (Settings → Devices & services → Telegram bot) and **add an allowed chat ID** for every parent: the numbers from step 2. Messages and button presses from other chats are ignored.
+
+**5. Test from Home Assistant**
+
+Developer tools → Actions → YAML mode, put in the whole action and press **Perform action**:
+
+```yaml
+action: telegram_bot.send_message
+data:
+  chat_id: 123456789
+  message: Test from Home Assistant
+```
+
+Use the id of one parent instead of `123456789`. The message must arrive in that parent's chat with the bot. With several Telegram bots in HA, add `config_entry_id:` (see step 6). An error "Please specify at least 1 notify entity" means `target:` was used; current Home Assistant needs `chat_id:`.
+
+**6. Enter the parents in tk-budget**
+
+Add-on **tk-budget** → **Configuration**:
+
+- **Parents (Telegram)** → **Add**, once per parent: *name* = how the parent appears in the messages ("✅ 30 min approved by Parent A"), *telegram_id* = the number from step 2.
+- **Telegram bot entry**: leave empty if this is your only Telegram bot in Home Assistant. With several bots: the entry id of the one to use. Find it in Developer tools → Template with `{{ config_entry_id('notify.<an entity of that bot>') }}` (any entity of the bot works).
+
+Save; the add-on restarts and logs `Telegram: requests go to Parent A, Parent B`. The same in YAML (⋮ → Edit in YAML):
+
+```yaml
+parents:
+  - name: Parent A
+    telegram_id: 123456789
+  - name: Parent B
+    telegram_id: 987654321
+telegram_config_entry_id: ""
+```
+
+**7. Try it.** On the kid's card pick a request, set the hours, press **Send**. Every parent gets the message with the buttons ✅ full / ¾ / ½ / ¼ and ❌; the first answer counts, and all parents' messages then show who decided.
+
+If nothing arrives: the add-on log names the problem (e.g. "Telegram disabled", a refused action); check that each parent pressed Start (step 3) and is an allowed chat ID (step 4.4), and that the integration uses Polling.
 
 ### Day unlock (optional)
 
