@@ -2,13 +2,11 @@
 
 <p align="center"><img src="docs/images/hero.svg" width="100%" alt="ha-timekprnext: screen time for Linux PCs, run from Home Assistant"></p>
 
-Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on Linux PCs (Ubuntu, Debian, Fedora, Arch and their derivatives), with **one shared weekly time budget per kid across all PCs**.
+Home Assistant control of [Timekpr-nExT](https://launchpad.net/timekpr-next) on Linux PCs (Ubuntu, Debian, Fedora, Arch and their derivatives), with **one shared time budget per kid across all PCs**.
 
-- **tk-budget** (Home Assistant add-on) sums usage per kid and ISO week, owns limit switch, budget, weekly adjustment and time-up action, keeps daily statistics (SQLite), publishes `remaining` and the HA entities via MQTT discovery.
+- **tk-budget** (Home Assistant add-on) adds up the usage of each kid over all PCs, owns the limits (weekly and daily, total and play, PC + phone), the requests and the playtime reserve, keeps daily statistics (SQLite) and creates the HA entities (MQTT discovery) and dashboards.
 - **tk-agent** (each PC, root, systemd) measures usage of every timekpr user through the `timekpra` CLI, reports it, and enforces the remaining time as timekpr's "time left today" for kids whose limit is active.
 - **tk_protocol** (`protocol/`) is shared by both.
-
-Design: `docs/superpowers/specs/2026-11-16-timekpr-ha-design.md`. Spike findings: `spike/RESULTS.md`.
 
 ## What it does
 
@@ -39,10 +37,10 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
 2. **Add-on:** Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`, install **tk-budget** and start it.
-3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT and tk-agent. `git` must be installed; the kids are the normal user accounts on the PC.
+3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT (on Arch from the AUR, on Fedora from a COPR, see [3. tk-agent on each PC](#3-tk-agent-on-each-pc)) and tk-agent. `git` must be installed; the kids are the normal user accounts on the PC.
 
    ```sh
-   sudo apt install timekpr-next              # Arch: from the AUR, Fedora: COPR, see 3. below
+   sudo apt install timekpr-next              # Ubuntu/Debian; Arch and Fedora see above
    sudo systemctl enable --now timekpr
    git clone https://github.com/betterbitsbites/ha-timekprnext
    sudo sh ha-timekprnext/tk-agent/packaging/install.sh
@@ -71,14 +69,14 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 6. **Optional, the kid's own access** (asking for more time from their phone): set `kid_dashboard: true` in the add-on options, give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
 
-Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described below. Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
+Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described in [Features in detail](#features-in-detail). Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Behaviour worth knowing
 
 - **Kids appear by themselves.** Every user in timekpr on any PC (`timekpra --userlist`) shows up in HA as "Screen time <user>" after its first report, parents included. The user name is the kid id, so it must be the same on every PC and match `[a-z0-9_-]+`.
-- **Limits are opt-in.** "Limit active" off (default): no limit, the agent writes nothing to timekpr; usage is still counted. On: the weekly budget applies; no budget set = 0 minutes. Turning it off releases a locked kid (time left back to the end of the day). timekpr's own daily limit, if configured there, still applies.
+- **Limits are opt-in.** Every limit has its own switch, all off by default: then nothing is limited and the agent writes nothing to timekpr; usage is still counted. A limit switched on with no minutes set allows 0 minutes. Switching the limits off releases a locked kid (time left back to the end of the day). timekpr's own limits still apply, so open them wide ([Quick install, step 4](#quick-install)).
 - **Fail closed.** Without a fresh `remaining` the agent keeps enforcing the last one it received, minus what the PC used since; it never grants unlimited time. The last value survives a reboot without broker.
-- Adjustments (`+15 min` / `−15 min`) apply to the current week only and reset on Monday.
+- `+15 min` / `−15 min` change only this week's and today's allowance, not the saved limits; they end with the week.
 - **A grant counts from 0.** If a limit is overrun (more used than allowed), a grant that raises it (`+15`, play `+15`, computer time, redeemed reserve) first forgives the overrun, so the kid gets the full grant. Only the allowance grows; the used time in the statistics stays as reported. `−15` forgives nothing.
 - Two PCs used at once drain the budget twice as fast. Overshoot is bounded by about one or two report intervals (45 s).
 - timekpr ignores writes for users who are not logged in, so a kid is limited from the first report after login (≤ 45 s); until then timekpr's own settings apply.
@@ -86,7 +84,9 @@ Optional: Telegram requests, Family Link phone time, playtime limits, day unlock
 - Each PC's id is its host name (lower case, first label). A timekpr user with the same name as a PC is skipped. Override with `host_id` in `/etc/tk-agent.conf` if needed.
 - To remove a user from HA, delete its device there (Settings → Devices).
 
-## 1. Broker (Mosquitto add-on)
+## Setup in detail
+
+### 1. Broker (Mosquitto add-on)
 
 Nothing to change in Mosquitto. Requirements: the Mosquitto broker add-on runs and the MQTT integration is set up in HA.
 
@@ -95,17 +95,74 @@ Nothing to change in Mosquitto. Requirements: the Mosquitto broker add-on runs a
 
 Without an ACL every MQTT user may read and write every topic (the add-on's default). The kid cannot use the PCs' login: `/etc/tk-agent.conf` is readable by root only. Optional hardening: activate `mosquitto/acl.example` via the Mosquitto add-on's `customize` option — first add the add-on's internal users `homeassistant` and `addons` and every existing device user with `topic readwrite #`, or they lose access.
 
-## 2. tk-budget add-on
+### 2. tk-budget add-on
 
-1. HA → Settings → Add-ons → Add-on store → ⋮ → Repositories → add this repository's URL.
+1. HA → Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`.
 2. Install **tk-budget**, set the options:
    - `db_path`: keep `/data/tk-budget.db` (statistics live there and are kept with add-on backups)
-   - `familylink`: optional, kids with a Google Family Link sensor (see below)
+   - `familylink`: optional, kids with a Google Family Link sensor (see Phone time from Google Family Link)
    - `link_base_url`: how your devices reach the add-on's redirect links, default `http://homeassistant.local:8199` (see Presence and remote links)
    - `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: optional, the add-on's own dashboard (see Dashboard)
+   - `kid_dashboard`: optional, one dashboard per kid with only the kid's card (see Kid access with ha-rbac)
+   - `parents`, `telegram_config_entry_id`: optional, who answers the kid's requests in Telegram (see Playtime reserve, computer time and requests)
    - `broker_host` / `broker_port` / `broker_user` / `broker_password`: leave empty; only to use a broker other than the Mosquitto add-on
-3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches below, Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described below.
+3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail.
 4. For each kid: set a limit and turn on its switch.
+
+### 3. tk-agent on each PC
+
+Runs on any Linux with systemd and Python 3.10+: tested on Ubuntu 22.04 and 24.04, Debian 12, Fedora 45, Arch and Manjaro (derivatives such as Linux Mint, Pop!_OS, EndeavourOS or CachyOS are detected as their base). It needs only Python, paho-mqtt and Timekpr-nExT.
+
+**1. Install Timekpr-nExT**
+
+| Distribution | Command |
+|---|---|
+| Ubuntu, Debian, Mint | `sudo apt install timekpr-next` |
+| Arch, Manjaro, EndeavourOS, ... | from the AUR, e.g. `yay -S timekpr-next` or `pamac build timekpr-next` |
+| Fedora | no official package; e.g. the COPR `johanh/timekpr-next` (`sudo dnf copr enable johanh/timekpr-next && sudo dnf install timekpr-next`) or [upstream](https://launchpad.net/timekpr-next) |
+
+Make sure the timekpr service runs: `sudo systemctl enable --now timekpr`.
+
+**2. Install tk-agent** from a [release](../../releases) archive or a clone:
+
+```sh
+git clone https://github.com/betterbitsbites/ha-timekprnext     # or unpack a release archive
+sudo sh ha-timekprnext/tk-agent/packaging/install.sh
+sudoedit /etc/tk-agent.conf                   # HA host + the shared HA user tk-agent (same file on every PC)
+sudo systemctl enable --now tk-agent
+journalctl -u tk-agent -f
+```
+
+`install.sh` installs Python and paho-mqtt with the distribution's package manager (pacman, apt or dnf), puts tk-agent into `/usr/local/lib/tk-agent` and the unit into `/etc/systemd/system`. On other distributions install `python3` and paho-mqtt yourself and run it with `--no-deps`. **Upgrade:** pull or unpack the new version and run `install.sh` again; it keeps `/etc/tk-agent.conf` and restarts a running agent. **Remove:** `sudo sh .../install.sh --uninstall` (keeps the config and `/var/lib/tk-agent`).
+
+**Arch-based alternative, as a pacman package** (use either this or `install.sh`, not both):
+
+```sh
+cd ha-timekprnext/tk-agent/packaging
+makepkg -si                                   # depends: python, python-paho-mqtt, timekpr-next (AUR)
+```
+
+**3. Open timekpr's own limits** for every kid on every PC, as in [Quick install, step 4](#quick-install): the lower limit always wins, and HA should govern.
+
+`/etc/tk-agent.conf` is installed with mode 600 (it holds the MQTT password) and kept on upgrades. The optional `[remote]` section sets the host and ports of the remote-desktop links (see Presence and remote links). Kids are the timekpr users: add a kid to timekpr on a PC and it appears in HA after the next report (≤ 45 s).
+
+## Features in detail
+
+### Dashboard
+
+**Add to dashboard (recommended).** List kids (their Linux user names) in the add-on option `dashboard_kids` ("Add to dashboard"). tk-budget then creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per listed kid and keeps it current: new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
+
+- `dashboard_style`: `builtin` (Home Assistant's own cards) or `mushroom` (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
+- `dashboard_language`: `en` or `de`
+- `dashboard_title`: optional; default "Screen time" / "Bildschirmzeit"
+
+A kid listed before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
+
+To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
+
+**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, and the kid's own card `kid-en.yaml`, `kid-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
+
+What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions).
 
 ### Limits
 
@@ -134,34 +191,6 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 - **Play limits are verified on real hardware only once** `sudo spike/probe-play.sh write` (test user only) has been run. Until then, watch the agent log (`journalctl -u tk-agent`) for "PlayTime seems off".
 
-### Sessions
-
-The sensor "Sessions" shows how many login sessions the kid has across all PCs (only `Class=user` sessions count, sessions already closing do not; the attributes list `locked` and `by_host`; a PC that is offline counts 0). Two buttons act on all PCs of the kid:
-
-- **End inactive sessions** ends sessions that are locked or not the active one.
-- **Log out everywhere** terminates all sessions of the kid (`loginctl terminate-user`).
-
-Agents run an action as soon as the message arrives; only the session count refreshes on the next report (≤ 45 s). They ignore actions older than 2 minutes, so a PC that was offline does not log the kid out later. This needs the HA host and the PCs within 2 minutes of each other and in the same timezone: keep their clocks synced (NTP).
-
-### Presence and remote links
-
-The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The dashboard cards show it with a connect link per PC (see Dashboard).
-
-- **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
-- **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
-- **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina.
-- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `<link_base_url>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (since add-on 0.6.1; 8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in `link_base_url`.
-- **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
-
-### Apply feedback (hourglass)
-
-After you change anything as a parent (limits, switches, the time-up action, the ±15 min buttons; each input bumps the revision), the agent wakes at once and applies it (no waiting for the next 45 s interval), then acknowledges the revision it applied. The binary sensor "Applying" is on until every PC that matters has acknowledged:
-
-- It waits only for PCs that are online, where the kid is logged in, and whose agent has acknowledged before (agent 0.3.0 or later). PCs with an older agent, PCs without a session and offline PCs are not waited for.
-- At most 120 s after the change (in practice up to about 150 s, as the check runs every 30 s); then it goes off and the add-on log says on which PCs the revision was not applied.
-- It works from the first change on, once a PC with agent 0.3.0 has received a remaining value and the kid is logged in there. A PC where the kid only has a text or ssh session that timekpr does not track may not acknowledge; the hourglass then ends after the 120 s timeout.
-- The dashboard cards show an hourglass while it is on.
-
 ### Phone time from Google Family Link (optional)
 
 1. Install the HACS integration "Google Family Link" (github.com/noiwid/HAFamilyLink) and its authentication add-on, and make sure it provides a daily screen-time sensor for the child.
@@ -175,56 +204,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 3. Such kids get the entities "Phone time today", "Daily combined limit", "Combined limit active", "Remaining combined" and "Combined left". Phone minutes count only against the combined daily limit, not against the weekly or the PC-only daily limit. A midnight guard at 00:15 keeps yesterday's phone value from being counted for the new day.
 
-## 3. tk-agent on each PC
-
-Runs on any Linux with systemd and Python 3.10+: tested on Ubuntu 22.04 and 24.04, Debian 12, Fedora 45, Arch and Manjaro (derivatives such as Linux Mint, Pop!_OS, EndeavourOS or CachyOS are detected as their base). It needs only Python, paho-mqtt and Timekpr-nExT.
-
-**1. Install Timekpr-nExT**
-
-| Distribution | Command |
-|---|---|
-| Ubuntu, Debian, Mint | `sudo apt install timekpr-next` |
-| Arch, Manjaro, EndeavourOS, ... | from the AUR, e.g. `yay -S timekpr-next` or `pamac build timekpr-next` |
-| Fedora | no official package; e.g. the COPR `johanh/timekpr-next` (`sudo dnf copr enable johanh/timekpr-next && sudo dnf install timekpr-next`) or [upstream](https://launchpad.net/timekpr-next) |
-
-**2. Install tk-agent** from a [release](../../releases) archive or a clone:
-
-```sh
-git clone <repository-url> ha-timekprnext     # or unpack a release archive
-sudo sh ha-timekprnext/tk-agent/packaging/install.sh
-sudoedit /etc/tk-agent.conf                   # HA host + the shared HA user tk-agent (same file on every PC)
-sudo systemctl enable --now tk-agent
-journalctl -u tk-agent -f
-```
-
-`install.sh` installs Python and paho-mqtt with the distribution's package manager (pacman, apt or dnf), puts tk-agent into `/usr/local/lib/tk-agent` and the unit into `/etc/systemd/system`. On other distributions install `python3` and paho-mqtt yourself and run it with `--no-deps`. **Upgrade:** pull or unpack the new version and run `install.sh` again; it keeps `/etc/tk-agent.conf` and restarts a running agent. **Remove:** `sudo sh .../install.sh --uninstall` (keeps the config and `/var/lib/tk-agent`).
-
-**Arch-based alternative, as a pacman package** (use either this or `install.sh`, not both):
-
-```sh
-cd ha-timekprnext/tk-agent/packaging
-makepkg -si                                   # depends: python, python-paho-mqtt, timekpr-next (AUR)
-```
-
-`/etc/tk-agent.conf` is installed with mode 600 (it holds the MQTT password) and kept on upgrades. The optional `[remote]` section sets the host and ports of the remote-desktop links (see Presence and remote links). Kids are the timekpr users: add a kid to timekpr on a PC and it appears in HA after the next report (≤ 45 s).
-
-## Dashboard
-
-**Add to dashboard (recommended).** List kids (their Linux user names) in the add-on option `dashboard_kids` ("Add to dashboard"). tk-budget then creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per listed kid and keeps it current: new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
-
-- `dashboard_style`: `builtin` (Home Assistant's own cards) or `mushroom` (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
-- `dashboard_language`: `en` or `de`
-- `dashboard_title`: optional; default "Screen time" / "Bildschirmzeit"
-
-A kid listed before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
-
-To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
-
-**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, and the kid's own card `kid-en.yaml`, `kid-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
-
-What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on).
-
-## Playtime reserve, computer time and requests
+### Playtime reserve, computer time and requests
 
 Every kid has a **playtime reserve** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: playtime and computer time (time at the PC that is not play, e.g. for school); the total limits stay as the guard around both.
 
@@ -250,7 +230,7 @@ The sensor **Request** shows what happened (pending, approved by whom, rejected,
 - A Telegram notice tells the parents about each rollover above 0 min.
 - **Revoke today's approval:** until midnight, an approved "raise computer time" or "redeem playtime reserve" keeps a button **↩️ Revoke** in Telegram, and the parents' card has **Revoke today** (all of today's approvals of that kid). Only the unused part is taken back, never more than is left today, so the kid never ends up below zero; redeemed reserve goes back into the reserve. Topping up the reserve is not revoked this way; use **Deduct**.
 
-## Day unlock (optional)
+### Day unlock (optional)
 
 So that a day does not start with gaming or too much PC: with **Day unlock needed** on, a kid gets each day only a few free PC minutes and no play until a parent unlocks the day. After the unlock everything runs as before until midnight.
 
@@ -262,7 +242,35 @@ So that a day does not start with gaming or too much PC: with **Day unlock neede
 - Switching it on during a day does not lock that day; the gate starts with the next day. Usage statistics and the limit settings are not touched.
 - The cards show "waiting for day unlock" / "wartet auf Tagesfreigabe" and "limited by Day unlock" while the day is locked.
 
-## Kid access with ha-rbac
+### Sessions
+
+The sensor "Sessions" shows how many login sessions the kid has across all PCs (only `Class=user` sessions count, sessions already closing do not; the attributes list `locked` and `by_host`; a PC that is offline counts 0). Two buttons act on all PCs of the kid:
+
+- **End inactive sessions** ends sessions that are locked or not the active one.
+- **Log out everywhere** terminates all sessions of the kid (`loginctl terminate-user`).
+
+Agents run an action as soon as the message arrives; only the session count refreshes on the next report (≤ 45 s). They ignore actions older than 2 minutes, so a PC that was offline does not log the kid out later. This needs the HA host and the PCs within 2 minutes of each other and in the same timezone: keep their clocks synced (NTP).
+
+### Presence and remote links
+
+The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The dashboard cards show it with a connect link per PC (see Dashboard).
+
+- **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
+- **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
+- **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina.
+- **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `<link_base_url>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in `link_base_url`.
+- **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
+
+### Apply feedback (hourglass)
+
+After you change anything as a parent (limits, switches, the time-up action, the ±15 min buttons; each input bumps the revision), the agent wakes at once and applies it (no waiting for the next 45 s interval), then acknowledges the revision it applied. The binary sensor "Applying" is on until every PC that matters has acknowledged:
+
+- It waits only for PCs that are online, where the kid is logged in, and whose agent has acknowledged before (agent 0.3.0 or later). PCs with an older agent, PCs without a session and offline PCs are not waited for.
+- At most 120 s after the change (in practice up to about 150 s, as the check runs every 30 s); then it goes off and the add-on log says on which PCs the revision was not applied.
+- It works from the first change on, once a PC with agent 0.3.0 has received a remaining value and the kid is logged in there. A PC where the kid only has a text or ssh session that timekpr does not track may not acknowledge; the hourglass then ends after the 120 s timeout.
+- The dashboard cards show an hourglass while it is on.
+
+### Kid access with ha-rbac
 
 The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
 
@@ -280,6 +288,8 @@ The kid gets their own Home Assistant user whose only control is the request. Ho
 ha-rbac must stay installed and enabled; it protects Home Assistant only, not add-ons or the machine itself. Every tk-budget entity except the five above stays read-only for the kid.
 
 ## Development
+
+Design notes and plans: `docs/superpowers/specs/` and `docs/superpowers/plans/` (the first design: `2026-11-16-timekpr-ha-design.md`); timekpr findings: `spike/RESULTS.md`.
 
 Tests per package (Python ≥ 3.10, pytest):
 
