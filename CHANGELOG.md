@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.18.2
+
+The Mushroom parents' card groups its settings under "PC time", "Playtime", "Day unlock" and "Sessions", and each switch is as tall as the number next to it. Switches read "on"/"off" ("an"/"aus") in the card language. The add-on's dashboard updates itself; copy the Mushroom card again if you use it elsewhere.
+
 ## tk-agent 0.5.0
 
 tk-agent now runs on Ubuntu, Debian, Fedora and all Arch-based systems (see README, section 3): `install.sh` for any of them, the pacman package stays for Arch. Python 3.10 is enough now (Ubuntu 22.04). The package installs its modules into `/usr/lib/tk-agent` instead of Python's site-packages, so a Python upgrade no longer leaves them behind; just run `makepkg -si` again. Nothing changes in HA.

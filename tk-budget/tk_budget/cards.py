@@ -32,6 +32,7 @@ T = {
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
+        "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
         "weekly_limit": "Weekly limit", "min_week": "min / week", "min_day": "min / day",
         "weekly_play": "Weekly play", "daily_play": "Daily play", "time_up_action": "When time is up",
         "sessions": "Sessions", "open": "open", "end_inactive": "End inactive", "logout": "Log out everywhere",
@@ -63,6 +64,7 @@ T = {
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
+        "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
         "weekly_limit": "Wochenlimit", "min_week": "min / Woche", "min_day": "min / Tag",
         "weekly_play": "Playtime Woche", "daily_play": "Playtime Tag", "time_up_action": "Bei Zeitende",
         "sessions": "Sitzungen", "open": "offen", "end_inactive": "Inaktive beenden",
@@ -305,33 +307,41 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
     play_chips = [("adjust_plus_15", "mdi:plus", "15 min"), ("adjust_minus_15", "mdi:minus", "15 min"),
                   ("play_plus_15", "mdi:gamepad-variant", "+15"),
                   ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
-    grid: list = [_mode(e("week_mode"), t["weekly_limit"], "mdi:calendar-week", t),
-                  _number(e("weekly_total_budget"), t["min_week"], "mdi:calendar-clock"),
-                  _switch(e("daily_limit_active"), t["daily_limit"]),
-                  _number(e("daily_total_limit"), t["min_day"], "mdi:clock-outline")]
+    # settings in groups; every card fills its grid cell, so a switch is as tall as its number
+    pc: list = [_mode(e("week_mode"), t["weekly_limit"], "mdi:calendar-week", t),
+                _number(e("weekly_total_budget"), t["min_week"], "mdi:calendar-clock"),
+                _switch(e("daily_limit_active"), t["daily_limit"], "mdi:timer-lock-outline", t),
+                _number(e("daily_total_limit"), t["min_day"], "mdi:clock-outline")]
     if e.has("combined_limit_active"):
-        grid += [_switch(e("combined_limit_active"), t["combined"]),
-                 _number(e("daily_combined_limit"), t["min_day"], "mdi:clock-outline")]
-    grid += [_mode(e("play_week_mode"), t["weekly_play"], "mdi:gamepad-variant", t),
-             _number(e("weekly_play_budget"), t["min_week"], "mdi:calendar-clock"),
-             _switch(e("daily_play_active"), t["daily_play"]),
-             _number(e("daily_play_limit"), t["min_day"], "mdi:clock-outline"),
-             _switch(e("day_unlock"), t["day_unlock_needed"]),
-             _number(e("day_unlock_free_min"), t["free_min"], "mdi:timer-outline"),
-             {"type": "custom:mushroom-entity-card", "entity": e("unlock_day"), "name": t["unlock_day"],
-              "icon": "mdi:lock-open-variant", "icon_color": "green", "secondary_info": "none",
-              "tap_action": _press(e("unlock_day")), "visibility": [_state(e("day_locked"), "on")]},
-             {"type": "custom:mushroom-select-card", "entity": e("time_up_action"), "name": t["time_up_action"],
-              "icon": "mdi:power"},
-             {"type": "custom:mushroom-template-card", "primary": t["sessions"],
-              "secondary": f"{{{{ states('{e('sessions')}') }}}} {t['open']}", "icon": "mdi:account-multiple",
-              "icon_color": f"{{{{ 'blue' if states('{e('sessions')}') | int(0) > 0 else 'grey' }}}}"},
-             {"type": "custom:mushroom-entity-card", "entity": e("end_inactive_sessions"),
-              "name": t["end_inactive"], "icon": "mdi:account-lock", "secondary_info": "none",
-              "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
-             {"type": "custom:mushroom-entity-card", "entity": e("logout"), "name": t["logout"],
-              "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none",
-              "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]
+        pc += [_switch(e("combined_limit_active"), t["combined"], "mdi:timer-lock-outline", t),
+               _number(e("daily_combined_limit"), t["min_day"], "mdi:clock-outline")]
+    play = [_mode(e("play_week_mode"), t["weekly_play"], "mdi:gamepad-variant", t),
+            _number(e("weekly_play_budget"), t["min_week"], "mdi:calendar-clock"),
+            _switch(e("daily_play_active"), t["daily_play"], "mdi:gamepad-variant-outline", t),
+            _number(e("daily_play_limit"), t["min_day"], "mdi:clock-outline")]
+    unlock = [_switch(e("day_unlock"), t["day_unlock_needed"], "mdi:lock-clock", t),
+              _number(e("day_unlock_free_min"), t["free_min"], "mdi:timer-outline"),
+              {"type": "custom:mushroom-entity-card", "entity": e("unlock_day"), "name": t["unlock_day"],
+               "icon": "mdi:lock-open-variant", "icon_color": "green", "secondary_info": "none",
+               "tap_action": _press(e("unlock_day")), "visibility": [_state(e("day_locked"), "on")]}]
+    sessions = [
+        {"type": "custom:mushroom-select-card", "entity": e("time_up_action"), "name": t["time_up_action"],
+         "icon": "mdi:power"},
+        {"type": "custom:mushroom-template-card", "primary": t["sessions"],
+         "secondary": f"{{{{ states('{e('sessions')}') }}}} {t['open']}", "icon": "mdi:account-multiple",
+         "icon_color": f"{{{{ 'blue' if states('{e('sessions')}') | int(0) > 0 else 'grey' }}}}"},
+        {"type": "custom:mushroom-entity-card", "entity": e("end_inactive_sessions"),
+         "name": t["end_inactive"], "icon": "mdi:account-lock", "secondary_info": "none",
+         "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
+        {"type": "custom:mushroom-entity-card", "entity": e("logout"), "name": t["logout"],
+         "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none",
+         "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]
+    settings: list = []
+    for title, group in ((t["group_pc"], pc), (t["group_play"], play), (t["group_unlock"], unlock),
+                         (t["group_sessions"], sessions)):
+        settings += [{"type": "custom:mushroom-title-card", "subtitle": title},
+                     {"type": "grid", "columns": 2, "square": False,
+                      "cards": [{**c, "fill_container": True} for c in group]}]
     w_list = (f"{{% set w = states('{e('presence_text')}') %}}\n"
               f"{{{{ '{t['nowhere']}' if w in {UNKNOWN} else w }}}}")
     return {"type": "vertical-stack", "cards": [
@@ -343,8 +353,7 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "custom:mushroom-chips-card", "alignment": "center", "chips": [
             {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
             for obj, icon, content in play_chips]},
-        {"type": "custom:mushroom-title-card", "subtitle": t["settings"]},
-        {"type": "grid", "columns": 2, "square": False, "cards": grid},
+        *settings,
         {"type": "custom:mushroom-title-card", "subtitle": t["bonus"]},
         {"type": "grid", "columns": 2, "square": False, "cards": [
             {"type": "custom:mushroom-entity-card", "entity": e("bonus"), "name": t["bonus"],
@@ -437,9 +446,14 @@ def _number(entity: str, name: str, icon: str) -> dict:
             "display_mode": "buttons"}
 
 
-def _switch(entity: str, name: str) -> dict:
-    return {"type": "custom:mushroom-entity-card", "entity": entity, "name": name, "icon_color": "amber",
-            "tap_action": {"action": "toggle"}}
+def _switch(entity: str, name: str, icon: str, t: dict) -> dict:
+    """A switch as a template card: on/off in the card language (an entity card shows HA's raw state)."""
+    on, off = t["modes"]["on"], t["modes"]["off"]
+    return {"type": "custom:mushroom-template-card", "entity": entity, "primary": name,
+            "secondary": f"{{{{ '{on}' if is_state('{entity}', 'on') else '{off}' }}}}",
+            "icon": icon,
+            "icon_color": f"{{{{ 'amber' if is_state('{entity}', 'on') else 'grey' }}}}",
+            "tap_action": {"action": "toggle"}, "hold_action": {"action": "more-info"}}
 
 
 # --- YAML for the docs (stdlib only) -------------------------------------------------------------

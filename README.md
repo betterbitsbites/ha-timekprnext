@@ -279,7 +279,7 @@ ha-rbac must stay installed and enabled; it protects Home Assistant only, not ad
 
 ## Development
 
-Tests per package (Python ≥ 3.11, pytest):
+Tests per package (Python ≥ 3.10, pytest):
 
 ```sh
 (cd protocol && python -m pytest -q)
@@ -288,3 +288,9 @@ Tests per package (Python ≥ 3.11, pytest):
 ```
 
 The add-on is built by the HA Supervisor with `tk-budget/` as Docker context, so it ships a copy of `tk_protocol` in `tk-budget/vendor/`. After changing `protocol/`, run `scripts/sync-protocol.sh` (a test fails if the copy is stale).
+
+Pictures in the README: `scripts/gen-readme-images.py` draws the feature tiles (`docs/images/*.svg`); `scripts/readme-screenshots.py` takes the dashboard screenshots (`docs/images/screenshots/`) from a throwaway Home Assistant in Docker with simulated data (needs docker, ImageMagick and Chromium):
+
+```sh
+uv run --with paho-mqtt --with websocket-client --with requests --with playwright scripts/readme-screenshots.py
+```

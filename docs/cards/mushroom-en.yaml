@@ -168,7 +168,7 @@ cards:
           target:
             entity_id: button.tk_kid_a_play_minus_15
   - type: custom:mushroom-title-card
-    subtitle: Settings
+    subtitle: PC time
   - type: grid
     columns: 2
     square: false
@@ -188,33 +188,53 @@ cards:
             cycle: true
         hold_action:
           action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_weekly_total_budget
         name: min / week
         icon: mdi:calendar-clock
         display_mode: buttons
-      - type: custom:mushroom-entity-card
+        fill_container: true
+      - type: custom:mushroom-template-card
         entity: switch.tk_kid_a_daily_limit_active
-        name: Daily limit
-        icon_color: amber
+        primary: Daily limit
+        secondary: "{{ 'on' if is_state('switch.tk_kid_a_daily_limit_active', 'on') else 'off' }}"
+        icon: mdi:timer-lock-outline
+        icon_color: "{{ 'amber' if is_state('switch.tk_kid_a_daily_limit_active', 'on') else 'grey' }}"
         tap_action:
           action: toggle
+        hold_action:
+          action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_daily_total_limit
         name: min / day
         icon: mdi:clock-outline
         display_mode: buttons
-      - type: custom:mushroom-entity-card
+        fill_container: true
+      - type: custom:mushroom-template-card
         entity: switch.tk_kid_a_combined_limit_active
-        name: PC + phone
-        icon_color: amber
+        primary: PC + phone
+        secondary: "{{ 'on' if is_state('switch.tk_kid_a_combined_limit_active', 'on') else 'off' }}"
+        icon: mdi:timer-lock-outline
+        icon_color: "{{ 'amber' if is_state('switch.tk_kid_a_combined_limit_active', 'on') else 'grey' }}"
         tap_action:
           action: toggle
+        hold_action:
+          action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_daily_combined_limit
         name: min / day
         icon: mdi:clock-outline
         display_mode: buttons
+        fill_container: true
+  - type: custom:mushroom-title-card
+    subtitle: Playtime
+  - type: grid
+    columns: 2
+    square: false
+    cards:
       - type: custom:mushroom-template-card
         entity: select.tk_kid_a_play_week_mode
         primary: Weekly play
@@ -230,33 +250,53 @@ cards:
             cycle: true
         hold_action:
           action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_weekly_play_budget
         name: min / week
         icon: mdi:calendar-clock
         display_mode: buttons
-      - type: custom:mushroom-entity-card
+        fill_container: true
+      - type: custom:mushroom-template-card
         entity: switch.tk_kid_a_daily_play_active
-        name: Daily play
-        icon_color: amber
+        primary: Daily play
+        secondary: "{{ 'on' if is_state('switch.tk_kid_a_daily_play_active', 'on') else 'off' }}"
+        icon: mdi:gamepad-variant-outline
+        icon_color: "{{ 'amber' if is_state('switch.tk_kid_a_daily_play_active', 'on') else 'grey' }}"
         tap_action:
           action: toggle
+        hold_action:
+          action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_daily_play_limit
         name: min / day
         icon: mdi:clock-outline
         display_mode: buttons
-      - type: custom:mushroom-entity-card
+        fill_container: true
+  - type: custom:mushroom-title-card
+    subtitle: Day unlock
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-template-card
         entity: switch.tk_kid_a_day_unlock
-        name: Day unlock needed
-        icon_color: amber
+        primary: Day unlock needed
+        secondary: "{{ 'on' if is_state('switch.tk_kid_a_day_unlock', 'on') else 'off' }}"
+        icon: mdi:lock-clock
+        icon_color: "{{ 'amber' if is_state('switch.tk_kid_a_day_unlock', 'on') else 'grey' }}"
         tap_action:
           action: toggle
+        hold_action:
+          action: more-info
+        fill_container: true
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_day_unlock_free_min
         name: Free minutes
         icon: mdi:timer-outline
         display_mode: buttons
+        fill_container: true
       - type: custom:mushroom-entity-card
         entity: button.tk_kid_a_unlock_day
         name: Unlock day
@@ -272,15 +312,24 @@ cards:
           - condition: state
             entity: binary_sensor.tk_kid_a_day_locked
             state: "on"
+        fill_container: true
+  - type: custom:mushroom-title-card
+    subtitle: Sessions
+  - type: grid
+    columns: 2
+    square: false
+    cards:
       - type: custom:mushroom-select-card
         entity: select.tk_kid_a_time_up_action
         name: When time is up
         icon: mdi:power
+        fill_container: true
       - type: custom:mushroom-template-card
         primary: Sessions
         secondary: "{{ states('sensor.tk_kid_a_sessions') }} open"
         icon: mdi:account-multiple
         icon_color: "{{ 'blue' if states('sensor.tk_kid_a_sessions') | int(0) > 0 else 'grey' }}"
+        fill_container: true
       - type: custom:mushroom-entity-card
         entity: button.tk_kid_a_end_inactive_sessions
         name: End inactive
@@ -293,6 +342,7 @@ cards:
             entity_id: button.tk_kid_a_end_inactive_sessions
           confirmation:
             text: "End kid-a's locked sessions on all PCs?"
+        fill_container: true
       - type: custom:mushroom-entity-card
         entity: button.tk_kid_a_logout
         name: Log out everywhere
@@ -306,6 +356,7 @@ cards:
             entity_id: button.tk_kid_a_logout
           confirmation:
             text: "Log kid-a out on all PCs? Unsaved work is lost."
+        fill_container: true
   - type: custom:mushroom-title-card
     subtitle: Playtime reserve
   - type: grid

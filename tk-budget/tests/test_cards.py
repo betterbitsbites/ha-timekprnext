@@ -288,3 +288,52 @@ def test_kid_card_hides_time_and_reason_for_day_unlock(lang):
         (row,) = [r for r in rows if r.get("row", r).get("entity") == ids[obj]]
         assert row["type"] == "conditional"
         assert row["conditions"] == [{"condition": "state", "entity": ids["request_kind"], "state_not": unlock}]
+
+
+def _mushroom_sections(c):
+    """(subtitle, grid) pairs of the Mushroom card's top level: a title card followed by a grid."""
+    top = c["cards"]
+    return [(a["subtitle"], b) for a, b in zip(top, top[1:])
+            if a.get("type") == "custom:mushroom-title-card" and b.get("type") == "grid"]
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+@pytest.mark.parametrize("phone", [False, True])
+def test_mushroom_settings_come_in_separate_groups(lang, phone):
+    ids, c = build("mushroom", lang, phone)
+    t = cards.T[lang]
+    sections = _mushroom_sections(c)
+    titles = [s for s, _ in sections]
+    assert titles[:4] == [t["group_pc"], t["group_play"], t["group_unlock"], t["group_sessions"]]
+    grids = {s: g for s, g in sections}
+    in_group = lambda group, obj: any(x.get("entity", "").endswith("tk_kid_a_" + obj) for x in grids[t[group]]["cards"])
+    assert in_group("group_pc", "weekly_total_budget") and in_group("group_pc", "daily_limit_active")
+    assert in_group("group_pc", "combined_limit_active") == phone
+    assert in_group("group_play", "weekly_play_budget") and in_group("group_play", "daily_play_active")
+    assert in_group("group_unlock", "day_unlock") and in_group("group_unlock", "day_unlock_free_min")
+    assert in_group("group_sessions", "time_up_action") and in_group("group_sessions", "logout")
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_mushroom_settings_cards_fill_their_cell(lang):
+    """Each switch/mode card is as tall as the number card next to it."""
+    _, c = build("mushroom", lang, True)
+    t = cards.T[lang]
+    groups = [t["group_pc"], t["group_play"], t["group_unlock"], t["group_sessions"]]
+    for title, grid in _mushroom_sections(c):
+        if title in groups:
+            for x in grid["cards"]:
+                assert x.get("fill_container") is True, (title, x.get("entity"))
+
+
+@pytest.mark.parametrize("lang,on,off", [("en", "on", "off"), ("de", "an", "aus")])
+def test_mushroom_switches_say_on_off_in_the_card_language(lang, on, off):
+    _, c = build("mushroom", lang, False)
+    sw = next(x for x in strings_cards(c) if x.get("entity") == "switch.tk_kid_a_daily_limit_active"
+              and x.get("type") == "custom:mushroom-template-card")
+    env = jinja2.Environment()
+    for state, label, color in [("on", on, "amber"), ("off", off, "grey")]:
+        env.globals.update(is_state=lambda e, v, s=state: s == v)
+        assert env.from_string(sw["secondary"]).render() == label
+        assert env.from_string(sw["icon_color"]).render() == color
+    assert sw["tap_action"] == {"action": "toggle"}
