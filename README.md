@@ -69,6 +69,8 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, add the kid to the add-on option `dashboard_kids` ("Add to dashboard"): the dashboard "Screen time" appears in the sidebar.
 
+6. **Optional, the kid's own access** (asking for more time from their phone): set `kid_dashboard: true` in the add-on options, give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
+
 Optional: Telegram requests, Family Link phone time, playtime limits, day unlock and dashboards are described below. Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Behaviour worth knowing
