@@ -4,7 +4,7 @@ configuration:
     description: Keep /data/tk-budget.db (statistics live there and are kept with add-on backups).
   familylink:
     name: Google Family Link
-    description: Kids with a Family Link phone-time sensor (kid = Linux user name, entity = the sensor).
+    description: 'Optional, phone time from the Google Family Link integration. Add one entry per kid: kid = the Linux user name (as in the device "Screen time <kid>"), entity = the kid''s Family Link sensor with today''s screen time (Settings → Entities, search "daily_screen_time").'
   link_port:
     name: Link port (inside the add-on)
     description: Leave at 8099; change the host-side port under Network instead.
@@ -13,12 +13,13 @@ configuration:
     description: How your devices reach this add-on's remote links, e.g. http://homeassistant.local:8199. Empty = path only.
   dashboard_kids:
     name: Add to dashboard
-    description: Kids (Linux user names) that get a card on the dashboard "Screen time", created and kept current by the add-on. Manual edits on that dashboard are overwritten.
+    description: 'Kids (Linux user names, e.g. kid-a) that get a card on the dashboard "Screen time", created and kept current by the add-on. Manual edits on that dashboard are overwritten. Empty = no dashboard.'
   dashboard_style:
     name: Card style
     description: builtin = Home Assistant's own cards; mushroom = needs Mushroom (HACS).
   dashboard_language:
     name: Card language
+    description: 'Language of the cards and of the texts tk-budget publishes: en or de.'
   dashboard_title:
     name: Dashboard title
     description: Empty = "Screen time" or "Bildschirmzeit" by card language.
@@ -27,10 +28,10 @@ configuration:
     description: Also create /<kid>-tk-budget with only the kid's own card (no templates, works with ha-rbac).
   parents:
     name: Parents (Telegram)
-    description: Name and numeric Telegram user id of each parent who may answer the kid's requests. The first answer counts. HA's Telegram bot integration must be set up.
+    description: 'Optional. Name and numeric Telegram user id of each parent who may answer the kid''s requests (the id e.g. from @userinfobot in Telegram). The first answer counts. HA''s Telegram bot integration must be set up with these ids as allowed chat ids. Empty = kid requests are refused.'
   telegram_config_entry_id:
     name: Telegram bot entry
-    description: Only with several Telegram bots in Home Assistant, the config entry id of the one to use.
+    description: 'Only with several Telegram bots in Home Assistant: the config entry id of the one to use. Find it in Developer tools → Template with {{ config_entry_id(''<an entity of that bot>'') }}.'
   broker_host:
     name: MQTT broker host
     description: Leave empty to use the Mosquitto add-on.

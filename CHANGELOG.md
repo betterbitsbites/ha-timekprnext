@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.18.3
+
+Clearer explanations on the add-on's Configuration tab (English and German): where to find the Family Link sensor and the Telegram ids, what "Card language" changes, what an empty option means. Nothing else changes.
+
 ## Add-on 0.18.2
 
 The Mushroom parents' card groups its settings under "PC time", "Playtime", "Day unlock" and "Sessions", and each switch is as tall as the number next to it. Switches read "on"/"off" ("an"/"aus") in the card language. The add-on's dashboard updates itself; copy the Mushroom card again if you use it elsewhere.

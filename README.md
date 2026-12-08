@@ -98,14 +98,23 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
 ### 2. tk-budget add-on
 
 1. HA → Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`.
-2. Install **tk-budget**, set the options:
-   - `db_path`: keep `/data/tk-budget.db` (statistics live there and are kept with add-on backups)
-   - `familylink`: optional, kids with a Google Family Link sensor (see Phone time from Google Family Link)
-   - `link_base_url`: how your devices reach the add-on's redirect links, default `http://homeassistant.local:8199` (see Presence and remote links)
-   - `dashboard_kids` ("Add to dashboard"), `dashboard_style`, `dashboard_language`, `dashboard_title`: optional, the add-on's own dashboard (see Dashboard)
-   - `kid_dashboard`: optional, one dashboard per kid with only the kid's card (see Kid access with ha-rbac)
-   - `parents`, `telegram_config_entry_id`: optional, who answers the kid's requests in Telegram (see Playtime reserve, computer time and requests)
-   - `broker_host` / `broker_port` / `broker_user` / `broker_password`: leave empty; only to use a broker other than the Mosquitto add-on
+2. Install **tk-budget**. Its options are on the add-on's **Configuration** tab (each with a short explanation there); all are optional, the add-on starts with the defaults. To see the empty optional ones, switch on "Show unused optional configuration options".
+
+   | Option (Configuration tab) | Key | What it does |
+   |---|---|---|
+   | Database | `db_path` | Where the statistics are kept. Leave `/data/tk-budget.db`; it is part of add-on backups. |
+   | Google Family Link | `familylink` | Phone time per kid, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
+   | Link port (inside the add-on) | `link_port` | Leave at 8099. To use another port, change the host side under **Network**. |
+   | Link address | `link_base_url` | How your devices reach the remote-desktop links, default `http://homeassistant.local:8199`, see [Presence and remote links](#presence-and-remote-links). |
+   | Add to dashboard | `dashboard_kids` | Kids that get a card on the dashboard "Screen time", which the add-on creates and keeps current, see [Dashboard](#dashboard). Empty = no dashboard. |
+   | Card style | `dashboard_style` | `builtin` (Home Assistant's own cards) or `mushroom` (needs Mushroom from HACS). |
+   | Card language | `dashboard_language` | `en` or `de`, for the cards and the texts tk-budget publishes (e.g. "50 min left today"). |
+   | Dashboard title | `dashboard_title` | Empty = "Screen time" / "Bildschirmzeit". |
+   | Dashboard per kid | `kid_dashboard` | Also a dashboard `/<kid-user>-tk-budget` with only the kid's card, for the kid's own login, see [Kid access with ha-rbac](#kid-access-with-ha-rbac). |
+   | Parents (Telegram) | `parents` | Name and numeric Telegram user id of each parent who answers the kid's requests, see [Playtime reserve, computer time and requests](#playtime-reserve-computer-time-and-requests). Empty = requests are refused. |
+   | Telegram bot entry | `telegram_config_entry_id` | Only with several Telegram bots in HA: which one to use. |
+   | MQTT broker host / port / user / password | `broker_*` | Leave empty: the add-on gets the Mosquitto add-on's login by itself. Only for another broker. |
+
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail.
 4. For each kid: set a limit and turn on its switch.
 
@@ -193,7 +202,11 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 ### Phone time from Google Family Link (optional)
 
 1. Install the HACS integration "Google Family Link" (github.com/noiwid/HAFamilyLink) and its authentication add-on, and make sure it provides a daily screen-time sensor for the child.
-2. Map the kid to that sensor in the tk-budget options:
+2. Map the kid to that sensor: add-on **tk-budget** → **Configuration** → **Google Family Link** → **Add**. *kid* is the Linux user name (as in the device "Screen time <kid-user>"), *entity* the kid's Family Link sensor with today's screen time (Settings → Entities, search `daily_screen_time`). Save; the add-on restarts. One entry per kid:
+
+   <img src="docs/images/screenshots/option-familylink.png" width="100%" alt="Add-on configuration, option Google Family Link with one entry: kid-a and its daily screen time sensor">
+
+   The same in YAML (⋮ → Edit in YAML):
 
    ```yaml
    familylink:
