@@ -776,9 +776,13 @@ class BudgetService:
     def connect_url(self, kid: str, host: str) -> str | None:
         """Remote-connect URL the agent published for a logged-in kid on an online host, else None."""
         s = self._sessions.get((host, kid))
-        if s is None or host in self._offline or s.count == 0 or not s.connect:
+        if not self._remote_on() or s is None or host in self._offline or s.count == 0 or not s.connect:
             return None
         return s.connect
+
+    def _remote_on(self) -> bool:
+        """Add-on option experimental.remote_connect: without it no link and no connect URL anywhere."""
+        return bool(self._features.get("remote_connect"))
 
     # --- publishing -----------------------------------------------------------
 
@@ -846,8 +850,10 @@ class BudgetService:
         return False
 
     def _where(self, kid: str, live: dict[str, Sessions]) -> list[dict]:
-        return [{"host": h, "state": s.state, "kind": s.kind, "connect": s.connect,
-                 "link": f"{self._link_base}/connect/{kid}/{h}" if s.connect else "", "playing": s.playing}
+        remote = self._remote_on()
+        return [{"host": h, "state": s.state, "kind": s.kind, "connect": s.connect if remote else "",
+                 "link": f"{self._link_base}/connect/{kid}/{h}" if remote and s.connect else "",
+                 "playing": s.playing}
                 for h, s in sorted(live.items()) if s.count > 0]
 
     @staticmethod

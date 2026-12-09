@@ -23,7 +23,7 @@ def env(tmp_path):
     store.set_setting(KID, "weekly_total_min", "600")
     store.set_setting(KID, "limit_active", "ON")
     clock = FixedClock(MONDAY)
-    svc = BudgetService(bus, store, clock)
+    svc = BudgetService(bus, store, clock, features={"remote_connect": True})
     svc.start()
     return bus, store, clock, svc
 
@@ -963,6 +963,21 @@ def test_connect_url(env):
     assert svc.connect_url(KID, "pc1") is None
 
 
+def test_where_without_links_when_remote_off(tmp_path):
+    bus, _ = start_with(tmp_path)
+    report(bus, "pc1", 60)
+    presence(bus, "pc1", connect="rdp://full%20address=s:pc1.lan")
+    where = state(bus)["where"]
+    assert where[0]["host"] == "pc1" and where[0]["connect"] == "" and where[0]["link"] == ""
+
+
+def test_connect_url_none_when_remote_off(tmp_path):
+    bus, svc = start_with(tmp_path)
+    report(bus, "pc1", 60)
+    presence(bus, "pc1", connect="vnc://pc1.lan:5900")
+    assert svc.connect_url(KID, "pc1") is None
+
+
 def test_malformed_ack_ignored(env):
     bus, *_ = env
     report(bus, "pc1", 60)
@@ -1187,7 +1202,8 @@ def test_link_with_base_url(tmp_path):
     bus = InMemoryBus()
     store = Store(str(tmp_path / "db.sqlite"))
     store.add_kid(KID)
-    svc = BudgetService(bus, store, FixedClock(MONDAY), link_base="http://homeassistant.local:8199")
+    svc = BudgetService(bus, store, FixedClock(MONDAY), link_base="http://homeassistant.local:8199",
+                        features={"remote_connect": True})
     svc.start()
     report(bus, "pc1", 60)
     presence(bus, "pc1", connect="rdp://pc1.lan")
