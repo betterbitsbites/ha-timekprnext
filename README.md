@@ -162,7 +162,7 @@ Leave allowed hours unrestricted unless you mean it. For play limits also set th
 
 | Option | Meaning |
 |---|---|
-| `--kid NAME` | a Linux account to limit (repeatable); asked if not given |
+| `--kid NAME` | a Linux account to limit (repeatable); asked if not given, with the last choice as the default (first run: the non-admin accounts timekpr knows) |
 | `--create-kid` | create kid accounts that do not exist yet without asking |
 | `--allow-admin-kid` | accept an administrator account (wheel/sudo/admin) as a kid; otherwise refused with `--yes` and asked without |
 | `--minecraft` / `--no-minecraft` | count Minecraft (Java edition and its launchers) as PlayTime, or do not ask |

@@ -352,14 +352,40 @@ ensure_kid() {
     fi
 }
 
+KIDS_FILE_REL="var/lib/tk-agent/setup-kids"
+
+# The suggestion for "which accounts": the last choice (accounts that still exist), else the accounts
+# timekpr already knows that are not administrators.
+default_kids() {
+    local f="$ROOT/$KIDS_FILE_REL" k out=()
+    if [[ -s "$f" ]]; then
+        for k in $(cat "$f"); do
+            valid_kid "$k" && getent passwd "$k" >/dev/null && out+=("$k")
+        done
+    fi
+    if [[ ${#out[@]} -eq 0 ]]; then
+        for k in $(timekpr_users); do
+            valid_kid "$k" && ! is_admin "$k" && out+=("$k")
+        done
+    fi
+    echo "${out[*]}"
+}
+
+save_kids() {
+    local f="$ROOT/$KIDS_FILE_REL"
+    mkdir -p "$(dirname "$f")" && printf '%s\n' "${KIDS[*]}" > "$f"
+}
+
 choose_kids() {
     head1 "Kids"
     local wanted=() k picked=()
     if [[ ${#KIDS[@]} -eq 0 ]]; then
         list_candidates
-        local line=""
-        read -r -p "Which accounts should timekpr limit (names separated by spaces)? " line || line=""
-        read -r -a wanted <<< "$line"
+        local line="" def
+        def="$(default_kids)"
+        printf 'Which accounts should timekpr limit (names separated by spaces)%s? ' "${def:+ [$def]}" >&2
+        read -r line || line=""
+        read -r -a wanted <<< "${line:-$def}"
     else
         wanted=("${KIDS[@]}")
     fi
@@ -388,6 +414,7 @@ choose_kids() {
         return 1
     fi
     ok "kids: ${KIDS[*]}"
+    save_kids
     local others="" u
     for u in $(timekpr_users); do
         [[ " ${KIDS[*]} " == *" $u "* ]] || others+=" $u"

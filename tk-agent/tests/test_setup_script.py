@@ -751,3 +751,48 @@ def test_agent_unit_reaches_the_kids_session():
     # ProtectHome makes /run/user read-only or hides it, also for a kid's runtime dir mounted at a later
     # login (seen on Plasma 6: mktemp in /run/user/<uid> failed); PrivateTmp hides /tmp/.X11-unix
     assert "ProtectHome=" not in unit and "PrivateTmp=" not in unit
+
+
+# --- last choice of kids as the default ---------------------------------------------------------------
+
+def kids_file(tmp_path):
+    return tmp_path / "root/var/lib/tk-agent/setup-kids"
+
+
+def two_accounts(tmp_path):
+    users(tmp_path, [PARENT_LINE, KID_LINE, "kid_b:x:1002:1002::/home/kid_b:/bin/bash"], admins=["parent"])
+    stub(tmp_path, "timekpra", 'echo "2 users in total:"; echo parent; echo kid-a')
+
+
+def test_enter_takes_the_last_choice_and_it_is_saved(tmp_path):
+    two_accounts(tmp_path)
+    f = kids_file(tmp_path)
+    f.parent.mkdir(parents=True)
+    f.write_text("kid_b kid-a\n")
+    p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="\n")
+    assert "kids=kid_b kid-a" in p.stdout, p.stdout + p.stderr
+    assert "[kid_b kid-a]" in p.stderr  # shown in the question
+
+
+def test_first_run_suggests_timekpr_users_that_are_not_admins(tmp_path):
+    two_accounts(tmp_path)
+    p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="\n")
+    assert "kids=kid-a" in p.stdout and "[kid-a]" in p.stderr
+    assert kids_file(tmp_path).read_text() == "kid-a\n"
+
+
+def test_typed_names_override_and_are_saved(tmp_path):
+    two_accounts(tmp_path)
+    kids_file(tmp_path).parent.mkdir(parents=True)
+    kids_file(tmp_path).write_text("kid-a\n")
+    p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="kid_b\n")
+    assert "kids=kid_b" in p.stdout
+    assert kids_file(tmp_path).read_text() == "kid_b\n"
+
+
+def test_saved_names_that_are_gone_are_not_suggested(tmp_path):
+    two_accounts(tmp_path)
+    kids_file(tmp_path).parent.mkdir(parents=True)
+    kids_file(tmp_path).write_text("old-kid kid-a\n")
+    p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="\n")
+    assert "kids=kid-a" in p.stdout and "[kid-a]" in p.stderr and "old-kid" not in p.stderr
