@@ -756,11 +756,12 @@ PKG_SHA = hashlib.sha256(PKG_BYTES.encode()).hexdigest()
 
 
 def rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", family="debian", direct="Y", sha=PKG_SHA,
-       unit=True, **kw):
+       unit=True, password_says="Done!", **kw):
     for name in ("apt-get", "dnf", "pacman", "systemctl", "modprobe", "sleep"):
         stub(tmp_path, name)
     stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
-    stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; true')
+    stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; '
+                               f'[[ "$1" == --password ]] && echo "{password_says}"; true')
     if unit:
         (tmp_path / "root/etc/systemd/system").mkdir(parents=True, exist_ok=True)
         (tmp_path / "root/etc/systemd/system/rustdesk.service").write_text("[Service]\n")
@@ -853,6 +854,14 @@ def test_rustdesk_rerun_keeps_package_and_password(tmp_path):
     assert not [c for c in log if "--password" in c]
     assert not [c for c in log if c.startswith(("curl", "apt-get install"))]
     assert "rustdesk --option allow-drm-capture Y" in log
+
+
+def test_rustdesk_password_not_confirmed_fails(tmp_path):
+    p = rd(tmp_path, password_says="Installation and administrative privileges required!",
+           env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "password set" not in p.stdout
+    assert "[FAIL]" in p.stdout and "administrative privileges required" in p.stdout and "rc=0" in p.stdout
+    assert "rdpw1234" not in p.stdout + p.stderr
 
 
 def test_rustdesk_fresh_without_password_fails_softly(tmp_path):

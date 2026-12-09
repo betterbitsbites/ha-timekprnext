@@ -173,7 +173,7 @@ def test_probe_cached_then_rechecked():
 
     probe = RustdeskProbe(21118, connect=connect, now=lambda: t[0])
     assert probe.available() is True
-    t[0], up[0] = 59.0, False
+    t[0], up[0] = 4.9, False  # one probe serves all kids of one tick
     assert probe.available() is True and tries == [21118]
-    t[0] = 60.0
+    t[0] = 5.0  # the next tick (>= 30 s later) probes again: the link follows within one tick
     assert probe.available() is False and tries == [21118, 21118]

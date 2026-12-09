@@ -974,10 +974,17 @@ set_up_rustdesk() {
         echo
     fi
     if [[ -n "$pw" ]]; then
-        if rustdesk --password "$pw" >/dev/null 2>&1; then
+        # rustdesk exits 0 whether or not it took the password; only "Done!" means it did
+        local said="" i
+        for i in 1 2 3 4 5; do
+            said="$(rustdesk --password "$pw" 2>&1 | tr -d '\r' | tail -1)"
+            [[ "$said" == *Done!* ]] && break
+            sleep 1
+        done
+        if [[ "$said" == *Done!* ]]; then
             ok "RustDesk: password set"
         else
-            fail "RustDesk: the password could not be set (run: sudo rustdesk --password <password>)"
+            fail "RustDesk: the password was not taken (${said:-no answer}); run: sudo rustdesk --password <password>"
         fi
     elif [[ "$installed" == 0 ]]; then
         fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: sudo rustdesk --password <password>)"

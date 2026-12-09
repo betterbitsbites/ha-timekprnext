@@ -100,9 +100,10 @@ def _tcp_open(port: int) -> bool:
 
 
 class RustdeskProbe:
-    """Whether RustDesk's direct IP access answers on this PC; checked at most once a minute."""
+    """Whether RustDesk's direct IP access answers on this PC; checked once per tick (the short TTL
+    lets the kids of one tick share a probe), so the link follows within one report interval."""
 
-    TTL_S = 60.0
+    TTL_S = 5.0
 
     def __init__(self, port: int, connect: Callable[[int], bool] = _tcp_open,
                  now: Callable[[], float] = time.monotonic) -> None:
