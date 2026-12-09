@@ -198,3 +198,40 @@ def test_start_telegram_needs_parents_and_token():
     assert start_telegram({"parents": [], "telegram_config_entry_id": None}, {"SUPERVISOR_TOKEN": "t"}, Svc()) is None
     assert start_telegram({"parents": [{"name": "A", "telegram_id": 1}], "telegram_config_entry_id": None},
                           {}, Svc()) is None
+
+
+EXPERIMENTAL_KEYS = ["remote_connect", "end_sessions", "screenshot", "screenshot_notify_kid"]
+
+
+def _experimental(tmp_path, raw):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({} if raw is ... else {"experimental": raw}))
+    return load_options(str(p))["experimental"]
+
+
+def test_experimental_defaults_when_missing(tmp_path):
+    off = {"remote_connect": False, "end_sessions": False, "screenshot": False, "screenshot_notify_kid": True}
+    assert _experimental(tmp_path, ...) == off
+    assert _experimental(tmp_path, None) == off
+
+
+def test_experimental_only_true_counts(tmp_path):
+    got = _experimental(tmp_path, {"remote_connect": True, "end_sessions": "yes", "screenshot": 1,
+                                   "screenshot_notify_kid": False})
+    assert got == {"remote_connect": True, "end_sessions": False, "screenshot": False,
+                   "screenshot_notify_kid": False}
+
+
+def test_config_yaml_experimental():
+    from pathlib import Path
+
+    import yaml
+    root = Path(__file__).resolve().parents[1]
+    cfg = yaml.safe_load((root / "config.yaml").read_text())
+    assert cfg["options"]["experimental"] == {"remote_connect": False, "end_sessions": False,
+                                              "screenshot": False, "screenshot_notify_kid": True}
+    assert cfg["schema"]["experimental"] == {k: "bool" for k in EXPERIMENTAL_KEYS}
+    for lang in ("en", "de"):
+        tr = yaml.safe_load((root / "translations" / f"{lang}.yaml").read_text())["configuration"]["experimental"]
+        assert tr["name"] and tr["description"]
+        assert all(tr["fields"][k]["name"] and tr["fields"][k]["description"] for k in EXPERIMENTAL_KEYS)

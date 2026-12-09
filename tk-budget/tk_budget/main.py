@@ -57,7 +57,22 @@ def load_options(path: str) -> dict:
         "kid_dashboard": opts.get("kid_dashboard") is True,
         "parents": _load_parents(opts.get("parents")),
         "telegram_config_entry_id": _blank_to_none(opts.get("telegram_config_entry_id")),
+        "experimental": _load_experimental(opts.get("experimental")),
     }
+
+
+EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screenshot": False,
+                         "screenshot_notify_kid": True}
+
+
+def _load_experimental(raw: object) -> dict[str, bool]:
+    """Switches of the option section "experimental": a feature is on only for a real True; the kid's
+    screenshot notification is off only for a real False. Missing section (options from before
+    0.19.0): all features off."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {k: raw.get(k) is True for k in EXPERIMENTAL_DEFAULTS}
+    out["screenshot_notify_kid"] = raw.get("screenshot_notify_kid") is not False
+    return out
 
 
 def _load_parents(raw: object) -> list[dict]:

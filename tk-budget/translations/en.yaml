@@ -32,6 +32,22 @@ configuration:
   telegram_config_entry_id:
     name: Telegram bot entry
     description: 'Only with several Telegram bots in Home Assistant: the config entry id of the one to use. Find it in Developer tools → Template with {{ config_entry_id(''<an entity of that bot>'') }}.'
+  experimental:
+    name: Experimental
+    description: Features that reach into the kid's PC. Each one is off by default and then not visible anywhere; switched on, it appears in the card "Experimental" on the parents' dashboard (never on the kid's).
+    fields:
+      remote_connect:
+        name: Remote connect links
+        description: Links to open the kid's desktop remotely (RDP/VNC, set up on the PC in /etc/tk-agent.conf).
+      end_sessions:
+        name: End sessions
+        description: Buttons "End inactive" and "Log out everywhere". Logging out loses unsaved work.
+      screenshot:
+        name: Screenshot on demand
+        description: One picture of the kid's screen per button press, nothing stored. Needs tk-agent 0.6.0 or later (coming with the next update).
+      screenshot_notify_kid:
+        name: Tell the kid about a screenshot
+        description: The kid gets a desktop notification after each screenshot. Off = no notification.
   broker_host:
     name: MQTT broker host
     description: Leave empty to use the Mosquitto add-on.

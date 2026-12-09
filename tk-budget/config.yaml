@@ -32,6 +32,11 @@ options:
   dashboard_language: en
   kid_dashboard: false
   parents: []
+  experimental:
+    remote_connect: false
+    end_sessions: false
+    screenshot: false
+    screenshot_notify_kid: true
 schema:
   db_path: str
   # Port the redirect server listens on inside the add-on. Leave it at 8099; to use another port on
@@ -62,6 +67,13 @@ schema:
   familylink:
     - kid: str
       entity: str
+  # Features that reach into the kid's PC; each off = not visible anywhere. Option names only:
+  # entities and topics never say "experimental", so a feature can leave this section later.
+  experimental:
+    remote_connect: bool
+    end_sessions: bool
+    screenshot: bool
+    screenshot_notify_kid: bool
   # Only to use a broker other than the Mosquitto add-on:
   broker_host: str?
   broker_port: port?

@@ -32,6 +32,22 @@ configuration:
   telegram_config_entry_id:
     name: Telegram-Bot-Eintrag
     description: 'Nur bei mehreren Telegram-Bots in Home Assistant: die Config-Entry-ID des zu nutzenden Bots. Zu finden unter Entwicklerwerkzeuge → Template mit {{ config_entry_id(''<eine Entität dieses Bots>'') }}.'
+  experimental:
+    name: Experimentell
+    description: Funktionen, die in den PC des Kindes eingreifen. Jede ist standardmäßig aus und dann nirgends sichtbar; eingeschaltet erscheint sie in der Karte „Experimentell“ im Eltern-Dashboard (nie beim Kind).
+    fields:
+      remote_connect:
+        name: Aufschalt-Links
+        description: Links, um den Desktop des Kindes aus der Ferne zu öffnen (RDP/VNC, auf dem PC in /etc/tk-agent.conf eingerichtet).
+      end_sessions:
+        name: Sitzungen beenden
+        description: Knöpfe „Inaktive beenden“ und „Überall abmelden“. Abmelden verwirft ungespeicherte Arbeit.
+      screenshot:
+        name: Bildschirmfoto auf Anforderung
+        description: Ein Bild vom Bildschirm des Kindes pro Knopfdruck, nichts wird gespeichert. Braucht tk-agent 0.6.0 oder neuer (kommt mit dem nächsten Update).
+      screenshot_notify_kid:
+        name: Kind über Bildschirmfoto informieren
+        description: Das Kind bekommt nach jedem Bildschirmfoto eine Desktop-Benachrichtigung. Aus = keine Benachrichtigung.
   broker_host:
     name: MQTT-Broker
     description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.
