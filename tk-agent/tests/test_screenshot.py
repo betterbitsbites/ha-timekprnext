@@ -62,6 +62,7 @@ def have(*names):
 
 
 @pytest.mark.parametrize("desk,typ,tools,want", [
+    ("plasma", "wayland", ("spectacle",), "spectacle"),  # logind Desktop on CachyOS (plasma-login-manager)
     ("KDE", "wayland", ("spectacle",), "spectacle"),
     ("KDE", "x11", ("spectacle", "import"), "spectacle"),
     ("Openbox", "x11", ("import",), "import"),

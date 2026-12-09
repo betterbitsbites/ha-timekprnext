@@ -157,7 +157,7 @@ def choose_tool(env: dict[str, str], session_type: str,
                 which: Callable[[str], str | None] = shutil.which) -> list[str] | str:
     """argv with `{out}` for the picture file, or a reason (`unsupported_desktop`, `tool_missing`)."""
     desk = env.get("XDG_CURRENT_DESKTOP", "").lower()
-    if "kde" in desk:
+    if "kde" in desk or "plasma" in desk:  # logind says "KDE", or "plasma" (e.g. CachyOS)
         argv = ["spectacle", "-b", "-i", "-n", "-f", "-o", "{out}"]  # -i: not the kid's open spectacle
     elif session_type == "x11":
         argv = ["import", "-window", "root", "{out}"]
