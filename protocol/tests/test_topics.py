@@ -41,3 +41,14 @@ def test_parse_status_topic():
     assert topics.parse_status_topic("timekpr//status") is None
     assert topics.parse_status_topic("timekpr/pc1/kid-a/status") is None
     assert topics.parse_status_topic("other/pc1/status") is None
+
+
+def test_screenshot_topics():
+    assert topics.screenshot_take("pc1", "kid-a") == "timekpr/pc1/kid-a/screenshot/take"
+    assert topics.screenshot("pc1", "kid-a") == "timekpr/pc1/kid-a/screenshot"
+    assert topics.screenshot_image("kid-a") == "timekpr/kid-a/screenshot/image"
+    assert topics.screenshot_status("kid-a") == "timekpr/kid-a/screenshot/status"
+    assert topics.parse_screenshot_topic("timekpr/pc1/kid-a/screenshot") == ("pc1", "kid-a")
+    assert topics.parse_screenshot_topic("timekpr/pc1/kid-a/screenshot/take") is None
+    assert topics.parse_screenshot_topic("other/pc1/kid-a/screenshot") is None
+    assert topics.parse_screenshot_topic("timekpr//kid-a/screenshot") is None

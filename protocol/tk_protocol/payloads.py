@@ -12,8 +12,9 @@ if TYPE_CHECKING:  # typing.Self is Python 3.11+; Ubuntu 22.04 ships 3.10
     from typing import Self
 
 EventType = Literal["time_low", "time_up", "login", "logout"]
-CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout"]
+CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout", "screenshot"]
 ActionOp = Literal["end_inactive", "logout"]
+ScreenshotReason = Literal["", "no_session", "locked", "unsupported_desktop", "tool_missing", "failed"]
 
 
 class _Payload:
@@ -151,3 +152,21 @@ class Sessions(_Payload):
 class Action(_Payload):
     op: ActionOp
     ts: str
+
+
+@dataclass(frozen=True)
+class Screenshot(_Payload):
+    """A parent asks for one screenshot; `notify` is the text the kid sees ("" = no notification)."""
+
+    ts: str
+    notify: str = ""
+
+
+@dataclass(frozen=True)
+class ScreenshotResult(_Payload):
+    """The agent's answer: `image` is a base64 JPEG when `ok`, else `reason` says why not."""
+
+    ts: str
+    ok: bool
+    reason: ScreenshotReason = ""
+    image: str = ""

@@ -77,3 +77,32 @@ def parse_usage_topic(topic: str) -> tuple[str, str] | None:
     if not parts[1] or not parts[2]:
         return None
     return parts[1], parts[2]
+
+
+def screenshot_take(host: str, kid: str) -> str:
+    """Request for one screenshot of the kid's screen on that host (never retained)."""
+    return f"{PREFIX}/{host}/{kid}/screenshot/take"
+
+
+def screenshot(host: str, kid: str) -> str:
+    """The agent's answer to a screenshot request (never retained)."""
+    return f"{PREFIX}/{host}/{kid}/screenshot"
+
+
+def screenshot_image(kid: str) -> str:
+    """The picture for HA's image entity, base64 (never retained)."""
+    return f"{PREFIX}/{kid}/screenshot/image"
+
+
+def screenshot_status(kid: str) -> str:
+    return f"{PREFIX}/{kid}/screenshot/status"
+
+
+def parse_screenshot_topic(topic: str) -> tuple[str, str] | None:
+    """Return (host, kid) for a screenshot result topic, else None."""
+    parts = topic.split("/")
+    if len(parts) != 4 or parts[0] != PREFIX or parts[3] != "screenshot":
+        return None
+    if not parts[1] or not parts[2]:
+        return None
+    return parts[1], parts[2]

@@ -143,3 +143,17 @@ def test_action_roundtrip_and_rejects_bad_op():
     assert Action.from_json(a.to_json()) == a
     with pytest.raises(ValueError):
         Action.from_json('{"op":"shutdown","ts":"x"}')
+
+
+def test_screenshot_payloads():
+    from tk_protocol.payloads import Screenshot, ScreenshotResult
+    s = Screenshot(ts="2026-12-09T18:00:00", notify="")
+    assert Screenshot.from_json(s.to_json()) == s
+    assert Screenshot.from_json('{"ts": "x"}') == Screenshot(ts="x")
+    r = ScreenshotResult(ts="x", ok=True, image="aGk=")
+    assert ScreenshotResult.from_json(r.to_json()) == r
+    r = ScreenshotResult(ts="x", ok=False, reason="locked")
+    assert ScreenshotResult.from_json(r.to_json()) == r
+    with pytest.raises(ValueError):
+        ScreenshotResult.from_json('{"ts": "x", "ok": false, "reason": "bogus"}')
+    assert Cmd.from_json(Cmd(op="screenshot").to_json()) == Cmd(op="screenshot")
