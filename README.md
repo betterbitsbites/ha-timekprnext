@@ -116,7 +116,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    | Experimental | `experimental` | Switches for remote connect links, ending sessions and (coming) screenshots, all off by default, see [Experimental features](#experimental-features). |
    | MQTT broker host / port / user / password | `broker_*` | Leave empty: the add-on gets the Mosquitto add-on's login by itself. Only for another broker. |
 
-3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail.
+3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail. The buttons that end sessions sit on a second device, "Screen time <user> · Parents", and only with the switch End sessions under [Experimental features](#experimental-features).
 4. For each kid: set a limit and turn on its switch.
 
 ### 3. tk-agent on each PC

@@ -194,7 +194,7 @@ def dashboards():
         a.append(t(54, y + 10, n, 12, MUTED) + bar(140, y, 196, f, c, h=10))
     a.append(rect(372, 168, 192, 96, PANEL, r=14, stroke=LINE))
     a.append(f'<circle cx="394" cy="198" r="5" fill="{GREEN}"/>' + t(406, 203, "pc1: active (Wayland)", 12.5, TEXT))
-    a.append(rect(392, 218, 152, 30, "#12324a", r=8) + t(468, 238, "connect via RDP", 13, BLUE, 650, "middle"))
+    a.append(rect(392, 218, 152, 30, "#12324a", r=8) + t(468, 238, "playing: Minecraft", 13, BLUE, 650, "middle"))
     a.append(rect(372, 276, 192, 96, PANEL, r=14, stroke=LINE))
     a.append(t(390, 302, "Kid’s own card", 13.5, TEXT, 650))
     a.append(t(390, 322, "no templates,", 12.5, DIM) + t(390, 340, "works with ha-rbac", 12.5, DIM))
@@ -202,7 +202,7 @@ def dashboards():
              f'<circle cx="468" cy="353" r="7" fill="{TEXT}"/>')
     return tile("Made for Home Assistant",
                 ["Dashboards kept current by the add-on, a safe",
-                 "card for the kid, one-tap remote connect."], "\n".join(a), BLUE)
+                 "card for the kid, where the kid is logged in."], "\n".join(a), BLUE)
 
 
 def hero():

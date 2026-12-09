@@ -311,7 +311,7 @@ def _row_if(cond_entity: str, state: str, entity: str, name: str, negate: bool =
 # --- Mushroom -----------------------------------------------------------------------------------
 
 def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
-    rest, play, presence = e("remaining_total"), e("remaining_play"), e("presence")
+    rest, play = e("remaining_total"), e("remaining_play")
     chips: list = [
         {"type": "conditional", "conditions": [{"entity": e("applying"), "state": "on"}],
          "chip": {"type": "template", "icon": "mdi:timer-sand", "icon_color": "amber", "content": t["applying"]}},
