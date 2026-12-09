@@ -979,8 +979,10 @@ set_up_rustdesk() {
     mkdir -p "$ROOT/etc/modules-load.d"
     printf 'uinput\n' > "$ROOT/etc/modules-load.d/uinput.conf"  # mouse and keyboard on Wayland
     modprobe uinput || info "uinput could not be loaded now; it is loaded at the next boot"
-    info "starting the service rustdesk, then switching on direct access and DRM capture (up to 10 s each)"
-    if ! { systemctl daemon-reload && systemctl enable --now rustdesk; }; then
+    info "(re)starting the service rustdesk, then switching on direct access and DRM capture (up to 10 s each)"
+    # restart, not --now: after an install or update the old, deleted binary may still run, and
+    # RustDesk then refuses the password ("Failed to canonicalize peer executable path ... (deleted)")
+    if ! { systemctl daemon-reload && systemctl enable rustdesk && systemctl restart rustdesk; }; then
         fail "RustDesk: the service did not start (journalctl -u rustdesk)"
         return 1
     fi

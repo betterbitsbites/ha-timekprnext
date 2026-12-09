@@ -801,7 +801,8 @@ def test_rustdesk_installs_the_release_package_and_configures(tmp_path, family, 
     log = calls(tmp_path)
     assert install in log
     assert "modprobe uinput" in log
-    assert log.index("systemctl enable --now rustdesk") < log.index("rustdesk --option direct-server Y")
+    assert log.index("systemctl enable rustdesk") < log.index("systemctl restart rustdesk") \
+        < log.index("rustdesk --option direct-server Y")  # restart: a replaced binary must not keep running
     assert "rustdesk --option allow-drm-capture Y" in log
     assert "rustdesk --password rdpw1234" in log
     assert (tmp_path / "root/etc/modules-load.d/uinput.conf").read_text() == "uinput\n"
@@ -850,7 +851,7 @@ def test_rustdesk_unit_installed_when_the_package_did_not(tmp_path):
     unit = (tmp_path / "root/etc/systemd/system/rustdesk.service").read_text()
     assert "ExecStop=/usr/bin/pkill" in unit, p.stdout
     log = calls(tmp_path)
-    assert log.index("systemctl daemon-reload") < log.index("systemctl enable --now rustdesk")
+    assert log.index("systemctl daemon-reload") < log.index("systemctl restart rustdesk")
 
 
 def test_rustdesk_bad_checksum_installs_nothing(tmp_path):
