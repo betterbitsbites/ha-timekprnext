@@ -615,6 +615,110 @@ def test_kid_unknown_to_timekpr_fails(tmp_path):
     assert not [c for c in calls(tmp_path) if c.startswith("timekpra --settimelimitweek")]
 
 
+# --- remote access ------------------------------------------------------------------------------------
+
+def sessions(tmp_path, x11=True, plasma=False):
+    root = tmp_path / "root/usr/share"
+    if x11:
+        (root / "xsessions").mkdir(parents=True, exist_ok=True)
+        (root / "xsessions/openbox.desktop").write_text("[Desktop Entry]\n")
+    if plasma:
+        (root / "wayland-sessions").mkdir(parents=True, exist_ok=True)
+        (root / "wayland-sessions/plasma.desktop").write_text("[Desktop Entry]\n")
+
+
+def remote(tmp_path, code="REMOTE=yes; set_up_remote", **kw):
+    stub(tmp_path, "apt-get")
+    stub(tmp_path, "systemctl")
+    return call(tmp_path, f'FAMILY=debian; {code}; echo "rc=$ESSENTIAL_FAILED remote=$REMOTE_DONE"', **kw)
+
+
+def test_remote_options(tmp_path):
+    p = call(tmp_path, 'parse_args --remote; echo "r=$REMOTE"; REMOTE=ask; parse_args --no-remote; echo "r=$REMOTE"')
+    assert "r=yes" in p.stdout and "r=no" in p.stdout
+
+
+def test_remote_off_with_yes(tmp_path):
+    sessions(tmp_path)
+    p = remote(tmp_path, "YES=1; set_up_remote")
+    assert calls(tmp_path) == [] and "remote=0" in p.stdout
+
+
+def test_remote_asked_default_no(tmp_path):
+    sessions(tmp_path)
+    remote(tmp_path, "set_up_remote", stdin="\n")
+    assert calls(tmp_path) == []
+
+
+def test_remote_x11_vnc_service(tmp_path):
+    sessions(tmp_path)
+    p = remote(tmp_path, env={"TK_VNC_PASSWORD": "vncpw123"})
+    assert "rc=0 remote=1" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert "apt-get install -y x11vnc" in log
+    assert log.index("systemctl daemon-reload") < log.index("systemctl enable --now tk-x11vnc@0")
+    pw = tmp_path / "root/etc/tk-x11vnc.passwd"
+    assert pw.read_text() == "vncpw123\n" and oct(pw.stat().st_mode & 0o777) == "0o600"
+    unit = (tmp_path / "root/etc/systemd/system/tk-x11vnc@.service").read_text()
+    for s in ("-display :%i", "-auth guess", "-rfbport 590%i", "-passwdfile /etc/tk-x11vnc.passwd", "-forever",
+              "Restart=always", "WantedBy=graphical.target"):
+        assert s in unit, s
+    assert "vncpw123" not in p.stdout + p.stderr + "\n".join(log)
+
+
+def test_remote_x11_yes_without_password_fails_softly(tmp_path):
+    sessions(tmp_path)
+    p = remote(tmp_path, "YES=1; REMOTE=yes; set_up_remote")
+    assert "[FAIL]" in p.stdout and "TK_VNC_PASSWORD" in p.stdout and "rc=0 remote=0" in p.stdout
+    assert not [c for c in calls(tmp_path) if "x11vnc" in c]
+
+
+def test_remote_x11_keeps_existing_password(tmp_path):
+    sessions(tmp_path)
+    pw = tmp_path / "root/etc/tk-x11vnc.passwd"
+    pw.parent.mkdir(parents=True, exist_ok=True)
+    pw.write_text("old\n")
+    p = remote(tmp_path, stdin="\n")
+    assert pw.read_text() == "old\n" and "remote=1" in p.stdout
+
+
+def test_remote_x11_long_password_warned(tmp_path):
+    sessions(tmp_path)
+    p = remote(tmp_path, env={"TK_VNC_PASSWORD": "longer-than-eight"})
+    assert "8 characters" in p.stdout
+
+
+def test_remote_opens_firewalld(tmp_path):
+    sessions(tmp_path)
+    stub(tmp_path, "firewall-cmd")
+    remote(tmp_path, env={"TK_VNC_PASSWORD": "vncpw123"})
+    log = calls(tmp_path)
+    assert "firewall-cmd --permanent --add-port=5900-5909/tcp" in log and "firewall-cmd --reload" in log
+
+
+def test_remote_opens_ufw(tmp_path):
+    sessions(tmp_path)
+    stub(tmp_path, "ufw", '[[ "$1" == status ]] && echo "Status: active"; true')
+    remote(tmp_path, env={"TK_VNC_PASSWORD": "vncpw123"})
+    assert "ufw allow 5900:5909/tcp" in calls(tmp_path)
+
+
+def test_remote_plasma_installs_krdp(tmp_path):
+    sessions(tmp_path, x11=False, plasma=True)
+    p = remote(tmp_path)
+    assert "apt-get install -y krdp" in calls(tmp_path) and "remote=1" in p.stdout
+    assert not [c for c in calls(tmp_path) if "x11vnc" in c]
+    out = call(tmp_path, "KIDS=(kid-a); REMOTE_DONE=1; REMOTE_KRDP=1; summary").stdout
+    assert "Remote Desktop" in out and "kid-a" in out
+
+
+def test_checklist_remote(tmp_path):
+    out = call(tmp_path, "KIDS=(kid-a); REMOTE_DONE=1; summary").stdout
+    assert "remote_connect" in out and "Remmina" in out
+    out = call(tmp_path, "KIDS=(kid-a); summary").stdout
+    assert "remote_connect" not in out
+
+
 def test_summary_repeats_failures_and_exit_code(tmp_path):
     p = call(tmp_path, 'KIDS=(kid-a); fail "broken thing" essential; summary; echo "code=$(exit_code)"')
     tail = p.stdout.split("Summary")[-1]

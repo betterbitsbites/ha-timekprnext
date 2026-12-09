@@ -26,6 +26,9 @@ CREATE_KID=0
 ALLOW_ADMIN=0
 YES=0
 MINECRAFT=ask
+REMOTE=ask
+REMOTE_DONE=0
+REMOTE_KRDP=0
 BROKER=""
 PORT=""
 MQTT_USER=""
@@ -95,6 +98,8 @@ Options:
   --allow-admin-kid   accept an administrator account (wheel/sudo/admin, uid < 1000) as a kid
   --minecraft         count Minecraft (Java launchers) as PlayTime for the kids
   --no-minecraft      do not ask about Minecraft
+  --remote            prepare remote access for the experimental remote links (VNC for X11, krdp for Plasma)
+  --no-remote         do not ask about remote access
   --broker HOST       MQTT broker (default: homeassistant.local, or the value in /etc/tk-agent.conf)
   --port N            MQTT port (default: 1883)
   --user NAME         MQTT user (default: tk-agent)
@@ -106,6 +111,7 @@ Options:
 Secrets are never options (they would end up in the shell history):
   TK_MQTT_PASSWORD    MQTT password (default: tkagent, or the one in /etc/tk-agent.conf)
   TK_KID_PASSWORD     password for kid accounts this script creates
+  TK_VNC_PASSWORD     VNC password for remote access (only the first 8 characters count)
 EOF
 }
 
@@ -119,6 +125,8 @@ parse_args() {
             --allow-admin-kid) ALLOW_ADMIN=1 ;;
             --minecraft) MINECRAFT=yes ;;
             --no-minecraft) MINECRAFT=no ;;
+            --remote) REMOTE=yes ;;
+            --no-remote) REMOTE=no ;;
             --broker) [[ $# -ge 2 ]] || die "--broker needs a host"; BROKER="$2"; shift ;;
             --port) [[ $# -ge 2 ]] || die "--port needs a number"; PORT="$2"; shift ;;
             --user) [[ $# -ge 2 ]] || die "--user needs a name"; MQTT_USER="$2"; shift ;;
@@ -730,6 +738,111 @@ test_connection() {
     [[ "$MQTT_OK" == 1 ]] && wait_for_budget
 }
 
+# --- remote access (experimental remote links) --------------------------------------------------------
+
+pkg_install() {
+    case "$FAMILY" in
+        debian) apt-get install -y "$@" ;;
+        fedora) dnf install -y "$@" ;;
+        arch) pacman -S --needed --noconfirm "$@" ;;
+        *) return 1 ;;
+    esac
+}
+
+has_sessions() { compgen -G "$ROOT/usr/share/$1" >/dev/null; }
+
+VNC_PASSWD_REL="etc/tk-x11vnc.passwd"
+
+# The agent reports vnc://<host>:<5900 + display> for X11 sessions: one x11vnc per display, as a
+# template service; enabled for display 0, the first graphical login.
+VNC_UNIT='[Unit]
+Description=VNC server for X display :%i (ha-timekprnext remote links)
+After=display-manager.service
+
+[Service]
+ExecStart=/usr/bin/x11vnc -display :%i -auth guess -forever -shared -noxdamage -rfbport 590%i -passwdfile /etc/tk-x11vnc.passwd
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target'
+
+open_vnc_ports() {
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+        firewall-cmd --permanent --add-port=5900-5909/tcp >/dev/null && firewall-cmd --reload >/dev/null \
+            && ok "firewalld: ports 5900-5909/tcp opened for VNC"
+    elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+        ufw allow 5900:5909/tcp >/dev/null && ok "ufw: ports 5900-5909/tcp opened for VNC"
+    fi
+}
+
+set_up_vnc() {
+    local pwf="$ROOT/$VNC_PASSWD_REL" pw="${TK_VNC_PASSWORD:-}"
+    if [[ -z "$pw" && "$YES" != 1 ]]; then
+        if [[ -s "$pwf" ]]; then
+            read -r -s -p "VNC password for remote access (Enter = keep the current one): " pw || pw=""
+        else
+            read -r -s -p "VNC password for remote access (required): " pw || pw=""
+        fi
+        echo
+    fi
+    if [[ -z "$pw" && ! -s "$pwf" ]]; then
+        fail "remote access: no VNC password (give one in TK_VNC_PASSWORD); VNC not set up"
+        return 1
+    fi
+    [[ ${#pw} -gt 8 ]] && info "note: VNC uses only the first 8 characters of the password"
+    if ! pkg_install x11vnc; then
+        fail "remote access: x11vnc could not be installed"
+        return 1
+    fi
+    mkdir -p "$(dirname "$pwf")" "$ROOT/etc/systemd/system"
+    if [[ -n "$pw" ]]; then
+        ( umask 077; printf '%s\n' "$pw" > "$pwf" )
+        chmod 600 "$pwf"
+    fi
+    printf '%s\n' "$VNC_UNIT" > "$ROOT/etc/systemd/system/tk-x11vnc@.service"
+    if systemctl daemon-reload && systemctl enable --now tk-x11vnc@0; then
+        ok "remote access (X11): VNC on port 5900 for display :0 (service tk-x11vnc@0)"
+    else
+        fail "remote access: tk-x11vnc@0 did not start (journalctl -u tk-x11vnc@0)"
+        return 1
+    fi
+    open_vnc_ports
+}
+
+set_up_krdp() {
+    if pkg_install krdp; then
+        REMOTE_KRDP=1
+        ok "remote access (Plasma Wayland): krdp installed; enable it in the kid's session (see the checklist)"
+    else
+        fail "remote access: krdp could not be installed"
+        return 1
+    fi
+}
+
+set_up_remote() {
+    if [[ "$REMOTE" == ask ]]; then
+        if [[ "$YES" != 1 ]] && ask_yn "Prepare remote access for the experimental remote links (VNC/RDP into the kid's desktop)?" n; then
+            REMOTE=yes
+        else
+            REMOTE=no
+        fi
+    fi
+    [[ "$REMOTE" == yes ]] || return 0
+    head1 "Remote access"
+    local x11=0 plasma=0 done=0
+    has_sessions 'xsessions/*.desktop' && x11=1
+    has_sessions 'wayland-sessions/plasma*.desktop' && plasma=1
+    if [[ "$x11" == 0 && "$plasma" == 0 ]]; then
+        fail "remote access: no X11 or Plasma Wayland desktop found"
+        return 0
+    fi
+    [[ "$x11" == 1 ]] && set_up_vnc && done=1
+    [[ "$plasma" == 1 ]] && set_up_krdp && done=1
+    [[ "$done" == 1 ]] && REMOTE_DONE=1
+    return 0
+}
+
 # --- summary ------------------------------------------------------------------------------------------
 
 summary() {
@@ -755,6 +868,19 @@ EOF
   [ ] $k: on the dashboard "Screen time", turn on $k's limits and set the minutes (nothing is limited before)
 EOF
     done
+    if [[ "$REMOTE_DONE" == 1 ]]; then
+        cat <<EOF
+  [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
+      the parents' PC opens the links with Remmina or KRDC
+EOF
+    fi
+    if [[ "$REMOTE_KRDP" == 1 ]]; then
+        for k in "${KIDS[@]}"; do
+            cat <<EOF
+  [ ] $k: log in as $k once, System Settings → Remote Desktop: enable it, add a user and password
+EOF
+        done
+    fi
     cat <<EOF
   Optional: Google Family Link (phone time), Telegram (the kid's requests), Experimental (remote links,
   ending sessions) — all in tk-budget → Configuration, explained in $README_URL
@@ -777,6 +903,7 @@ main() {
     ask_connection
     write_config || { summary; exit 1; }
     test_connection
+    set_up_remote
     summary
     exit "$(exit_code)"
 }
