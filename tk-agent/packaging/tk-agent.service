@@ -13,7 +13,9 @@ Restart=always
 RestartSec=10
 StateDirectory=tk-agent
 StateDirectoryMode=0700
-ProtectHome=true
+# read-only, and the session runtime dirs (Wayland and D-Bus sockets) stay reachable for screenshots
+ProtectHome=read-only
+BindPaths=/run/user
 PrivateTmp=true
 
 [Install]

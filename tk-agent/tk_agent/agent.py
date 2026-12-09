@@ -44,7 +44,8 @@ from typing import Callable, Protocol, TypeVar
 from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
-from tk_protocol.payloads import Action, Applied, Event, Remaining, Settings, Sessions, Usage
+from tk_protocol.payloads import (Action, Applied, Event, Remaining, Screenshot, ScreenshotResult, Settings,
+                                  Sessions, Usage)
 
 from .config import Config
 from .meter import UsageMeter
@@ -76,6 +77,11 @@ class TimekpraLike(Protocol):
 
 class ProcsLike(Protocol):
     def processes(self, user: str) -> list[tuple[str, str]]: ...
+
+
+class CapturerLike(Protocol):
+    def capture(self, kid: str, session: Session | None) -> tuple[bool, str, str]: ...
+    def notify(self, kid: str, session: Session | None, text: str) -> None: ...
 
 
 class SessionsLike(Protocol):
@@ -116,8 +122,13 @@ def _locked(fn):
 class Agent:
     def __init__(self, cfg: Config, bus: Bus, timekpra: TimekpraLike,
                  meter_factory: Callable[[str], UsageMeter], clock: Clock,
-                 sessions: SessionsLike | None = None, procs: ProcsLike | None = None) -> None:
+                 sessions: SessionsLike | None = None, procs: ProcsLike | None = None,
+                 capturer: CapturerLike | None = None,
+                 spawn: Callable[[Callable[[], None]], None] | None = None) -> None:
         self.cfg = cfg
+        self._capturer = capturer  # screenshots on request (needs sessions too)
+        self._spawn = spawn or (lambda job: threading.Thread(target=job, daemon=True).start())
+        self._shooting = False  # one capture at a time
         self._bus = bus
         self._tk = timekpra
         self._clock = clock
@@ -158,6 +169,8 @@ class Agent:
         self._bus.subscribe(topics.settings("+"), self._on_settings)
         if self._sessions is not None:
             self._bus.subscribe(topics.action("+"), self._on_action, retained=False)
+            if self._capturer is not None:
+                self._bus.subscribe(topics.screenshot_take(host, "+"), self._on_screenshot, retained=False)
         self._bus.on_connect(self._on_reconnect)
 
     @_locked
@@ -521,6 +534,49 @@ class Agent:
         except Exception as e:
             log.warning("action %s for %s failed: %s", a.op, user, e)
         self._sess_sent.pop(user, None)  # republish on the next tick
+
+    def _on_screenshot(self, topic: str, payload: str) -> None:
+        user = topic.split("/")[2]
+        if self._capturer is None or self._sessions is None or user not in self._users:
+            return  # not a kid on this PC
+        try:
+            req = Screenshot.from_json(payload)
+            age = (self._clock.now() - datetime.fromisoformat(req.ts)).total_seconds()
+        except (ValueError, TypeError) as e:
+            log.warning("ignoring malformed screenshot request on %s: %s", topic, e)
+            return
+        if abs(age) > ACTION_MAX_AGE_S:
+            log.warning("ignoring stale screenshot request for %s (ts %s)", user, req.ts)
+            return
+        if self._shooting:
+            log.info("screenshot for %s ignored: one is being taken", user)
+            return
+        try:
+            session = primary(self._sessions.sessions(user))
+        except Exception as e:
+            log.warning("cannot list sessions of %s for a screenshot: %s", user, e)
+            session = None
+        self._shooting = True
+        self._spawn(lambda: self._shoot(user, req, session))
+
+    def _shoot(self, user: str, req: Screenshot, session: Session | None) -> None:
+        """Worker thread: capture, answer (never retained), then tell the kid if asked to."""
+        try:
+            try:
+                ok, reason, image = self._capturer.capture(user, session)
+            except Exception:
+                log.exception("screenshot of %s failed", user)
+                ok, reason, image = False, "failed", ""
+            res = ScreenshotResult(ts=req.ts, ok=ok, reason=reason, image=image)
+            self._bus.publish(topics.screenshot(self.cfg.host_id, user), res.to_json(), retain=False)
+            log.info("screenshot of %s: %s", user, "sent" if ok else reason)
+            if ok and req.notify:
+                try:
+                    self._capturer.notify(user, session, req.notify)
+                except Exception as e:
+                    log.warning("cannot tell %s about the screenshot: %s", user, e)
+        finally:
+            self._shooting = False
 
     # --- snapshot persistence ---------------------------------------------------
 

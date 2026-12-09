@@ -725,3 +725,28 @@ def test_summary_repeats_failures_and_exit_code(tmp_path):
     assert "broken thing" in tail and "code=1" in p.stdout
     p = call(tmp_path, 'KIDS=(kid-a); fail "minor thing"; summary; echo "code=$(exit_code)"')
     assert "code=0" in p.stdout
+
+
+# --- screenshot dependencies via install.sh ----------------------------------------------------------
+
+@pytest.mark.parametrize("fam,os_rel,desktop,want", [
+    ("debian", "ID=debian\n", "plasmashell", "apt-get install -y python3 python3-paho-mqtt imagemagick libnotify-bin kde-spectacle"),
+    ("debian", "ID=debian\n", None, "apt-get install -y python3 python3-paho-mqtt imagemagick libnotify-bin"),
+    ("fedora", "ID=fedora\n", "plasmashell", "dnf install -y python3 python3-paho-mqtt ImageMagick libnotify spectacle"),
+    ("arch", "ID=arch\n", "sway", "pacman -S --needed --noconfirm python python-paho-mqtt imagemagick libnotify grim"),
+])
+def test_install_sh_adds_screenshot_tools(tmp_path, fam, os_rel, desktop, want):
+    for pm in ("apt-get", "dnf"):
+        stub(tmp_path, pm)
+    stub(tmp_path, "pacman", '[[ "$1" == -Q* ]] && exit 1; true')
+    if desktop:
+        stub(tmp_path, desktop)
+    p = call(tmp_path, f'SRC="{REPO}"; FAMILY={fam}; install_agent; echo "rc=$ESSENTIAL_FAILED"', os_release=os_rel)
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    assert want in calls(tmp_path)
+
+
+def test_agent_unit_reaches_the_kids_session_sockets():
+    unit = (REPO / "tk-agent/packaging/tk-agent.service").read_text()
+    assert "ProtectHome=true" not in unit  # it would hide /run/user (Wayland and D-Bus sockets)
+    assert "ProtectHome=read-only" in unit and "BindPaths=/run/user" in unit

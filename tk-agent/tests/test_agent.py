@@ -1289,3 +1289,102 @@ def test_playing_without_scanner_reports_nothing(senv):
     tk.run(60, playing=True)
     agent.tick()
     assert last_playing(bus) == "" and tk.activities_calls == 0
+
+
+# --- screenshots ---------------------------------------------------------------------------------
+
+class FakeCapturer:
+    def __init__(self, result=(True, "", "aGk=")):
+        self.result = result
+        self.captured = []
+        self.notified = []
+
+    def capture(self, kid, session):
+        self.captured.append((kid, session))
+        return self.result
+
+    def notify(self, kid, session, text):
+        self.notified.append((kid, session.id, text))
+
+
+@pytest.fixture
+def shot_env(env):
+    from tk_protocol.payloads import ScreenshotResult  # noqa: F401  (import check)
+    agent, bus, tk, clock = env
+    fs = FakeSessions()
+    fs.by_user[USER] = [sess("2")]
+    cap = FakeCapturer()
+    jobs = []
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, fs, capturer=cap, spawn=jobs.append)
+    agent.start()
+    agent.tick()
+    return agent, bus, clock, cap, jobs
+
+
+def take(bus, ts, notify="", kid=KID, host=HOST):
+    from tk_protocol.payloads import Screenshot
+    bus.publish(topics.screenshot_take(host, kid), Screenshot(ts=ts, notify=notify).to_json(), retain=False)
+
+
+def results(bus):
+    from tk_protocol.payloads import ScreenshotResult
+    return [(ScreenshotResult.from_json(p), r) for t, p, r in bus.published if t == topics.screenshot(HOST, KID)]
+
+
+def test_screenshot_request_answered_not_retained(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    ts = clock.now().isoformat()
+    take(bus, ts, notify="A parent took a screenshot of your screen.")
+    assert results(bus) == []  # runs on a worker
+    jobs.pop()()
+    [(res, retained)] = results(bus)
+    assert (res.ts, res.ok, res.reason, res.image, retained) == (ts, True, "", "aGk=", False)
+    assert cap.captured[0][1].id == "2"
+    assert cap.notified == [(KID, "2", "A parent took a screenshot of your screen.")]
+
+
+def test_screenshot_without_notify_text_or_failed_does_not_notify(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    take(bus, clock.now().isoformat())
+    jobs.pop()()
+    cap.result = (False, "locked", "")
+    take(bus, clock.now().isoformat(), notify="x")
+    jobs.pop()()
+    assert cap.notified == []
+    assert [r.reason for r, _ in results(bus)] == ["", "locked"]
+
+
+def test_screenshot_capture_crash_reports_failed(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+
+    def boom(kid, session):
+        raise RuntimeError("x")
+    cap.capture = boom
+    take(bus, clock.now().isoformat())
+    jobs.pop()()
+    assert [(r.ok, r.reason) for r, _ in results(bus)] == [(False, "failed")]
+
+
+def test_screenshot_ignored_stale_unknown_malformed_other_host(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    take(bus, (clock.now() - timedelta(minutes=3)).isoformat())
+    take(bus, clock.now().isoformat(), kid="kid-b")
+    take(bus, clock.now().isoformat(), host="pc2")
+    bus.publish(topics.screenshot_take(HOST, KID), "nope", retain=False)
+    assert jobs == [] and results(bus) == []
+
+
+def test_screenshot_one_at_a_time(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    take(bus, clock.now().isoformat())
+    take(bus, clock.now().isoformat())
+    assert len(jobs) == 1
+    jobs.pop()()
+    take(bus, clock.now().isoformat())
+    assert len(jobs) == 1
+
+
+def test_no_screenshot_subscription_without_capturer(senv):
+    agent, bus, tk, clock, fs = senv
+    take(bus, clock.now().isoformat())
+    assert results(bus) == []

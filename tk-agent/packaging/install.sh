@@ -43,11 +43,25 @@ timekpr_hint() {
     esac
 }
 
+# screenshots on request: ImageMagick (scaling, X11 capture) and notify-send everywhere; the capture
+# tool of the desktops that are installed (spectacle for Plasma, grim for wlroots compositors)
+shot_pkgs() {
+    case "$1" in
+        arch) p="imagemagick libnotify" spec=spectacle ;;
+        debian) p="imagemagick libnotify-bin" spec=kde-spectacle ;;
+        fedora) p="ImageMagick libnotify" spec=spectacle ;;
+    esac
+    command -v plasmashell >/dev/null 2>&1 && p="$p $spec"
+    if command -v sway >/dev/null 2>&1 || command -v Hyprland >/dev/null 2>&1; then p="$p grim"; fi
+    echo "$p"
+}
+
 install_deps() {
     case "$1" in
-        arch) pacman -S --needed --noconfirm python python-paho-mqtt ;;
-        debian) apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-paho-mqtt ;;
-        fedora) dnf install -y python3 python3-paho-mqtt ;;
+        # shellcheck disable=SC2046  # word splitting of the package list is intended
+        arch) pacman -S --needed --noconfirm python python-paho-mqtt $(shot_pkgs arch) ;;
+        debian) apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-paho-mqtt $(shot_pkgs debian) ;;
+        fedora) dnf install -y python3 python3-paho-mqtt $(shot_pkgs fedora) ;;
         *) die "unknown distribution: install python3 (3.10+) and paho-mqtt yourself, then run again with --no-deps" ;;
     esac
 }
