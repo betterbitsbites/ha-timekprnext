@@ -25,6 +25,27 @@ def calls(tmp_path):
     return log.read_text().splitlines() if log.exists() else []
 
 
+# real tools the script may use; everything else (timekpra, package managers, systemctl, user tools)
+# is absent unless a test stubs it, so the host's own installation does not leak into the tests
+SYSTEM_TOOLS = ("bash", "sh", "env", "cat", "cp", "mv", "rm", "mkdir", "chmod", "ln", "ls", "touch",
+                "sed", "grep", "awk", "head", "tail", "cut", "tr", "sort", "uniq", "wc", "find", "mktemp",
+                "dirname", "basename", "readlink", "stat", "tar", "gzip", "date", "sleep", "python3",
+                "install", "cmp", "diff", "printf", "true", "false", "tee")
+
+
+def _sysbin(tmp_path):
+    d = tmp_path / "sysbin"
+    if not d.exists():
+        d.mkdir()
+        for name in SYSTEM_TOOLS:
+            for p in os.environ["PATH"].split(":"):
+                src = Path(p) / name
+                if src.is_file() and os.access(src, os.X_OK):
+                    (d / name).symlink_to(src)
+                    break
+    return d
+
+
 def _env(tmp_path, os_release, extra):
     rel = tmp_path / "os-release"
     rel.write_text(os_release)
@@ -32,7 +53,7 @@ def _env(tmp_path, os_release, extra):
     (tmp_path / "bin").mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("TK_", "SUDO_"))}
     env.update(TK_ROOT=str(tmp_path / "root"), TK_OS_RELEASE=str(rel),
-               PATH=f"{tmp_path / 'bin'}:{os.environ['PATH']}", NO_COLOR="1")
+               PATH=f"{tmp_path / 'bin'}:{_sysbin(tmp_path)}", NO_COLOR="1")
     env.update(extra or {})
     return env
 
@@ -93,3 +114,80 @@ def test_parse_args_collects_kids(tmp_path):
                        '--minecraft --create-kid --allow-admin-kid --no-test --ref v1\n'
                        'echo "${KIDS[*]}|$BROKER|$PORT|$MQTT_USER|$YES|$MINECRAFT|$CREATE_KID|$ALLOW_ADMIN|$NO_TEST|$REF"')
     assert p.stdout.strip() == "kid-a kid_b|ha.lan|1884|u|1|yes|1|1|1|v1"
+
+
+# --- Task 2: Timekpr-nExT -------------------------------------------------------------------------
+
+def make_timekpra(tmp_path):
+    """The package manager 'installs' timekpra: a stub that answers --userlist."""
+    return f'cat > "{tmp_path}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{tmp_path}/calls.log"\n' \
+           f'echo "0 users in total:"\nX\nchmod +x "{tmp_path}/bin/timekpra"'
+
+
+def install_timekpr(tmp_path, os_release, env=None, yes=True):
+    stub(tmp_path, "systemctl")
+    return call(tmp_path, f"YES={1 if yes else 0}; FAMILY=$(family); install_timekpr; echo \"rc=$ESSENTIAL_FAILED\"",
+                os_release=os_release, env=env)
+
+
+def test_timekpr_present_is_skipped(tmp_path):
+    stub(tmp_path, "timekpra")
+    p = install_timekpr(tmp_path, "ID=debian\n")
+    assert "[SKIP]" in p.stdout and "rc=0" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("apt-get")]
+    assert "systemctl enable --now timekpr" in calls(tmp_path)
+
+
+def test_timekpr_debian(tmp_path):
+    stub(tmp_path, "apt-get", make_timekpra(tmp_path))
+    p = install_timekpr(tmp_path, OS_RELEASE["ubuntu"])
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert log[:2] == ["apt-get update", "apt-get install -y timekpr-next"]
+    assert "systemctl enable --now timekpr" in log
+
+
+def test_timekpr_fedora_enables_the_copr(tmp_path):
+    stub(tmp_path, "dnf", f'[[ "$*" == "install -y timekpr-next" ]] && {{ {make_timekpra(tmp_path)}; }}; true')
+    p = install_timekpr(tmp_path, OS_RELEASE["fedora"])
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert log[:3] == ["dnf install -y dnf-plugins-core", "dnf copr enable -y johanh/timekpr-next",
+                       "dnf install -y timekpr-next"]
+    assert "johanh/timekpr-next" in p.stdout  # says it is a third-party COPR
+
+
+ARCH_RUNUSER = r'''
+if [[ "$*" == *printsrcinfo* ]]; then printf 'pkgbase = timekpr-next\n\tmakedepends = python-setuptools\n\tdepends = python-dbus>=1.2\n\tdepends = gtk3\n'; fi
+if [[ "$*" == *"makepkg --noconfirm"* ]]; then d=$(sed -n "s/.*cd '\([^']*\)'.*/\1/p" <<< "$*"); mkdir -p "$d"; touch "$d/timekpr-next-1-1-any.pkg.tar.zst"; fi
+true
+'''
+
+
+def test_timekpr_arch_built_as_the_sudo_user(tmp_path):
+    stub(tmp_path, "pacman", f'[[ "$1" == -U ]] && {{ {make_timekpra(tmp_path)}; }}; [[ "$1" == -Q ]] && exit 1; true')
+    stub(tmp_path, "runuser", ARCH_RUNUSER)
+    stub(tmp_path, "chown")
+    stub(tmp_path, "id", 'echo 1000')
+    p = install_timekpr(tmp_path, OS_RELEASE["manjaro"], env={"SUDO_USER": "parent"})
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert "pacman -S --needed --noconfirm base-devel git" in log
+    assert any(c.startswith("runuser -u parent -- git clone --depth 1 https://aur.archlinux.org/timekpr-next.git")
+               for c in log)
+    assert "pacman -S --needed --noconfirm python-setuptools python-dbus gtk3" in log
+    assert any(c.startswith("runuser -u parent -- bash -c cd '") and c.endswith("makepkg --noconfirm") for c in log)
+    assert any(c.startswith("pacman -U --noconfirm ") and c.endswith(".pkg.tar.zst") for c in log)
+    assert not any(c.startswith(("makepkg", "git ")) for c in log)  # never as root
+
+
+def test_timekpr_arch_without_sudo_user_fails(tmp_path):
+    stub(tmp_path, "pacman", '[[ "$1" == -Q ]] && exit 1; true')
+    p = install_timekpr(tmp_path, OS_RELEASE["arch"])
+    assert "rc=1" in p.stdout and "run with sudo from your normal account" in p.stdout
+    assert not any(c.startswith("pacman -S") for c in calls(tmp_path))
+
+
+def test_timekpr_unknown_distribution_fails(tmp_path):
+    p = install_timekpr(tmp_path, OS_RELEASE["opensuse"])
+    assert "rc=1" in p.stdout and "launchpad.net/timekpr-next" in p.stdout

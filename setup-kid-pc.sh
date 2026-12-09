@@ -200,6 +200,87 @@ resolve_source() {
     ok "tk-agent from ha-timekprnext $tag"
 }
 
+# --- Timekpr-nExT -------------------------------------------------------------------------------------
+
+# timekpra with English output: its texts are translated, and this script reads them
+timekpra_c() { LANGUAGE=C LC_ALL=C.UTF-8 LANG=C.UTF-8 timekpra "$@"; }
+
+# Build timekpr-next from the AUR as the parent who ran sudo (makepkg refuses root); root installs
+# the build dependencies and the package, so nothing stops for a password.
+install_timekpr_aur() {
+    local u="${SUDO_USER:-}" dir deps
+    if [[ -z "$u" || "$u" == root ]] || ! id -u "$u" >/dev/null 2>&1; then
+        fail "timekpr-next comes from the AUR and cannot be built as root: run with sudo from your normal account" essential
+        return 1
+    fi
+    pacman -S --needed --noconfirm base-devel git || { fail "pacman could not install base-devel git" essential; return 1; }
+    dir="$(mktemp -d)"
+    chown "$u" "$dir"
+    if ! runuser -u "$u" -- git clone --depth 1 https://aur.archlinux.org/timekpr-next.git "$dir/timekpr-next"; then
+        fail "cannot clone timekpr-next from the AUR" essential
+        rm -rf "$dir"
+        return 1
+    fi
+    deps="$(runuser -u "$u" -- bash -c "cd '$dir/timekpr-next' && makepkg --printsrcinfo" \
+            | sed -n 's/^[[:space:]]*\(make\)\{0,1\}depends = \([^<>=]*\).*/\2/p' | tr '\n' ' ')"
+    # shellcheck disable=SC2086
+    if [[ -n "${deps// /}" ]] && ! pacman -S --needed --noconfirm $deps; then
+        fail "pacman could not install the build dependencies: $deps" essential
+        rm -rf "$dir"
+        return 1
+    fi
+    if ! runuser -u "$u" -- bash -c "cd '$dir/timekpr-next' && makepkg --noconfirm"; then
+        fail "makepkg could not build timekpr-next" essential
+        rm -rf "$dir"
+        return 1
+    fi
+    local pkg
+    pkg="$(find "$dir/timekpr-next" -maxdepth 1 -name 'timekpr-next-*.pkg.tar.*' ! -name '*-debug-*' | head -1)"
+    if [[ -z "$pkg" ]] || ! pacman -U --noconfirm "$pkg"; then
+        fail "cannot install the built timekpr-next package" essential
+        rm -rf "$dir"
+        return 1
+    fi
+    rm -rf "$dir"
+}
+
+install_timekpr() {
+    head1 "Timekpr-nExT"
+    if command -v timekpra >/dev/null; then
+        skip "Timekpr-nExT is installed"
+    else
+        case "$FAMILY" in
+            debian)
+                info "installing timekpr-next with apt"
+                apt-get update && apt-get install -y timekpr-next \
+                    || { fail "apt could not install timekpr-next" essential; return 1; } ;;
+            fedora)
+                info "Fedora has no timekpr-next package; the COPR johanh/timekpr-next is a third-party repository"
+                if ! ask_yn "Enable the COPR johanh/timekpr-next and install timekpr-next?" y; then
+                    fail "Timekpr-nExT not installed (COPR declined); see https://launchpad.net/timekpr-next" essential
+                    return 1
+                fi
+                dnf install -y dnf-plugins-core && dnf copr enable -y johanh/timekpr-next \
+                    && dnf install -y timekpr-next \
+                    || { fail "dnf could not install timekpr-next" essential; return 1; } ;;
+            arch)
+                info "building timekpr-next from the AUR"
+                install_timekpr_aur || return 1 ;;
+            *)
+                fail "unknown distribution: install Timekpr-nExT yourself (https://launchpad.net/timekpr-next), then run again" essential
+                return 1 ;;
+        esac
+        command -v timekpra >/dev/null || { fail "timekpra is still missing after the installation" essential; return 1; }
+        ok "Timekpr-nExT installed"
+    fi
+    if systemctl enable --now timekpr; then
+        ok "timekpr service enabled and running"
+    else
+        fail "cannot start the timekpr service (systemctl status timekpr)" essential
+        return 1
+    fi
+}
+
 # --- main ---------------------------------------------------------------------------------------------
 
 main() {
