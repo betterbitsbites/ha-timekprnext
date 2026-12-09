@@ -169,6 +169,33 @@ def session_topics(kid: str) -> list[str]:
     return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 
 
+NO_HOST = "—"  # the screenshot select's only option before any PC reported
+
+
+def screenshot_entities(kid: str, hosts: list[str]) -> list[tuple[str, dict]]:
+    """PC select, button, picture and status for screenshots on request, on the parents' device
+    (option experimental.screenshot). The picture's object is `screenshot_image` (the button is
+    `screenshot`), its entity id `image.tk_<kid>_screenshot`."""
+    dev = _parents_device(kid)
+    status = topics.screenshot_status(kid)
+    sel = _base(kid, "select", "screenshot_host", "Screenshot PC", dev)
+    sel.update(options=list(hosts) or [NO_HOST], command_topic=set_topic(kid, "screenshot_host"),
+               state_topic=status, value_template="{{ value_json.host }}", icon="mdi:monitor")
+    btn = _base(kid, "button", "screenshot", "Take screenshot", dev)
+    btn.update(command_topic=topics.cmd(kid), payload_press=Cmd(op="screenshot").to_json(), icon="mdi:camera")
+    img = _base(kid, "image", "screenshot_image", "Screenshot", dev)
+    img.update(default_entity_id=f"image.tk_{kid.replace('-', '_')}_screenshot", image_topic=topics.screenshot_image(kid),
+               image_encoding="b64", content_type="image/jpeg")
+    st = _base(kid, "sensor", "screenshot_status", "Screenshot", dev)
+    st.update(state_topic=status, value_template="{{ value_json.text }}", icon="mdi:camera-outline")
+    return list(zip(screenshot_topics(kid), (sel, btn, img, st)))
+
+
+def screenshot_topics(kid: str) -> list[str]:
+    return [_topic("select", kid, "screenshot_host"), _topic("button", kid, "screenshot"),
+            _topic("image", kid, "screenshot_image"), _topic("sensor", kid, "screenshot_status")]
+
+
 def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     st = state_topic(kid)
     out: list[tuple[str, dict]] = []

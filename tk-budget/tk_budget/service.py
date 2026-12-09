@@ -18,7 +18,8 @@ from datetime import date, datetime, timedelta
 from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
-from tk_protocol.payloads import Action, Applied, Cmd, Remaining, Sessions, Settings, Usage
+from tk_protocol.payloads import (Action, Applied, Cmd, Remaining, Screenshot, ScreenshotResult, Sessions,
+                                  Settings, Usage)
 
 from . import bonus, discovery, status
 from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
@@ -40,6 +41,27 @@ _TOTAL_LIMITS = ("week", "day", "combined")
 _PLAY_LIMITS = ("play_week", "play_day")
 _WEEK_LIMITS = ("week", "play_week")  # the others count per day
 _KIND_LABELS = {"wayland": "Wayland", "x11": "X11", "tty": "Text"}
+
+SHOT_TIMEOUT_S = 15
+SHOT_MIN_GAP_S = 10
+SHOT_TEXTS = {
+    "en": {"notify": "A parent took a screenshot of your screen.", "waiting": "waiting for {host} …",
+           "wait": "{host}: please wait", "no_host": "no PC known yet", "done": "{host} · {time}",
+           "no_answer": "{host}: no answer", "no_session": "{host}: not logged in",
+           "locked": "{host}: screen locked", "unsupported_desktop": "{host}: not possible on this desktop",
+           "tool_missing": "{host}: screenshot tool missing", "failed": "{host}: failed"},
+    "de": {"notify": "Ein Elternteil hat ein Bildschirmfoto deines Bildschirms gemacht.",
+           "waiting": "warte auf {host} …", "wait": "{host}: bitte kurz warten", "no_host": "noch kein PC bekannt",
+           "done": "{host} · {time}", "no_answer": "{host}: keine Antwort", "no_session": "{host}: nicht angemeldet",
+           "locked": "{host}: Bildschirm gesperrt", "unsupported_desktop": "{host}: auf diesem Desktop nicht möglich",
+           "tool_missing": "{host}: Screenshot-Programm fehlt", "failed": "{host}: fehlgeschlagen"},
+}
+
+
+def _start_timer(seconds: float, fn) -> None:
+    timer = threading.Timer(seconds, fn)
+    timer.daemon = True
+    timer.start()
 
 
 def _locked(fn):
@@ -93,7 +115,12 @@ class Snapshot:
 class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
-                 features: Mapping[str, bool] | None = None) -> None:
+                 features: Mapping[str, bool] | None = None, timer=_start_timer) -> None:
+        self._timer = timer  # timer(seconds, fn): the screenshot's "no answer"
+        self._shot_hosts: dict[str, list[str]] = {}  # kid -> hosts in the announced select
+        self._shot_host: dict[str, str] = {}  # kid -> host picked in the select
+        self._shot_pending: dict[str, tuple[str, str]] = {}  # kid -> (host, ts) of the request in flight
+        self._shot_last: dict[str, datetime] = {}  # kid -> time of the last request sent
         self._parents = {int(p["telegram_id"]): str(p["name"]) for p in parents}
         self._lang = lang if lang in bonus.TEXTS else "en"
         self.outbox: queue.Queue[dict] = queue.Queue()  # Telegram work for the TelegramWorker
@@ -132,6 +159,7 @@ class BudgetService:
         self._bus.subscribe(f"{topics.PREFIX}/+/status", self._on_status)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/applied", self._on_applied)
         self._bus.subscribe(topics.cmd("+"), self._on_cmd, retained=False)  # a button press, never a replay
+        self._bus.subscribe(f"{topics.PREFIX}/+/+/screenshot", self._on_shot_result, retained=False)
         self._bus.subscribe(discovery.set_topic("+", "+"), self._on_set)
         self._bus.on_connect(self._on_reconnect)
         for r in self._store.pending_requests():
@@ -156,6 +184,7 @@ class BudgetService:
         else:  # switched off (or never on): HA removes the buttons
             for topic in discovery.session_topics(kid):
                 self._bus.publish(topic, "", retain=True)
+        self._announce_shots(kid)
         if kid in self._phone_kids:
             for topic, payload in discovery.combined_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -621,6 +650,8 @@ class BudgetService:
         except ValueError as e:
             log.warning("ignoring malformed sessions on %s: %s", topic, e)
             return
+        if self._shots_on() and self._hosts_of(kid) != self._shot_hosts.get(kid):
+            self._announce_shots(kid)  # a new PC for the select
         self._publish(kid, force=False)
 
     @_locked
@@ -655,6 +686,12 @@ class BudgetService:
             self._store.add_day_adjustment_s(kid, self._clock.now().date().isoformat(), c.minutes * 60)
         elif c.op == "adjust_play":
             self._add_play(kid, c.minutes * 60)
+        elif c.op == "screenshot":
+            if not self._shots_on():
+                log.info("%s: screenshot ignored, experimental screenshot is off", kid)
+            else:
+                self._take_shot(kid)
+            return
         elif c.op in ("end_inactive", "logout"):
             if not self._features.get("end_sessions"):
                 log.info("%s: %s ignored, experimental end_sessions is off", kid, c.op)
@@ -670,6 +707,11 @@ class BudgetService:
         parts = topic.split("/")
         kid, key = parts[1], parts[3]
         if kid not in self._kids:
+            return
+        if key == "screenshot_host":
+            if self._shots_on() and payload in self._hosts_of(kid):
+                self._shot_host[kid] = payload
+                self._shot_status(kid, payload, "")
             return
         if key in discovery.BONUS_SET_KEYS:
             self._on_bonus_set(kid, key, payload)
@@ -779,6 +821,90 @@ class BudgetService:
         if not self._remote_on() or s is None or host in self._offline or s.count == 0 or not s.connect:
             return None
         return s.connect
+
+    # --- screenshots (option experimental.screenshot) -------------------------------------------
+
+    def _shots_on(self) -> bool:
+        return bool(self._features.get("screenshot"))
+
+    def _hosts_of(self, kid: str) -> list[str]:
+        return sorted({h for h, k in self._sessions if k == kid})
+
+    def _announce_shots(self, kid: str) -> None:
+        if not self._shots_on():  # switched off (or never on): HA removes the entities
+            for topic in discovery.screenshot_topics(kid):
+                self._bus.publish(topic, "", retain=True)
+            return
+        hosts = self._hosts_of(kid)
+        self._shot_hosts[kid] = hosts
+        for topic, payload in discovery.screenshot_entities(kid, hosts):
+            self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+
+    def _shot_text(self, key: str, **kw: object) -> str:
+        return SHOT_TEXTS.get(self._lang, SHOT_TEXTS["en"])[key].format(**kw)
+
+    def _shot_status(self, kid: str, host: str, text: str) -> None:
+        """Select state and status sensor; never retained (nothing about a picture outlives the add-on)."""
+        self._bus.publish(topics.screenshot_status(kid), json.dumps({"host": host or discovery.NO_HOST, "text": text}),
+                          retain=False)
+
+    def _logged_in(self, kid: str, host: str) -> bool:
+        s = self._sessions.get((host, kid))
+        # a locked screen counts: the agent answers "locked", which says more than "not logged in"
+        return s is not None and host not in self._offline and s.count > 0 and s.kind in ("wayland", "x11")
+
+    def _shot_target(self, kid: str) -> str | None:
+        hosts = self._hosts_of(kid)
+        if self._shot_host.get(kid) in hosts:
+            return self._shot_host[kid]
+        return next((h for h in hosts if self._logged_in(kid, h)), hosts[0] if hosts else None)
+
+    def _take_shot(self, kid: str) -> None:
+        host = self._shot_target(kid)
+        if host is None:
+            self._shot_status(kid, "", self._shot_text("no_host"))
+            return
+        if not self._logged_in(kid, host):
+            self._shot_status(kid, host, self._shot_text("no_session", host=host))
+            return
+        now = self._clock.now()
+        last = self._shot_last.get(kid)
+        if last is not None and (now - last).total_seconds() < SHOT_MIN_GAP_S:
+            self._shot_status(kid, host, self._shot_text("wait", host=host))
+            return
+        ts = now.isoformat(timespec="seconds")
+        notify = self._shot_text("notify") if self._features.get("screenshot_notify_kid", True) else ""
+        self._shot_last[kid] = now
+        self._shot_pending[kid] = (host, ts)
+        self._shot_status(kid, host, self._shot_text("waiting", host=host))
+        self._bus.publish(topics.screenshot_take(host, kid), Screenshot(ts=ts, notify=notify).to_json(), retain=False)
+        self._timer(SHOT_TIMEOUT_S, lambda: self._shot_timeout(kid, host, ts))
+
+    @_locked
+    def _shot_timeout(self, kid: str, host: str, ts: str) -> None:
+        if self._shot_pending.get(kid) == (host, ts):
+            del self._shot_pending[kid]
+            self._shot_status(kid, host, self._shot_text("no_answer", host=host))
+
+    @_locked
+    def _on_shot_result(self, topic: str, payload: str) -> None:
+        parsed = topics.parse_screenshot_topic(topic)
+        if parsed is None:
+            return
+        host, kid = parsed
+        try:
+            res = ScreenshotResult.from_json(payload)
+        except ValueError as e:
+            log.warning("ignoring malformed screenshot result on %s: %s", topic, e)
+            return
+        if self._shot_pending.get(kid) != (host, res.ts):
+            return  # not the request in flight (an older one, or it timed out)
+        del self._shot_pending[kid]
+        if res.ok and res.image:
+            self._bus.publish(topics.screenshot_image(kid), res.image, retain=False)
+            self._shot_status(kid, host, self._shot_text("done", host=host, time=self._clock.now().strftime("%H:%M")))
+        else:
+            self._shot_status(kid, host, self._shot_text(res.reason or "failed", host=host))
 
     def _remote_on(self) -> bool:
         """Add-on option experimental.remote_connect: without it no link and no connect URL anywhere."""

@@ -1245,3 +1245,192 @@ def test_status_text_entities_discovered():
         p = by_id[f"tk_{KID}_{obj}"]
         assert p["state_topic"] == discovery.state_topic(KID) and obj in p["value_template"]
     assert "status_bound" in by_id[f"tk_{KID}_status"]["json_attributes_template"]
+
+
+# --- screenshots -------------------------------------------------------------------------------------
+
+def test_screenshot_entities_on_parents_device():
+    ents = dict(discovery.screenshot_entities(KID, ["pc1", "pc2"]))
+    by_eid = {p["default_entity_id"]: p for p in ents.values()}
+    assert set(by_eid) == {"select.tk_kid_a_screenshot_host", "button.tk_kid_a_screenshot",
+                           "image.tk_kid_a_screenshot", "sensor.tk_kid_a_screenshot_status"}
+    for p in by_eid.values():
+        assert p["device"]["identifiers"] == ["tk_budget_kid-a_parents"]
+    sel = by_eid["select.tk_kid_a_screenshot_host"]
+    assert sel["options"] == ["pc1", "pc2"] and sel["command_topic"] == discovery.set_topic(KID, "screenshot_host")
+    assert sel["state_topic"] == topics.screenshot_status(KID)
+    btn = by_eid["button.tk_kid_a_screenshot"]
+    assert btn["command_topic"] == topics.cmd(KID) and Cmd.from_json(btn["payload_press"]).op == "screenshot"
+    img = by_eid["image.tk_kid_a_screenshot"]
+    assert img["image_topic"] == topics.screenshot_image(KID) and img["image_encoding"] == "b64"
+    assert img["content_type"] == "image/jpeg" and img["unique_id"] == "tk_kid-a_screenshot_image"
+    assert by_eid["sensor.tk_kid_a_screenshot_status"]["state_topic"] == topics.screenshot_status(KID)
+    assert list(ents) == discovery.screenshot_topics(KID)
+    assert "experimental" not in json.dumps(list(ents.items())).lower()
+    assert dict(discovery.screenshot_entities(KID, []))[discovery.screenshot_topics(KID)[0]]["options"] == ["—"]
+
+
+class Timers:
+    def __init__(self):
+        self.jobs = []
+
+    def __call__(self, seconds, fn):
+        self.jobs.append((seconds, fn))
+
+
+def shot_env(tmp_path, lang="en", **features):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    clock = FixedClock(MONDAY)
+    timers = Timers()
+    svc = BudgetService(bus, store, clock, lang=lang, features={"screenshot": True, **features}, timer=timers)
+    svc.start()
+    return bus, clock, svc, timers
+
+
+def logged_in(bus, host="pc1", count=1, kind="wayland"):
+    bus.publish(topics.status(host), "online", retain=True)
+    bus.publish(topics.sessions(host, KID), Sessions(count=count, locked=0, state="active" if count else "none",
+                                                     kind=kind).to_json(), retain=True)
+
+
+def press(bus):
+    bus.publish(topics.cmd(KID), Cmd(op="screenshot").to_json())
+
+
+def takes(bus, host="pc1"):
+    from tk_protocol.payloads import Screenshot
+    return [(Screenshot.from_json(p), r) for t, p, r in bus.published if t == topics.screenshot_take(host, KID)]
+
+
+def status_texts(bus):
+    return [json.loads(p)["text"] for t, p, r in bus.published if t == topics.screenshot_status(KID)]
+
+
+def answer(bus, ts, ok=True, reason="", image="aGk=", host="pc1"):
+    from tk_protocol.payloads import ScreenshotResult
+    bus.publish(topics.screenshot(host, KID), ScreenshotResult(ts=ts, ok=ok, reason=reason, image=image).to_json())
+
+
+def test_screenshot_off_clears_entities_and_ignores_press(tmp_path):
+    bus, _ = start_with(tmp_path)
+    for topic in discovery.screenshot_topics(KID):
+        assert (topic, "", True) in bus.published and topic not in bus.retained
+    logged_in(bus)
+    press(bus)
+    assert takes(bus) == []
+
+
+def test_screenshot_select_follows_the_hosts(tmp_path):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    sel = discovery.screenshot_topics(KID)[0]
+    assert json.loads(bus.retained[sel])["options"] == ["—"]
+    logged_in(bus, "pc2")
+    logged_in(bus, "pc1")
+    assert json.loads(bus.retained[sel])["options"] == ["pc1", "pc2"]
+
+
+def test_screenshot_request(tmp_path):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    logged_in(bus)
+    press(bus)
+    [(req, retained)] = takes(bus)
+    assert retained is False and topics.screenshot_take("pc1", KID) not in bus.retained
+    assert req.ts == "2026-11-16T10:00:00" and req.notify == "A parent took a screenshot of your screen."
+    assert status_texts(bus)[-1] == "waiting for pc1 …"
+    assert [s for s, _ in timers.jobs] == [15]
+
+
+def test_screenshot_notify_off_and_german(tmp_path):
+    bus, *_ = shot_env(tmp_path / "a", screenshot_notify_kid=False)
+    logged_in(bus)
+    press(bus)
+    assert takes(bus)[0][0].notify == ""
+    bus, *_ = shot_env(tmp_path / "b", lang="de")
+    logged_in(bus)
+    press(bus)
+    assert takes(bus)[0][0].notify == "Ein Elternteil hat ein Bildschirmfoto deines Bildschirms gemacht."
+    assert status_texts(bus)[-1] == "warte auf pc1 …"
+
+
+@pytest.mark.parametrize("count,kind,offline", [(0, "none", False), (1, "tty", False), (1, "wayland", True)])
+def test_screenshot_not_logged_in(tmp_path, count, kind, offline):
+    bus, *_ = shot_env(tmp_path)
+    logged_in(bus, count=count, kind=kind)
+    if offline:
+        bus.publish(topics.status("pc1"), "offline", retain=True)
+    press(bus)
+    assert takes(bus) == [] and status_texts(bus)[-1] == "pc1: not logged in"
+
+
+def test_screenshot_without_any_host(tmp_path):
+    bus, *_ = shot_env(tmp_path)
+    press(bus)
+    assert takes(bus) == [] and status_texts(bus)[-1] == "no PC known yet"
+
+
+def test_screenshot_rate_limit(tmp_path):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    logged_in(bus)
+    press(bus)
+    clock.set(MONDAY + timedelta(seconds=5))
+    press(bus)
+    assert len(takes(bus)) == 1 and status_texts(bus)[-1] == "pc1: please wait"
+    clock.set(MONDAY + timedelta(seconds=11))
+    press(bus)
+    assert len(takes(bus)) == 2
+
+
+def test_screenshot_no_answer(tmp_path):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    logged_in(bus)
+    press(bus)
+    timers.jobs[-1][1]()
+    assert status_texts(bus)[-1] == "pc1: no answer"
+
+
+def test_screenshot_result_forwarded_not_retained(tmp_path):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    logged_in(bus)
+    press(bus)
+    answer(bus, "2026-11-16T09:59:00")  # an older request: ignored
+    assert not [t for t, *_ in bus.published if t == topics.screenshot_image(KID)]
+    answer(bus, "2026-11-16T10:00:00")
+    assert (topics.screenshot_image(KID), "aGk=", False) in bus.published
+    assert topics.screenshot_image(KID) not in bus.retained
+    assert status_texts(bus)[-1] == "pc1 · 10:00"
+    timers.jobs[-1][1]()  # the timeout after the answer changes nothing
+    assert status_texts(bus)[-1] == "pc1 · 10:00"
+
+
+@pytest.mark.parametrize("reason,text", [("locked", "pc1: screen locked"), ("no_session", "pc1: not logged in"),
+                                         ("unsupported_desktop", "pc1: not possible on this desktop"),
+                                         ("tool_missing", "pc1: screenshot tool missing"), ("failed", "pc1: failed")])
+def test_screenshot_reasons(tmp_path, reason, text):
+    bus, clock, svc, timers = shot_env(tmp_path)
+    logged_in(bus)
+    press(bus)
+    answer(bus, "2026-11-16T10:00:00", ok=False, reason=reason, image="")
+    assert status_texts(bus)[-1] == text
+    assert not [t for t, *_ in bus.published if t == topics.screenshot_image(KID)]
+
+
+def test_screenshot_host_chosen_by_select(tmp_path):
+    bus, *_ = shot_env(tmp_path)
+    logged_in(bus, "pc1")
+    logged_in(bus, "pc2")
+    bus.publish(discovery.set_topic(KID, "screenshot_host"), "pc2")
+    bus.publish(discovery.set_topic(KID, "screenshot_host"), "pc9")  # unknown: ignored
+    press(bus)
+    assert takes(bus, "pc1") == [] and len(takes(bus, "pc2")) == 1
+
+
+def test_screenshot_of_a_locked_screen_is_asked_for(tmp_path):
+    bus, *_ = shot_env(tmp_path)
+    bus.publish(topics.status("pc1"), "online", retain=True)
+    bus.publish(topics.sessions("pc1", KID), Sessions(count=1, locked=1, state="locked", kind="wayland").to_json(),
+                retain=True)
+    press(bus)
+    assert len(takes(bus)) == 1  # the agent answers "locked"
