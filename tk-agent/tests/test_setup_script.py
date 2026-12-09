@@ -809,6 +809,14 @@ def test_rustdesk_installs_the_release_package_and_configures(tmp_path, family, 
     assert "[FAIL]" not in p.stdout
 
 
+def test_rustdesk_install_says_each_step(tmp_path):
+    p = rd(tmp_path, family="fedora", env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    out = p.stdout
+    assert "downloading https://github.com/rustdesk/rustdesk/releases/download/1.5.5/rustdesk-1.5.5-0.x86_64.rpm" in out
+    assert "checksum ok" in out and "installing rustdesk-1.5.5-0.x86_64.rpm with dnf" in out
+    assert out.index("downloading") < out.index("checksum ok") < out.index("installing rustdesk-")
+
+
 def test_rustdesk_unit_installed_when_the_package_did_not(tmp_path):
     files = tmp_path / "root/usr/share/rustdesk/files"
     files.mkdir(parents=True)

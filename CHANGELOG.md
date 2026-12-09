@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## setup-kid-pc.sh: RustDesk install progress
+
+While it installs RustDesk, the script now says each step (download with a progress bar, checksum, package manager, service and options) instead of waiting silently during the 25 MB download.
+
 ## Add-on 0.21.0 and tk-agent 0.7.0
 
 **RustDesk as the remote connector** (experimental): `setup-kid-pc.sh --rustdesk` (or a yes to "Use RustDesk?" after "Prepare remote access?") installs the RustDesk 1.5.5 release package (deb, rpm or Arch package from GitHub, x86_64), switches on direct IP access (port 21118, no RustDesk server; the port answers on every network the PC is on, guarded by the password — a laptop on public Wi-Fi exposes it) and DRM screen capture (works on X11 and Wayland without anyone at the PC), sets a password (`TK_RUSTDESK_PASSWORD` or asked; briefly visible in the PC's process list while it is set, change it later with `sudo rustdesk --password '<new-password>'`) and opens the port. While RustDesk answers on a PC, the agent's connect link for that PC switches to `rustdesk://connect/<host>:21118` by itself, and back to RDP/VNC when it is gone; open it with the RustDesk app. New optional agent setting `[remote] rustdesk_port`.

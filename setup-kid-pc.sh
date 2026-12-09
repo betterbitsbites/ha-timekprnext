@@ -177,6 +177,14 @@ check_system() {
     ok "system: $FAMILY family, setup script version $SETUP_VERSION"
 }
 
+# download_progress URL FILE: like download, with a progress bar when stderr is a terminal
+download_progress() {
+    if [[ ! -t 2 ]]; then download "$1" "$2"
+    elif command -v curl >/dev/null; then curl -fL --progress-bar "$1" -o "$2"
+    elif command -v wget >/dev/null; then wget -q --show-progress "$1" -O "$2"
+    else return 1; fi
+}
+
 download() {  # download URL FILE
     if command -v curl >/dev/null; then curl -fsSL "$1" -o "$2"
     elif command -v wget >/dev/null; then wget -q "$1" -O "$2"
@@ -866,6 +874,7 @@ RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045
 RUSTDESK_PORT=21118
 RUSTDESK_PW_CMD="sudo rustdesk --password '<new-password>'"
 
+pkg_tool() { case "$FAMILY" in debian) echo apt-get ;; fedora) echo dnf ;; arch) echo pacman ;; esac; }
 rustdesk_file() { local v="RUSTDESK_FILE_$FAMILY"; printf '%s' "${!v:-}"; }
 rustdesk_url() {
     printf 'https://github.com/rustdesk/rustdesk/releases/download/%s/%s\n' "$RUSTDESK_VERSION" "$(rustdesk_file)"
@@ -880,7 +889,8 @@ install_rustdesk() {
     fi
     sha_var="RUSTDESK_SHA256_$FAMILY"
     dir="$(mktemp -d)"
-    if ! download "$(rustdesk_url)" "$dir/$file"; then
+    info "downloading $(rustdesk_url) (about 25 MB)"
+    if ! download_progress "$(rustdesk_url)" "$dir/$file"; then
         fail "RustDesk: cannot download $(rustdesk_url)"
         rc=1
     else
@@ -888,7 +898,8 @@ install_rustdesk() {
         if [[ "$sum" != "${!sha_var}" ]]; then
             fail "RustDesk: the download's checksum is wrong; nothing installed"
             rc=1
-        elif ! ( cd "$dir" && case "$FAMILY" in
+        elif info "checksum ok; installing $file with $(pkg_tool) (it also fetches the libraries RustDesk needs)" \
+                && ! ( cd "$dir" && case "$FAMILY" in
                      debian) apt-get install -y "./$file" ;;
                      fedora) dnf install -y "./$file" ;;
                      arch) pacman -U --noconfirm "./$file" ;;
@@ -952,6 +963,7 @@ set_up_rustdesk() {
     mkdir -p "$ROOT/etc/modules-load.d"
     printf 'uinput\n' > "$ROOT/etc/modules-load.d/uinput.conf"  # mouse and keyboard on Wayland
     modprobe uinput || info "uinput could not be loaded now; it is loaded at the next boot"
+    info "starting the service rustdesk, then switching on direct access and DRM capture (up to 10 s each)"
     if ! { systemctl daemon-reload && systemctl enable --now rustdesk; }; then
         fail "RustDesk: the service did not start (journalctl -u rustdesk)"
         return 1
