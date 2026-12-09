@@ -191,3 +191,92 @@ def test_timekpr_arch_without_sudo_user_fails(tmp_path):
 def test_timekpr_unknown_distribution_fails(tmp_path):
     p = install_timekpr(tmp_path, OS_RELEASE["opensuse"])
     assert "rc=1" in p.stdout and "launchpad.net/timekpr-next" in p.stdout
+
+
+# --- Task 3: kids ---------------------------------------------------------------------------------
+
+def users(tmp_path, passwd_lines, admins=()):
+    """Stub getent/id for a set of accounts: passwd lines `name:x:uid:gid::/home/name:/bin/bash`."""
+    table = "\\n".join(passwd_lines)
+    stub(tmp_path, "getent", f'printf "{table}\\n" | if [[ -n "$2" ]]; then grep "^$2:"; else cat; fi')
+    admin_case = " ".join(admins) or "__none__"
+    stub(tmp_path, "id", f'''
+name="${{@: -1}}"
+line=$(printf "{table}\\n" | grep "^$name:") || exit 1
+case "$1" in
+  -u) echo "$line" | cut -d: -f3 ;;
+  -nG) for a in {admin_case}; do [[ "$a" == "$name" ]] && {{ echo "$name wheel"; exit 0; }}; done; echo "$name" ;;
+esac''')
+
+
+KID_LINE = "kid-a:x:1001:1001::/home/kid-a:/bin/bash"
+PARENT_LINE = "parent:x:1000:1000::/home/parent:/bin/bash"
+
+
+@pytest.mark.parametrize("name,good", [("kid-a", True), ("kid_b", True), ("_k9", True), ("Kid", False),
+                                       ("kid a", False), ("-x", False), ("", False), ("9kid", False)])
+def test_valid_kid(tmp_path, name, good):
+    assert (call(tmp_path, f'valid_kid "{name}"').returncode == 0) == good
+
+
+def test_existing_kid_is_taken(tmp_path):
+    users(tmp_path, [KID_LINE, PARENT_LINE])
+    p = call(tmp_path, 'YES=1; KIDS=(kid-a); choose_kids; echo "kids=${KIDS[*]} rc=$ESSENTIAL_FAILED"')
+    assert "kids=kid-a rc=0" in p.stdout, p.stdout + p.stderr
+
+
+def test_invalid_kid_rejected_before_any_change(tmp_path):
+    users(tmp_path, [KID_LINE])
+    stub(tmp_path, "useradd")
+    p = call(tmp_path, 'YES=1; CREATE_KID=1; KIDS=("Kid A"); choose_kids; echo "kids=${KIDS[*]} rc=$ESSENTIAL_FAILED"')
+    assert "kids= rc=1" in p.stdout and "not a valid" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("useradd")]
+
+
+def test_admin_refused_with_yes(tmp_path):
+    users(tmp_path, [KID_LINE, PARENT_LINE], admins=["parent"])
+    p = call(tmp_path, 'YES=1; KIDS=(parent kid-a); choose_kids; echo "kids=${KIDS[*]}"')
+    assert "kids=kid-a" in p.stdout and "administrator" in p.stdout and "--allow-admin-kid" in p.stdout
+
+
+def test_admin_allowed_with_flag(tmp_path):
+    users(tmp_path, [PARENT_LINE], admins=["parent"])
+    p = call(tmp_path, 'YES=1; ALLOW_ADMIN=1; KIDS=(parent); choose_kids; echo "kids=${KIDS[*]}"')
+    assert "kids=parent" in p.stdout
+
+
+def test_admin_asked_interactively(tmp_path):
+    users(tmp_path, [PARENT_LINE], admins=["parent"])
+    p = call(tmp_path, 'KIDS=(parent); choose_kids; echo "kids=${KIDS[*]}"', stdin="\n")
+    assert "kids=" in p.stdout and "kids=parent" not in p.stdout  # default is no
+
+
+def test_missing_kid_created_with_create_kid(tmp_path):
+    users(tmp_path, [PARENT_LINE])
+    stub(tmp_path, "useradd")
+    stub(tmp_path, "chpasswd", f'cat >> "{tmp_path}/chpasswd.in"')
+    p = call(tmp_path, 'YES=1; CREATE_KID=1; KIDS=(kid-a); choose_kids; echo "kids=${KIDS[*]}"',
+             env={"TK_KID_PASSWORD": "s3cret"})
+    assert "kids=kid-a" in p.stdout, p.stdout + p.stderr
+    assert "useradd -m -s /bin/bash kid-a" in calls(tmp_path)
+    assert (tmp_path / "chpasswd.in").read_text() == "kid-a:s3cret\n"
+    assert "s3cret" not in "\n".join(calls(tmp_path)) + p.stdout + p.stderr
+
+
+def test_missing_kid_without_create_kid_fails_in_yes_mode(tmp_path):
+    users(tmp_path, [PARENT_LINE])
+    stub(tmp_path, "useradd")
+    p = call(tmp_path, 'YES=1; KIDS=(kid-a); choose_kids; echo "kids=${KIDS[*]} rc=$ESSENTIAL_FAILED"')
+    assert "kids= rc=1" in p.stdout and "--create-kid" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("useradd")]
+
+
+def test_interactive_lists_candidates_and_reads_names(tmp_path):
+    users(tmp_path, [PARENT_LINE, KID_LINE, "daemon:x:2:2::/:/usr/sbin/nologin",
+                     "nobody:x:65534:65534::/:/usr/sbin/nologin"], admins=["parent"])
+    stub(tmp_path, "timekpra", 'echo "1 users in total:"; echo parent')
+    p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="kid-a\n")
+    assert "kids=kid-a" in p.stdout, p.stdout + p.stderr
+    listing = p.stdout.split("kids=")[0]
+    assert "parent" in listing and "[admin]" in listing and "[timekpr]" in listing and "kid-a" in listing
+    assert "daemon" not in listing and "nobody" not in listing

@@ -281,6 +281,113 @@ install_timekpr() {
     fi
 }
 
+# --- kids ---------------------------------------------------------------------------------------------
+
+# The agent's rule for kid names (they become MQTT topic parts and entity ids).
+valid_kid() { [[ "$1" =~ ^[a-z_][a-z0-9_-]*$ ]]; }
+
+# An administrator (wheel/sudo/admin) or a system account (uid < 1000).
+is_admin() {
+    local uid g
+    uid="$(id -u "$1" 2>/dev/null)" || return 1
+    [[ "$uid" -lt 1000 ]] && return 0
+    for g in $(id -nG "$1" 2>/dev/null); do
+        [[ "$g" == wheel || "$g" == sudo || "$g" == admin ]] && return 0
+    done
+    return 1
+}
+
+timekpr_users() { command -v timekpra >/dev/null && timekpra_c --userlist 2>/dev/null | tail -n +2; }
+
+list_candidates() {
+    local tk name uid shell marks
+    tk=" $(timekpr_users | tr '\n' ' ') "
+    info "accounts on this PC ([admin] = administrator, [timekpr] = already known to timekpr):"
+    while IFS=: read -r name _ uid _ _ _ shell; do
+        [[ "$uid" =~ ^[0-9]+$ ]] || continue
+        (( uid >= 1000 && uid < 60000 )) || continue
+        [[ "$shell" == */nologin || "$shell" == */false ]] && continue
+        marks=""
+        is_admin "$name" && marks+=" [admin]"
+        [[ "$tk" == *" $name "* ]] && marks+=" [timekpr]"
+        info "  $name$marks"
+    done < <(getent passwd)
+}
+
+# ensure_kid NAME: the account exists afterwards (created if allowed); 1 if not
+ensure_kid() {
+    local k="$1"
+    if getent passwd "$k" >/dev/null; then
+        return 0
+    fi
+    if [[ "$CREATE_KID" != 1 ]]; then
+        if [[ "$YES" == 1 ]]; then
+            fail "$k does not exist (add --create-kid to create it)" essential
+            return 1
+        fi
+        ask_yn "The account $k does not exist. Create it?" y || { fail "$k does not exist" essential; return 1; }
+    fi
+    if ! useradd -m -s /bin/bash "$k"; then
+        fail "cannot create the account $k" essential
+        return 1
+    fi
+    if [[ -n "${TK_KID_PASSWORD:-}" ]]; then
+        printf '%s:%s\n' "$k" "$TK_KID_PASSWORD" | chpasswd && ok "account $k created with the password from TK_KID_PASSWORD"
+    elif [[ "$YES" != 1 ]]; then
+        info "set a password for $k:"
+        passwd "$k" || info "no password set; later: sudo passwd $k"
+        ok "account $k created"
+    else
+        ok "account $k created without a password; set one: sudo passwd $k"
+    fi
+}
+
+choose_kids() {
+    head1 "Kids"
+    local wanted=() k picked=()
+    if [[ ${#KIDS[@]} -eq 0 ]]; then
+        list_candidates
+        local line=""
+        read -r -p "Which accounts should timekpr limit (names separated by spaces)? " line || line=""
+        read -r -a wanted <<< "$line"
+    else
+        wanted=("${KIDS[@]}")
+    fi
+    for k in "${wanted[@]}"; do
+        if ! valid_kid "$k"; then
+            fail "'$k' is not a valid kid name (lower case letters, digits, - and _; starting with a letter or _)" essential
+            continue
+        fi
+        if getent passwd "$k" >/dev/null && is_admin "$k"; then
+            if [[ "$ALLOW_ADMIN" == 1 ]]; then
+                info "$k is an administrator; limited anyway (--allow-admin-kid)"
+            elif [[ "$YES" == 1 ]]; then
+                fail "$k is an administrator: not limited (use --allow-admin-kid if you really mean it)"
+                continue
+            elif ! ask_yn "$k is an administrator. Limit it anyway?" n; then
+                skip "$k not limited"
+                continue
+            fi
+        fi
+        ensure_kid "$k" || continue
+        picked+=("$k")
+    done
+    KIDS=("${picked[@]}")
+    if [[ ${#KIDS[@]} -eq 0 ]]; then
+        fail "no kid to set up" essential
+        return 1
+    fi
+    ok "kids: ${KIDS[*]}"
+    local others="" u
+    for u in $(timekpr_users); do
+        [[ " ${KIDS[*]} " == *" $u "* ]] || others+=" $u"
+    done
+    if [[ -n "$others" ]]; then
+        info "timekpr also knows:$others (it adds everyone who logs in). They appear in Home Assistant as"
+        info "\"Screen time <user>\" but stay unlimited as long as their limits are off there."
+    fi
+}
+
 # --- main ---------------------------------------------------------------------------------------------
 
 main() {
