@@ -2,9 +2,9 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## tk-agent 0.6.1
+## Add-on 0.20.1 and tk-agent 0.6.1
 
-Screenshots on KDE Plasma now also work while the kid has Spectacle open: the agent starts its own Spectacle instead of handing the capture to the open one (which closed and wrote the picture too late). Update the agent on each Plasma PC (run `setup-kid-pc.sh` again); nothing changes in HA.
+Screenshots on KDE Plasma now also work while the kid has Spectacle open: the agent starts its own Spectacle instead of handing the capture to the open one (which closed and wrote the picture too late). Update the agent on each Plasma PC (run `setup-kid-pc.sh` again). The add-on has no changes; its version only follows the release.
 
 ## Add-on 0.20.0 and tk-agent 0.6.0
 
