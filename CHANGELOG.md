@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.19.0
+
+**Remote connect links and the session buttons are now off until you switch them on.** They moved to the new option section **Experimental** on the add-on's Configuration tab (`remote_connect`, `end_sessions`); switched on, they appear in a separate card "Experimental · <kid>" on the parents' dashboard instead of the main card. The two session buttons keep their entity ids but move to a new device "Screen time <kid> · Parents"; if the kid has an ha-rbac role, do not grant that device. The switches `screenshot` and `screenshot_notify_kid` are there already; screenshots come with the next agent update. The add-on's dashboard updates itself; copy the cards again if you use them elsewhere. Agents need no update.
+
 ## Add-on 0.18.3
 
 Clearer explanations on the add-on's Configuration tab (English and German): where to find the Family Link sensor and the Telegram ids, what "Card language" changes, what an empty option means. Nothing else changes.

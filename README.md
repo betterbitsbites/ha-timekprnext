@@ -113,6 +113,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    | Dashboard per kid | `kid_dashboard` | Also a dashboard `/<kid-user>-tk-budget` with only the kid's card, for the kid's own login, see [Kid access with ha-rbac](#kid-access-with-ha-rbac). |
    | Parents (Telegram) | `parents` | Name and numeric Telegram user id of each parent who answers the kid's requests, see [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Empty = requests are refused. |
    | Telegram bot entry | `telegram_config_entry_id` | Only with several Telegram bots in HA: which one to use (same section, step 6). |
+   | Experimental | `experimental` | Switches for remote connect links, ending sessions and (coming) screenshots, all off by default, see [Experimental features](#experimental-features). |
    | MQTT broker host / port / user / password | `broker_*` | Leave empty: the add-on gets the Mosquitto add-on's login by itself. Only for another broker. |
 
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail.
@@ -169,9 +170,9 @@ A kid listed before HA knows its entities (no PC has reported yet) is skipped an
 
 To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
 
-**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, and the kid's own card `kid-en.yaml`, `kid-de.yaml`. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
+**Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, the kid's own card `kid-en.yaml`, `kid-de.yaml`, and the card for the experimental features with every switch on, `experimental-builtin-en.yaml` etc. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
-What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity and a connect link per PC, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions).
+What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions).
 
 ### Limits
 
@@ -318,7 +319,7 @@ So that a day does not start with gaming or too much PC: with **Day unlock neede
 
 ### Sessions
 
-The sensor "Sessions" shows how many login sessions the kid has across all PCs (only `Class=user` sessions count, sessions already closing do not; the attributes list `locked` and `by_host`; a PC that is offline counts 0). Two buttons act on all PCs of the kid:
+The sensor "Sessions" shows how many login sessions the kid has across all PCs (only `Class=user` sessions count, sessions already closing do not; the attributes list `locked` and `by_host`; a PC that is offline counts 0). With the experimental switch **End sessions** on, two buttons in the card "Experimental" act on all PCs of the kid:
 
 - **End inactive sessions** ends sessions that are locked or not the active one.
 - **Log out everywhere** terminates all sessions of the kid (`loginctl terminate-user`).
@@ -327,13 +328,26 @@ Agents run an action as soon as the message arrives; only the session count refr
 
 ### Presence and remote links
 
-The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). The dashboard cards show it with a connect link per PC (see Dashboard).
+The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Wayland) · pc2: locked (X11)` (or `not logged in`). Its attribute `where` is a list with one entry per PC where the kid has a session: `host`, `state` (`active`, `locked`, ...; `none` from old agents), `kind` (`wayland`, `x11`, `tty`; `none` from old agents), `connect` (the remote-desktop URL) and `link` (`<link_base_url>/connect/<kid>/<host>`, e.g. `http://homeassistant.local:8199/connect/kid-a/pc1`; empty without a URL). `connect` and `link` are filled only with the experimental switch **Remote connect links** on; the card "Experimental" then shows a connect link per PC, and without it the redirect server answers every link with a 404.
 
 - **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
 - **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). The agent only reports the URL, it does not install or start anything.
 - **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina.
 - **Why a redirect?** HA's markdown card drops `rdp://` and `vnc://` links, so the card links to `<link_base_url>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in `link_base_url`.
 - **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://` and `vnc://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
+
+### Experimental features
+
+Some tools reach further into the kid's PC than the time budget does. They sit in the add-on option section **Experimental** (Configuration tab), each switch **off** by default. Off means the feature is not visible anywhere: no entities, no links, and tk-budget refuses the action. Switched on, it appears in its own card **"Experimental · <kid>"** on the parents' dashboard, right after the kid's card; the kid's own card and dashboard never show it.
+
+| Switch | Key | What it does |
+|---|---|---|
+| Remote connect links | `remote_connect` | A link per PC to open the kid's desktop (RDP/VNC), see [Presence and remote links](#presence-and-remote-links). |
+| End sessions | `end_sessions` | Buttons "End inactive sessions" and "Log out everywhere", see [Sessions](#sessions). |
+| Screenshot on demand | `screenshot` | One picture of the kid's screen per button press. Coming with the next update (needs a new tk-agent); the switch does nothing yet. |
+| Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
+
+The buttons (and later the screenshot) belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
 
 ### Apply feedback (hourglass)
 
@@ -352,7 +366,7 @@ The kid gets their own Home Assistant user whose only control is the request. Ho
 2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
 3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
 4. In Access Control create a role "Kid" based on **Read only**.
-5. Grant **read** on the kid's tk-budget device ("Screen time <kid-user>").
+5. Grant **read** on the kid's tk-budget device ("Screen time <kid-user>"). Do **not** grant the device "Screen time <kid-user> · Parents": it holds the session buttons (and later the screenshots).
 6. Grant **control** only on the five request entities:
    `select.tk_<kid>_request_kind`, `number.tk_<kid>_request_minutes`, `text.tk_<kid>_request_reason`, `button.tk_<kid>_request_send`, `button.tk_<kid>_request_withdraw` (`<kid>` = the Linux user name with `-` as `_`).
 7. Allow only the dashboard `/<kid-user>-tk-budget` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
