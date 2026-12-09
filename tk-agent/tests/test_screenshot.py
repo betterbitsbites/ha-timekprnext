@@ -198,3 +198,10 @@ def test_capture_shell_failure_and_cleanup(tmp_path, body):
     p = run_sh(env)
     assert p.returncode != 0 and p.stdout == b""
     assert list(rt.iterdir()) == []
+
+
+@pytest.mark.parametrize("rc,why", [(3, "cannot create a temp dir in the kid's runtime dir"),
+                                    (4, "the capture tool wrote no picture")])
+def test_capture_failure_reason_logged(tmp_path, caplog, rc, why):
+    capturer(tmp_path, FakeRunner(rc=rc, out=b"")).capture("kid-a", sess())
+    assert why in caplog.text

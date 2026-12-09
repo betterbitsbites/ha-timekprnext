@@ -746,8 +746,8 @@ def test_install_sh_adds_screenshot_tools(tmp_path, fam, os_rel, desktop, want):
     assert want in calls(tmp_path)
 
 
-def test_agent_unit_reaches_the_kids_session_sockets():
+def test_agent_unit_reaches_the_kids_session():
     unit = (REPO / "tk-agent/packaging/tk-agent.service").read_text()
-    assert "ProtectHome=true" not in unit  # it would hide /run/user (Wayland and D-Bus sockets)
-    assert "ProtectHome=read-only" in unit and "BindPaths=/run/user" in unit
-    assert "PrivateTmp=" not in unit  # it would hide /tmp/.X11-unix from screenshots on X11
+    # ProtectHome makes /run/user read-only or hides it, also for a kid's runtime dir mounted at a later
+    # login (seen on Plasma 6: mktemp in /run/user/<uid> failed); PrivateTmp hides /tmp/.X11-unix
+    assert "ProtectHome=" not in unit and "PrivateTmp=" not in unit

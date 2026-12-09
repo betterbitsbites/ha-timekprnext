@@ -30,6 +30,8 @@ NOTIFY_TIMEOUT_S = 5
 MAX_JPEG_BYTES = 5 * 1024 * 1024
 RUNTIME_ROOT = "/run/user"
 _WAYLAND_RE = re.compile(r"^wayland-(\d+)$")
+_WHY = {-1: "timed out or could not run", 3: "cannot create a temp dir in the kid's runtime dir",
+        4: "the capture tool wrote no picture"}
 _WLROOTS = ("sway", "hyprland", "wlroots", "river", "labwc", "wayfire")
 
 # Runs as the kid: $1 = converter (magick|convert), then the capture tool's argv with "{out}" for the
@@ -179,7 +181,8 @@ class Capturer:
             return False, "tool_missing", ""
         rc, out = self._run(self._as_kid(kid, acct, env, ["sh", "-c", CAPTURE_SH, "tk-shot", conv, *tool]), TIMEOUT_S)
         if rc != 0 or not out.startswith(b"\xff\xd8") or len(out) > MAX_JPEG_BYTES:
-            log.warning("screenshot of %s failed (exit %s, %d bytes)", kid, rc, len(out))
+            log.warning("screenshot of %s failed (exit %s, %d bytes): %s", kid, rc, len(out),
+                        _WHY.get(rc, "the conversion to JPEG failed" if rc else "no JPEG came back"))
             return False, "failed", ""
         return True, "", base64.b64encode(out).decode("ascii")
 
