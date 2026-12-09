@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## tk-agent 0.6.1
+
+Screenshots on KDE Plasma now also work while the kid has Spectacle open: the agent starts its own Spectacle instead of handing the capture to the open one (which closed and wrote the picture too late). Update the agent on each Plasma PC (run `setup-kid-pc.sh` again); nothing changes in HA.
+
 ## Add-on 0.20.0 and tk-agent 0.6.0
 
 **Screenshots on demand** (experimental): switch on **Screenshot on demand** under Experimental on the add-on's Configuration tab, then pick the PC on the card "Experimental · <kid>" and press "Take screenshot". The picture is taken without a dialog; the kid gets a notification unless you switch **Tell the kid about a screenshot** off. Nothing is stored. Works on KDE Plasma and other X11 desktops, not on GNOME under Wayland. The four new entities belong to the device "Screen time <kid> · Parents".

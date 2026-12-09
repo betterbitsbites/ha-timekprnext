@@ -129,7 +129,7 @@ def choose_tool(env: dict[str, str], session_type: str,
     """argv with `{out}` for the picture file, or a reason (`unsupported_desktop`, `tool_missing`)."""
     desk = env.get("XDG_CURRENT_DESKTOP", "").lower()
     if "kde" in desk:
-        argv = ["spectacle", "-b", "-n", "-f", "-o", "{out}"]
+        argv = ["spectacle", "-b", "-i", "-n", "-f", "-o", "{out}"]  # -i: not the kid's open spectacle
     elif session_type == "x11":
         argv = ["import", "-window", "root", "{out}"]
     elif any(w in desk for w in _WLROOTS):

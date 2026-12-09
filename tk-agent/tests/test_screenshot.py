@@ -76,7 +76,9 @@ def test_choose_tool(desk, typ, tools, want):
     got = choose_tool({"XDG_CURRENT_DESKTOP": desk}, typ, have(*tools))
     assert (got if isinstance(got, str) else got[0]) == want
     if want == "spectacle":
-        assert got == ["spectacle", "-b", "-n", "-f", "-o", "{out}"]
+        # -i: its own instance; without it a spectacle the kid has open takes over, closes and
+        # writes the file too late (seen on Plasma 6)
+        assert got == ["spectacle", "-b", "-i", "-n", "-f", "-o", "{out}"]
     if want == "import":
         assert got == ["import", "-window", "root", "{out}"]
 
@@ -112,7 +114,7 @@ def test_capture_success_runs_one_shell_as_the_kid_without_pam(tmp_path):
     assert argv[:7] == ["setpriv", f"--reuid={UID}", "--regid=4242", "--init-groups", "env", "-i", "HOME=/home/kid-a"]
     assert "USER=kid-a" in argv and "WAYLAND_DISPLAY=wayland-0" in argv and "XDG_CURRENT_DESKTOP=KDE" in argv
     i = argv.index("sh")
-    assert argv[i:] == ["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-n", "-f", "-o", "{out}"]
+    assert argv[i:] == ["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-i", "-n", "-f", "-o", "{out}"]
 
 
 def test_capture_uses_convert_without_magick(tmp_path):
@@ -181,7 +183,7 @@ def fake_tools(tmp_path, shot_body):
 
 
 def run_sh(env):
-    return subprocess.run(["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-n", "-f", "-o", "{out}"],
+    return subprocess.run(["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-i", "-n", "-f", "-o", "{out}"],
                           env=env, capture_output=True)
 
 
