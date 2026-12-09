@@ -10,6 +10,7 @@ URLS = {
     ("kid-a", "pc1"): "vnc://pc1.lan:5900",
     ("kid-a", "pc2"): "rdp://full%20address=s:pc2.lan",
     ("kid-a", "web"): "http://pc3.lan/",
+    ("kid-a", "rd"): "rustdesk://connect/pc1:21118",
     ("kid-a", "evil"): "vnc://pc1.lan\r\nSet-Cookie: x=1",
     ("kid-a", "uni"): "vnc://pc\u20ac:5900",
 }
@@ -72,7 +73,12 @@ def test_bad_paths_404_without_lookup(server, path):
     assert calls == []
 
 
-def test_only_rdp_and_vnc_redirected(server):
+def test_rustdesk_redirected(server):
+    srv, _ = server
+    assert request(srv, "/connect/kid-a/rd") == (302, "rustdesk://connect/pc1:21118")
+
+
+def test_other_schemes_404(server):
     srv, _ = server
     assert request(srv, "/connect/kid-a/web") == (404, None)
     assert request(srv, "/connect/kid-a/evil") == (404, None)

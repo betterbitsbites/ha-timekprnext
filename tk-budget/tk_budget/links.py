@@ -1,9 +1,9 @@
 """Tiny HTTP redirect server for remote-connect links on the dashboard.
 
-HA's markdown card drops `vnc://`/`rdp://` hrefs, so the dashboard links to
+HA's markdown card drops `vnc://`/`rdp://`/`rustdesk://` hrefs, so the dashboard links to
 `http://<ha-host>:<link_port>/connect/<kid>/<host>` and this server answers with a 302 to the
 connect URL the agent published for that kid on that host. Unauthenticated and LAN only: it serves
-nothing but redirects to `rdp`/`vnc` URLs; everything else is a 404.
+nothing but redirects to `rdp`/`vnc`/`rustdesk` URLs; everything else is a 404.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 Lookup = Callable[[str, str], "str | None"]
 
 _PATH_RE = re.compile(r"^/connect/([a-z0-9][a-z0-9_-]*)/([a-z0-9][a-z0-9_-]*)$")
-SCHEMES = ("rdp", "vnc")
+SCHEMES = ("rdp", "vnc", "rustdesk")
 
 
 def _redirect_target(lookup: Lookup, raw_path: str) -> str | None:
