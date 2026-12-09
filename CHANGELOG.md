@@ -10,7 +10,7 @@ Update the agent on each PC (run `setup-kid-pc.sh` again, or `install.sh` from t
 
 ## setup-kid-pc.sh: remote access
 
-`setup-kid-pc.sh --remote` (or a yes to the new question, default no) prepares a PC for the experimental remote connect links: on X11 desktops it installs x11vnc as the service `tk-x11vnc@0` (port 5900, password from `TK_VNC_PASSWORD` or asked) and opens the VNC ports if firewalld or ufw is active; on Plasma (Wayland) it installs krdp, to be enabled in the kid's session. Nothing changes for PCs set up without it.
+`setup-kid-pc.sh --remote` (or a yes to the new question, default no) prepares a PC for the experimental remote connect links: on X11 desktops it installs x11vnc as the service `tk-x11vnc@0` (port 5900, password from `TK_VNC_PASSWORD` or asked) and opens the VNC ports if firewalld or ufw is active; on Plasma (Wayland) it installs krdp, to be enabled in the kid's session. Nothing changes for PCs set up without it. When it asks which accounts to limit, Enter now takes the last choice (first run: the non-admin accounts timekpr knows).
 
 ## setup-kid-pc.sh
 
