@@ -37,3 +37,31 @@ cards:
             entity_id: button.tk_kid_a_logout
           confirmation:
             text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-select-card
+        entity: select.tk_kid_a_screenshot_host
+        name: Bildschirmfoto von
+        fill_container: true
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_screenshot
+        name: Bildschirmfoto machen
+        icon: mdi:camera
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_screenshot
+        secondary_info: "none"
+        fill_container: true
+  - type: custom:mushroom-entity-card
+    entity: sensor.tk_kid_a_screenshot_status
+    name: Bildschirmfoto
+    icon: mdi:camera-outline
+    secondary_info: state
+  - type: picture-entity
+    entity: image.tk_kid_a_screenshot
+    show_name: false
+    show_state: false

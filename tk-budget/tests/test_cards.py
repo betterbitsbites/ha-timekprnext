@@ -367,9 +367,41 @@ def test_experimental_card_none_when_all_off(style):
     assert exp(style, "en", screenshot_notify_kid=True) is None
 
 
+SHOT_IDS = {"select.tk_kid_a_screenshot_host", "button.tk_kid_a_screenshot", "image.tk_kid_a_screenshot",
+            "sensor.tk_kid_a_screenshot_status"}
+
+
+def test_default_ids_know_the_screenshot_entities():
+    assert SHOT_IDS <= set(cards.default_ids("kid-a").values())
+    assert cards.default_ids("kid-a")["screenshot_image"] == "image.tk_kid_a_screenshot"
+
+
 @pytest.mark.parametrize("style", cards.PARENT_STYLES)
-def test_screenshot_switch_alone_gives_no_card_in_step_1(style):
-    assert exp(style, "en", screenshot=True) is None
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_screenshot_part(style, lang):
+    c = exp(style, lang, screenshot=True)
+    text = cards.to_yaml(c)
+    assert all(e in text for e in SHOT_IDS)
+    assert "p.link" not in text and "end_inactive_sessions" not in text
+    assert "confirmation" not in text  # one press, one picture: no extra question
+    pics = [n for n in _nodes(c) if n.get("type") == "picture-entity"]
+    assert [p["entity"] for p in pics] == ["image.tk_kid_a_screenshot"]
+    assert cards.T[lang]["take_shot"] in text
+
+
+def test_screenshot_part_needs_its_entities():
+    ids = {k: v for k, v in cards.default_ids("kid-a").items() if k != "screenshot_image"}
+    assert cards.experimental_card("kid-a", ids.get, "builtin", "en", {"screenshot": True}) is None
+
+
+def _nodes(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _nodes(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _nodes(v)
 
 
 @pytest.mark.parametrize("style", cards.PARENT_STYLES)

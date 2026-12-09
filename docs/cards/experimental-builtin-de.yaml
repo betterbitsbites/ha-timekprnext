@@ -32,3 +32,24 @@ cards:
                 entity_id: button.tk_kid_a_logout
               confirmation:
                 text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_screenshot_host
+        name: Bildschirmfoto von
+      - entity: sensor.tk_kid_a_screenshot_status
+        name: Bildschirmfoto
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_screenshot
+            name: Bildschirmfoto machen
+            icon: mdi:camera
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_screenshot
+  - type: picture-entity
+    entity: image.tk_kid_a_screenshot
+    show_name: false
+    show_state: false

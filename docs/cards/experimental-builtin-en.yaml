@@ -32,3 +32,24 @@ cards:
                 entity_id: button.tk_kid_a_logout
               confirmation:
                 text: "Log kid-a out on all PCs? Unsaved work is lost."
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_screenshot_host
+        name: Screenshot of
+      - entity: sensor.tk_kid_a_screenshot_status
+        name: Screenshot
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_screenshot
+            name: Take screenshot
+            icon: mdi:camera
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_screenshot
+  - type: picture-entity
+    entity: image.tk_kid_a_screenshot
+    show_name: false
+    show_state: false

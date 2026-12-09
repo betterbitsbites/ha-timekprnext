@@ -44,7 +44,7 @@ configuration:
         description: Buttons "End inactive" and "Log out everywhere". Logging out loses unsaved work.
       screenshot:
         name: Screenshot on demand
-        description: One picture of the kid's screen per button press, nothing stored. Needs tk-agent 0.6.0 or later (coming with the next update).
+        description: One picture of the kid's screen per button press, nothing stored. Needs tk-agent 0.6.0 or later on the PC. Works on KDE Plasma and other X11 desktops, not on GNOME (Wayland).
       screenshot_notify_kid:
         name: Tell the kid about a screenshot
         description: The kid gets a desktop notification after each screenshot. Off = no notification.

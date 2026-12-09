@@ -35,6 +35,7 @@ T = {
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
         "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
         "exp_title": "Experimental · {kid}", "no_link": "No remote link right now",
+        "take_shot": "Take screenshot", "shot_pc": "Screenshot of", "shot_status": "Screenshot",
         "weekly_limit": "Weekly limit", "min_week": "min / week", "min_day": "min / day",
         "weekly_play": "Weekly play", "daily_play": "Daily play", "time_up_action": "When time is up",
         "sessions": "Sessions", "open": "open", "end_inactive": "End inactive", "logout": "Log out everywhere",
@@ -68,6 +69,7 @@ T = {
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
         "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
         "exp_title": "Experimentell · {kid}", "no_link": "Gerade kein Aufschalt-Link",
+        "take_shot": "Bildschirmfoto machen", "shot_pc": "Bildschirmfoto von", "shot_status": "Bildschirmfoto",
         "weekly_limit": "Wochenlimit", "min_week": "min / Woche", "min_day": "min / Tag",
         "weekly_play": "Playtime Woche", "daily_play": "Playtime Tag", "time_up_action": "Bei Zeitende",
         "sessions": "Sitzungen", "open": "offen", "end_inactive": "Inaktive beenden",
@@ -97,7 +99,7 @@ UNKNOWN = "['unknown', 'unavailable']"
 def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
     """obj -> the entity id tk-budget asks HA for (`default_entity_id`), from the discovery payloads."""
     from . import discovery
-    payloads = (discovery.entities(kid) + discovery.session_entities(kid)
+    payloads = (discovery.entities(kid) + discovery.session_entities(kid) + discovery.screenshot_entities(kid, [])
                 + (discovery.combined_entities(kid) if phone else []))
     prefix = f"tk_{kid}_"
     return {p["unique_id"].removeprefix(prefix): p["default_entity_id"] for _, p in payloads}
@@ -159,6 +161,22 @@ def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Map
                 {"type": "custom:mushroom-entity-card", "entity": out, "name": t["logout"],
                  "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none", "fill_container": True,
                  "tap_action": _press(out, t["confirm_logout"].format(kid=kid))}]})
+    shot_objs = ("screenshot_host", "screenshot", "screenshot_image", "screenshot_status")
+    if features.get("screenshot") and all(e.has(o) for o in shot_objs):
+        host, btn, img, status = (e(o) for o in shot_objs)
+        take = {"entity": btn, "name": t["take_shot"], "icon": "mdi:camera", "tap_action": _press(btn)}
+        if style == "builtin":
+            parts.append({"type": "entities", "show_header_toggle": False, "entities": [
+                {"entity": host, "name": t["shot_pc"]}, {"entity": status, "name": t["shot_status"]},
+                {"type": "buttons", "entities": [take]}]})
+        else:
+            parts.append({"type": "grid", "columns": 2, "square": False, "cards": [
+                {"type": "custom:mushroom-select-card", "entity": host, "name": t["shot_pc"], "fill_container": True},
+                {"type": "custom:mushroom-entity-card", **take, "secondary_info": "none", "fill_container": True}]})
+            parts.append({"type": "custom:mushroom-entity-card", "entity": status, "name": t["shot_status"],
+                          "icon": "mdi:camera-outline", "secondary_info": "state"})
+        # no name or state on the picture: the status line above says which PC and when
+        parts.append({"type": "picture-entity", "entity": img, "show_name": False, "show_state": False})
     if not parts:
         return None
     head = ({"type": "heading", "heading": title, "icon": "mdi:flask-outline"} if style == "builtin"

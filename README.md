@@ -375,10 +375,27 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 |---|---|---|
 | Remote connect links | `remote_connect` | A link per PC to open the kid's desktop (RDP/VNC), see [Presence and remote links](#presence-and-remote-links). |
 | End sessions | `end_sessions` | Buttons "End inactive sessions" and "Log out everywhere", see [Sessions](#sessions). |
-| Screenshot on demand | `screenshot` | One picture of the kid's screen per button press. Coming with the next update (needs a new tk-agent); the switch does nothing yet. |
+| Screenshot on demand | `screenshot` | One picture of the kid's screen per button press, see [Screenshots](#screenshots). Needs tk-agent 0.6.0 on the PC. |
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
 
-The buttons (and later the screenshot) belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
+The buttons and the screenshot belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
+
+#### Screenshots
+
+Pick the PC under **Screenshot of** and press **Take screenshot** on the card "Experimental · <kid>": within a few seconds the picture appears below, and the status line says which PC and when (`pc1 · 14:32`), or why not (`pc1: screen locked`, `pc1: not logged in`, `pc1: no answer`). One picture per press, at most one every 10 seconds, at most 1280 pixels wide.
+
+- **No question to the kid:** the picture is taken without a dialog. With **Tell the kid about a screenshot** on (the default) the kid gets a desktop notification "A parent took a screenshot of your screen." afterwards.
+- **Nothing is kept:** the picture travels over MQTT without being retained, the PC deletes it right away, the add-on never writes it to disk; Home Assistant shows the last one until the next picture or a restart. There is no history.
+- **Locked screens are not captured** (the picture would only show the lock screen), nor a session the kid switched away from.
+
+| Desktop | Screenshot | Tool (installed by `install.sh`) |
+|---|---|---|
+| KDE Plasma (Wayland and X11) | yes, verified | spectacle |
+| other X11 desktops (Openbox, Xfce, ...) | yes | ImageMagick `import` |
+| wlroots (Sway, Hyprland) | yes, not verified | grim |
+| GNOME on Wayland | no (GNOME only allows it with a confirmation dialog) | — |
+
+The agent runs the tool as the kid in the kid's session, never as root on the kid's display. Update the agent on each PC (`setup-kid-pc.sh` or `install.sh` again); `install.sh` adds ImageMagick, `notify-send` and the desktop's capture tool.
 
 ### Apply feedback (hourglass)
 

@@ -44,7 +44,7 @@ configuration:
         description: Knöpfe „Inaktive beenden“ und „Überall abmelden“. Abmelden verwirft ungespeicherte Arbeit.
       screenshot:
         name: Bildschirmfoto auf Anforderung
-        description: Ein Bild vom Bildschirm des Kindes pro Knopfdruck, nichts wird gespeichert. Braucht tk-agent 0.6.0 oder neuer (kommt mit dem nächsten Update).
+        description: Ein Bild vom Bildschirm des Kindes pro Knopfdruck, nichts wird gespeichert. Braucht tk-agent 0.6.0 oder neuer auf dem PC. Geht mit KDE Plasma und anderen X11-Desktops, nicht mit GNOME (Wayland).
       screenshot_notify_kid:
         name: Kind über Bildschirmfoto informieren
         description: Das Kind bekommt nach jedem Bildschirmfoto eine Desktop-Benachrichtigung. Aus = keine Benachrichtigung.
