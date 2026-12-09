@@ -62,15 +62,15 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
     for kid in kids:
         ids = cards.ids_from_registry(kid, registry)
         try:
-            view_cards.append(cards.card(kid, ids.get, style, lang))
+            main = cards.card(kid, ids.get, style, lang)
         except KeyError as e:
             log.debug("kid %s: entity %s not in HA", kid, e)
             res.missing.append(kid)
             continue
         res.added.append(kid)
         exp = cards.experimental_card(kid, ids.get, style, lang, features or {})
-        if exp is not None:
-            view_cards.append(exp)
+        # one stack per kid, so the experimental card stays below its kid's card in the same column
+        view_cards.append(main if exp is None else {"type": "vertical-stack", "cards": [main, exp]})
     button = next((e["entity_id"] for e in registry if e.get("unique_id") == BUTTON_UNIQUE_ID
                    and e.get("platform") == "mqtt" and not e.get("disabled_by")), None)
     hint = HINTS.get(lang, HINTS["en"]).format(min=EVERY_S // 60,

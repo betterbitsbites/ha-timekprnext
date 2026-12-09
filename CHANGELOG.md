@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.20.2
+
+On the add-on's dashboard, each kid's "Experimental" card now sits directly below that kid's card, in the same column. Nothing else changes; agents need no update.
+
 ## Add-on 0.20.1 and tk-agent 0.6.1
 
 Screenshots on KDE Plasma now also work while the kid has Spectacle open: the agent starts its own Spectacle instead of handing the capture to the open one (which closed and wrote the picture too late). Update the agent on each Plasma PC (run `setup-kid-pc.sh` again). The add-on has no changes; its version only follows the release.

@@ -302,7 +302,10 @@ def test_dashboard_appends_experimental_card():
     exp_a = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, "builtin", "de", features)
     exp_b = cards.experimental_card("kid-b", cards.default_ids("kid-b").get, "builtin", "de", features)
     main_a = cards.card("kid-a", cards.default_ids("kid-a").get, "builtin", "de")
-    assert view_cards[:4] == [main_a, exp_a, view_cards[2], exp_b]
+    main_b = cards.card("kid-b", cards.default_ids("kid-b").get, "builtin", "de")
+    # one stack per kid: the experimental card stays in its kid's column (masonry moves single cards)
+    assert view_cards[:2] == [{"type": "vertical-stack", "cards": [main_a, exp_a]},
+                              {"type": "vertical-stack", "cards": [main_b, exp_b]}]
     for kid in ("kid-a", "kid-b"):
         assert "Experimentell" not in json.dumps(ha.configs[f"{kid}-tk-budget"])
 
