@@ -541,7 +541,8 @@ def test_checklist_marks_done(tmp_path):
 def test_full_run_with_stubs(tmp_path):
     users(tmp_path, [PARENT_LINE], admins=["parent"])
     tk = (f'cat > "{tmp_path}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{tmp_path}/calls.log"\n'
-          'case "$1" in --userlist) echo "1 users in total:"; echo parent ;; '
+          'case "$1" in --userlist) echo "1 users in total:"; echo parent; '
+          f'grep -q "^useradd .*kid-a" "{tmp_path}/calls.log" && echo kid-a ;; '
           '--getuserinfo) echo "PLAYTIME_ACTIVITIES: " ;; esac\nX\n'
           f'chmod +x "{tmp_path}/bin/timekpra"')
     stub(tmp_path, "apt-get", f'[[ "$*" == "install -y timekpr-next" ]] && {{ {tk}; }}; true')
@@ -566,6 +567,52 @@ def test_full_run_with_stubs(tmp_path):
     assert (tmp_path / "root/usr/local/lib/tk-agent/tk_agent/main.py").is_file()
     assert "Summary" in p.stdout and "dashboard_kids" in p.stdout
     assert "kidpw" not in p.stdout + p.stderr and "mqttpw" not in p.stdout + p.stderr
+
+
+# --- final review fixes -----------------------------------------------------------------------------
+
+def test_percent_in_password_survives_the_agents_configparser_and_a_rerun(tmp_path):
+    import configparser
+    f = conf_file(tmp_path, EXAMPLE_CONF)
+    call(tmp_path, "YES=1; ask_connection; write_config", env={"TK_MQTT_PASSWORD": "ab%cd"})
+    cp = configparser.ConfigParser()  # with interpolation, like tk_agent/config.py
+    cp.read(f)
+    assert cp.get("broker", "password") == "ab%cd"
+    call(tmp_path, "YES=1; ask_connection; write_config")  # re-run without a password: keep it
+    cp = configparser.ConfigParser()
+    cp.read(f)
+    assert cp.get("broker", "password") == "ab%cd"
+
+
+def test_invalid_kid_option_rejected_before_any_install(tmp_path):
+    stub(tmp_path, "apt-get")
+    p = run(tmp_path, "--yes", "--kid", "Kid A")
+    assert p.returncode != 0 and "not a valid" in p.stdout + p.stderr
+    assert calls(tmp_path) == []
+
+
+def known_after_restart(tmp_path):
+    stub(tmp_path, "systemctl", f'[[ "$1" == restart ]] && touch "{tmp_path}/restarted"; true')
+    stub(tmp_path, "timekpra", f'[[ "$1" == --userlist ]] && {{ echo "1 users in total:"; '
+                               f'[[ -e "{tmp_path}/restarted" ]] && echo kid-a; }}; true')
+
+
+def test_new_kid_made_known_to_timekpr_before_its_limits(tmp_path):
+    known_after_restart(tmp_path)
+    p = call(tmp_path, 'KIDS=(kid-a); MINECRAFT=no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
+             env={"TK_USER_WAIT_S": "2"})
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert log.index("systemctl restart timekpr") < log.index("timekpra --settimelimitweek kid-a 604800")
+
+
+def test_kid_unknown_to_timekpr_fails(tmp_path):
+    stub(tmp_path, "systemctl")
+    stub(tmp_path, "timekpra", '[[ "$1" == --userlist ]] && echo "0 users in total:"; true')
+    p = call(tmp_path, 'KIDS=(kid-a); MINECRAFT=no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
+             env={"TK_USER_WAIT_S": "1"})
+    assert "rc=1" in p.stdout and "timekpr does not know kid-a" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("timekpra --settimelimitweek")]
 
 
 def test_summary_repeats_failures_and_exit_code(tmp_path):

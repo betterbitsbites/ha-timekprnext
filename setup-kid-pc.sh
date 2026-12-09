@@ -112,7 +112,9 @@ EOF
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --kid) [[ $# -ge 2 ]] || die "--kid needs a name"; KIDS+=("$2"); shift ;;
+            --kid) [[ $# -ge 2 ]] || die "--kid needs a name"
+                   valid_kid "$2" || die "'$2' is not a valid kid name (lower case letters, digits, - and _; starting with a letter or _)"
+                   KIDS+=("$2"); shift ;;
             --create-kid) CREATE_KID=1 ;;
             --allow-admin-kid) ALLOW_ADMIN=1 ;;
             --minecraft) MINECRAFT=yes ;;
@@ -474,10 +476,34 @@ add_minecraft() {
     fi
 }
 
+timekpr_knows() { [[ " $(timekpr_users | tr '\n' ' ') " == *" $1 "* ]]; }
+
+# timekpr picks up new accounts by itself, but not at once: restart it once, then wait for them.
+make_known_to_timekpr() {
+    local k missing=() waited=0 limit="${TK_USER_WAIT_S:-60}"
+    for k in "${KIDS[@]}"; do timekpr_knows "$k" || missing+=("$k"); done
+    [[ ${#missing[@]} -eq 0 ]] && return 0
+    info "timekpr does not know ${missing[*]} yet: restarting it and waiting up to $limit s"
+    systemctl restart timekpr
+    while (( waited < limit )); do
+        local left=()
+        for k in "${missing[@]}"; do timekpr_knows "$k" || left+=("$k"); done
+        missing=("${left[@]}")
+        [[ ${#missing[@]} -eq 0 ]] && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
 set_up_timekpr() {
     head1 "timekpr settings"
     local k
+    make_known_to_timekpr
     for k in "${KIDS[@]}"; do
+        if ! timekpr_knows "$k"; then
+            fail "timekpr does not know $k (log in as $k once, or: sudo systemctl restart timekpr; then run this script again)" essential
+            continue
+        fi
         if open_limits "$k"; then
             ok "$k: timekpr's own limits opened, PlayTime on (tk-budget sets the real limits)"
         else
@@ -517,7 +543,7 @@ try:
     v = cp.get("broker", os.environ["TK_K"], fallback="").strip()
 except configparser.Error:
     v = ""
-print("" if v.startswith("<") else v)
+print("" if v.startswith("<") and v.endswith(">") else v)
 PY
 }
 
@@ -555,6 +581,8 @@ import os, re
 path = os.environ["TK_F"]
 want = {"host": os.environ["TK_HOST"], "port": os.environ["TK_PORT"],
         "username": os.environ["TK_USER"], "password": os.environ["TK_PW"]}
+# the agent reads the file with interpolation: a literal % must be written as %%
+want = {k: v.replace("%", "%%") for k, v in want.items()}
 lines = open(path, encoding="utf-8").read().splitlines()
 out, section, done, start = [], None, set(), None
 key_re = re.compile(r"^\s*([A-Za-z_]+)\s*[=:]")
