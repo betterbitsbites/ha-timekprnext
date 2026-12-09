@@ -12,7 +12,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping
 
 from tk_protocol import topics
 
@@ -56,7 +56,7 @@ class SyncResult:
 
 
 def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: str,
-                 title: str) -> tuple[dict, SyncResult]:
+                 title: str, features: Mapping[str, bool] | None = None) -> tuple[dict, SyncResult]:
     res = SyncResult()
     view_cards = []
     for kid in kids:
@@ -68,6 +68,9 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
             res.missing.append(kid)
             continue
         res.added.append(kid)
+        exp = cards.experimental_card(kid, ids.get, style, lang, features or {})
+        if exp is not None:
+            view_cards.append(exp)
     button = next((e["entity_id"] for e in registry if e.get("unique_id") == BUTTON_UNIQUE_ID
                    and e.get("platform") == "mqtt" and not e.get("disabled_by")), None)
     hint = HINTS.get(lang, HINTS["en"]).format(min=EVERY_S // 60,
@@ -94,7 +97,8 @@ def _old_kid_url_path(kid: str) -> str:
 
 
 def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
-         title: str | None = None, kid_dashboards: bool = False) -> SyncResult:
+         title: str | None = None, kid_dashboards: bool = False,
+         features: Mapping[str, bool] | None = None) -> SyncResult:
     """The parents' dashboard; with kid_dashboards also one template-free dashboard per kid (for ha-rbac)."""
     if style not in cards.PARENT_STYLES:
         raise ValueError(f"unknown card style {style!r}")
@@ -102,7 +106,7 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
         return SyncResult()
     title = title or TITLES.get(lang, TITLES["en"])
     registry = call("config/entity_registry/list")
-    config, res = build_config(registry, kids, style, lang, title)
+    config, res = build_config(registry, kids, style, lang, title, features)
     listed = call("lovelace/dashboards/list")
     existing = {d.get("url_path") for d in listed}
     res.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config)
@@ -189,9 +193,11 @@ class DashboardKeeper:
     """Runs sync() now and then; logs only when the outcome changes."""
 
     def __init__(self, kids: list[str], style: str, lang: str, title: str | None,
-                 connect: Callable[[], Any], kid_dashboards: bool = False) -> None:
+                 connect: Callable[[], Any], kid_dashboards: bool = False,
+                 features: Mapping[str, bool] | None = None) -> None:
         self._args = (kids, style, lang, title)
         self._kid_dashboards = kid_dashboards
+        self._features = dict(features or {})
         self._connect = connect
         self._last: tuple | None = None
 
@@ -202,7 +208,8 @@ class DashboardKeeper:
         try:
             ws = self._connect()
             try:
-                res = sync(ws, kids, style, lang, title, kid_dashboards=self._kid_dashboards)
+                res = sync(ws, kids, style, lang, title, kid_dashboards=self._kid_dashboards,
+                           features=self._features)
             finally:
                 ws.close()
         except Exception as e:  # HA down, no permission, network: try again next time

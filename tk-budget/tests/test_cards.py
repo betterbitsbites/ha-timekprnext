@@ -84,8 +84,11 @@ def test_templates_render(style, lang, scenario):
     out = [env.from_string(s).render() for s in strings(c) if "{{" in s or "{%" in s]
     assert out
     text = "\n".join(out)
+    exp = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, style, lang, {"remote_connect": True})
+    exp_text = "\n".join(env.from_string(s).render() for s in strings(exp) if "{{" in s or "{%" in s)
+    assert "/connect/" not in text
     if scenario == "limited":
-        assert "82" in text and "http://homeassistant.local:8199/connect/kid-a/pc1" in text
+        assert "82" in text and "http://homeassistant.local:8199/connect/kid-a/pc1" in exp_text
         assert "LIMIT-X" in text if style == "builtin" else ("STATUS-82" in text and "DETAIL-Z" in text
                                                              and "PRESENCE-Y" in text)
     if scenario != "limited":
@@ -337,3 +340,75 @@ def test_mushroom_switches_say_on_off_in_the_card_language(lang, on, off):
         assert env.from_string(sw["secondary"]).render() == label
         assert env.from_string(sw["icon_color"]).render() == color
     assert sw["tap_action"] == {"action": "toggle"}
+
+
+# --- experimental card ----------------------------------------------------------------------------
+
+ALL_ON = {"remote_connect": True, "end_sessions": True, "screenshot": True, "screenshot_notify_kid": True}
+
+
+def exp(style, lang, **features):
+    ids = cards.default_ids("kid-a")
+    return cards.experimental_card("kid-a", ids.get, style, lang, features)
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_main_cards_without_links_and_session_buttons(style, lang):
+    _, c = build(style, lang, True)
+    text = cards.to_yaml(c)
+    assert "end_inactive_sessions" not in text and "tk_kid_a_logout" not in text
+    assert "p.link" not in text and cards.T[lang]["connect"] not in text
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+def test_experimental_card_none_when_all_off(style):
+    assert exp(style, "en") is None
+    assert exp(style, "en", screenshot_notify_kid=True) is None
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+def test_screenshot_switch_alone_gives_no_card_in_step_1(style):
+    assert exp(style, "en", screenshot=True) is None
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_experimental_card_parts(style, lang):
+    t = cards.T[lang]
+    links = cards.to_yaml(exp(style, lang, remote_connect=True))
+    assert "p.link" in links and "end_inactive_sessions" not in links
+    assert t["exp_title"].format(kid="kid-a") in links
+    buttons = cards.to_yaml(exp(style, lang, end_sessions=True))
+    assert "p.link" not in buttons
+    assert "button.tk_kid_a_end_inactive_sessions" in buttons and "button.tk_kid_a_logout" in buttons
+    assert t["confirm_logout"].format(kid="kid-a") in buttons
+    assert t["confirm_end"].format(kid="kid-a") in buttons
+
+
+def test_experimental_title_names():
+    assert cards.T["en"]["exp_title"].format(kid="kid-a") == "Experimental · kid-a"
+    assert cards.T["de"]["exp_title"].format(kid="kid-a") == "Experimentell · kid-a"
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_experimental_card_uses_only_existing_entities(style, lang):
+    ids = cards.default_ids("kid-a")
+    c = cards.experimental_card("kid-a", ids.get, style, lang, ALL_ON)
+    used = {m for s in strings(c) for m in ENTITY_RE.findall(s)} - {"button.press"}
+    assert used and used <= set(ids.values())
+
+
+def test_experimental_card_without_session_entities_omits_buttons():
+    ids = {k: v for k, v in cards.default_ids("kid-a").items() if k not in ("logout", "end_inactive_sessions")}
+    assert cards.experimental_card("kid-a", ids.get, "builtin", "en", {"end_sessions": True}) is None
+    c = cards.experimental_card("kid-a", ids.get, "mushroom", "en", {"end_sessions": True, "remote_connect": True})
+    assert "logout" not in cards.to_yaml(c)
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_experimental_example_files_are_current(style, lang):
+    c = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, style, lang, ALL_ON)
+    assert (EXAMPLES / f"experimental-{style}-{lang}.yaml").read_text() == cards.to_yaml(c)

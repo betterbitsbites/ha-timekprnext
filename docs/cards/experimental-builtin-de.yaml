@@ -1,0 +1,34 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: "Experimentell · kid-a"
+    icon: mdi:flask-outline
+  - type: markdown
+    content: |-
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% for p in w if p.link %}[🖥️ {{ p.host }} aufschalten]({{ p.link }}){% if not loop.last %} · {% endif %}{% else %}Gerade kein Aufschalt-Link{% endfor %}
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_end_inactive_sessions
+            name: Inaktive beenden
+            icon: mdi:account-lock
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_end_inactive_sessions
+              confirmation:
+                text: "Gesperrte Sitzungen von kid-a auf allen PCs beenden?"
+          - entity: button.tk_kid_a_logout
+            name: "Überall abmelden"
+            icon: mdi:logout
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_logout
+              confirmation:
+                text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."

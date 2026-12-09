@@ -292,3 +292,22 @@ def test_kid_dashboard_off_by_default():
     ha = FakeHa()
     dashboard.sync(ha, ["kid-a"])
     assert set(ha.dashboards) == {dashboard.URL_PATH}
+
+
+def test_dashboard_appends_experimental_card():
+    ha = FakeHa(kids=("kid-a", "kid-b"))
+    features = {"end_sessions": True}
+    dashboard.sync(ha, ["kid-a", "kid-b"], lang="de", features=features, kid_dashboards=True)
+    view_cards = ha.configs[dashboard.URL_PATH]["views"][0]["cards"]
+    exp_a = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, "builtin", "de", features)
+    exp_b = cards.experimental_card("kid-b", cards.default_ids("kid-b").get, "builtin", "de", features)
+    main_a = cards.card("kid-a", cards.default_ids("kid-a").get, "builtin", "de")
+    assert view_cards[:4] == [main_a, exp_a, view_cards[2], exp_b]
+    for kid in ("kid-a", "kid-b"):
+        assert "Experimentell" not in json.dumps(ha.configs[f"{kid}-tk-budget"])
+
+
+def test_dashboard_without_features_has_no_experimental_card():
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"], lang="en")
+    assert "Experimental" not in json.dumps(ha.configs[dashboard.URL_PATH])

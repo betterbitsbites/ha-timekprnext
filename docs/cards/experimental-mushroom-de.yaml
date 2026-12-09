@@ -1,0 +1,39 @@
+type: vertical-stack
+cards:
+  - type: custom:mushroom-title-card
+    title: "Experimentell · kid-a"
+  - type: markdown
+    content: |-
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% for p in w if p.link %}[🖥️ {{ p.host }} aufschalten]({{ p.link }}){% if not loop.last %} · {% endif %}{% else %}Gerade kein Aufschalt-Link{% endfor %}
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_end_inactive_sessions
+        name: Inaktive beenden
+        icon: mdi:account-lock
+        secondary_info: "none"
+        fill_container: true
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_end_inactive_sessions
+          confirmation:
+            text: "Gesperrte Sitzungen von kid-a auf allen PCs beenden?"
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_logout
+        name: "Überall abmelden"
+        icon: mdi:logout
+        icon_color: red
+        secondary_info: "none"
+        fill_container: true
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_logout
+          confirmation:
+            text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."

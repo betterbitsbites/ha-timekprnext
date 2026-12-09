@@ -1,0 +1,34 @@
+type: vertical-stack
+cards:
+  - type: heading
+    heading: "Experimental · kid-a"
+    icon: mdi:flask-outline
+  - type: markdown
+    content: |-
+      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
+      {% for p in w if p.link %}[🖥️ {{ p.host }} connect]({{ p.link }}){% if not loop.last %} · {% endif %}{% else %}No remote link right now{% endfor %}
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_end_inactive_sessions
+            name: End inactive
+            icon: mdi:account-lock
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_end_inactive_sessions
+              confirmation:
+                text: "End kid-a's locked sessions on all PCs?"
+          - entity: button.tk_kid_a_logout
+            name: Log out everywhere
+            icon: mdi:logout
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_logout
+              confirmation:
+                text: "Log kid-a out on all PCs? Unsaved work is lost."

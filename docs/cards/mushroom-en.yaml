@@ -50,14 +50,6 @@ cards:
     tap_action:
       action: more-info
       entity: sensor.tk_kid_a_remaining_total
-  - type: markdown
-    content: |-
-      {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
-      {% for p in w if p.link %}[🐧 {{ p.host }} connect]({{ p.link }}){% if not loop.last %} · {% endif %}{% endfor %}
-    visibility:
-      - condition: state
-        entity: sensor.tk_kid_a_presence
-        state_not: not logged in
   - type: grid
     columns: 2
     square: false

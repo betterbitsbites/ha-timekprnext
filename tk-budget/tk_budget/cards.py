@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from typing import Callable
 
 PARENT_STYLES = ("builtin", "mushroom")
@@ -33,6 +34,7 @@ T = {
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
         "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
+        "exp_title": "Experimental · {kid}", "no_link": "No remote link right now",
         "weekly_limit": "Weekly limit", "min_week": "min / week", "min_day": "min / day",
         "weekly_play": "Weekly play", "daily_play": "Daily play", "time_up_action": "When time is up",
         "sessions": "Sessions", "open": "open", "end_inactive": "End inactive", "logout": "Log out everywhere",
@@ -65,6 +67,7 @@ T = {
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
         "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
+        "exp_title": "Experimentell · {kid}", "no_link": "Gerade kein Aufschalt-Link",
         "weekly_limit": "Wochenlimit", "min_week": "min / Woche", "min_day": "min / Tag",
         "weekly_play": "Playtime Woche", "daily_play": "Playtime Tag", "time_up_action": "Bei Zeitende",
         "sessions": "Sitzungen", "open": "offen", "end_inactive": "Inaktive beenden",
@@ -120,6 +123,47 @@ def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict
         raise ValueError(f"unknown card language {lang!r}")
     build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid}[style]
     return build(kid, _Ids(eid), {**T[lang], "lang": lang})
+
+
+def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Mapping[str, bool]) -> dict | None:
+    """The parents' card for the add-on option section "experimental": only the switched-on parts;
+    None if nothing is on (or nothing it needs exists in HA). Never part of the kid's dashboards."""
+    if style not in PARENT_STYLES:
+        raise ValueError(f"unknown card style {style!r}")
+    if lang not in LANGS:
+        raise ValueError(f"unknown card language {lang!r}")
+    e, t = _Ids(eid), {**T[lang], "lang": lang}
+    title = t["exp_title"].format(kid=kid)
+    parts: list = []
+    if features.get("remote_connect") and e.has("presence"):
+        presence = e("presence")
+        parts.append({"type": "markdown",
+                      "content": (f"{{% set w = state_attr('{presence}', 'where') or [] %}}\n"
+                                  f"{{% for p in w if p.link %}}[🖥️ {{{{ p.host }}}} {t['connect']}]({{{{ p.link }}}})"
+                                  "{% if not loop.last %} · {% endif %}{% else %}"
+                                  f"{t['no_link']}{{% endfor %}}")})
+    if features.get("end_sessions") and e.has("end_inactive_sessions") and e.has("logout"):
+        end, out = e("end_inactive_sessions"), e("logout")
+        if style == "builtin":
+            parts.append({"type": "entities", "show_header_toggle": False, "entities": [
+                {"type": "buttons", "entities": [
+                    {"entity": end, "name": t["end_inactive"], "icon": "mdi:account-lock",
+                     "tap_action": _press(end, t["confirm_end"].format(kid=kid))},
+                    {"entity": out, "name": t["logout"], "icon": "mdi:logout",
+                     "tap_action": _press(out, t["confirm_logout"].format(kid=kid))}]}]})
+        else:
+            parts.append({"type": "grid", "columns": 2, "square": False, "cards": [
+                {"type": "custom:mushroom-entity-card", "entity": end, "name": t["end_inactive"],
+                 "icon": "mdi:account-lock", "secondary_info": "none", "fill_container": True,
+                 "tap_action": _press(end, t["confirm_end"].format(kid=kid))},
+                {"type": "custom:mushroom-entity-card", "entity": out, "name": t["logout"],
+                 "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none", "fill_container": True,
+                 "tap_action": _press(out, t["confirm_logout"].format(kid=kid))}]})
+    if not parts:
+        return None
+    head = ({"type": "heading", "heading": title, "icon": "mdi:flask-outline"} if style == "builtin"
+            else {"type": "custom:mushroom-title-card", "title": title})
+    return {"type": "vertical-stack", "cards": [head, *parts]}
 
 
 class _Ids:
@@ -205,8 +249,7 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
           f"{{% set de = {_where_states(t)} %}}\n"
           f"{{% if w | count == 0 %}}💤 {t['nowhere']}{{% endif %}}\n"
           "{% for p in w %}\n"
-          "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}"
-          f"{{% if p.link %}} · [{t['connect']}]({{{{ p.link }}}}){{% endif %}}\n"
+          "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}\n"
           "{% endfor %}")
     buttons = [("adjust_plus_15", "+15", "mdi:plus-circle-outline"),
                ("adjust_minus_15", "−15", "mdi:minus-circle-outline"),
@@ -295,11 +338,6 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
                        "{% elif rest | int(0) < 15 %}amber{% else %}green{% endif %}"),
         "multiline_secondary": True,
         "tap_action": {"action": "more-info", "entity": rest}}
-    links = {"type": "markdown",
-             "content": (f"{{% set w = state_attr('{presence}', 'where') or [] %}}\n"
-                         f"{{% for p in w if p.link %}}[🐧 {{{{ p.host }}}} {t['connect']}]({{{{ p.link }}}})"
-                         "{% if not loop.last %} · {% endif %}{% endfor %}"),
-             "visibility": [_state(presence, "not logged in", "state_not")]}
     play_chips = [("adjust_plus_15", "mdi:plus", "15 min"), ("adjust_minus_15", "mdi:minus", "15 min"),
                   ("play_plus_15", "mdi:gamepad-variant", "+15"),
                   ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
@@ -338,7 +376,6 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "custom:mushroom-title-card", "title": t["title"].format(kid=kid), "subtitle": w_list},
         {"type": "custom:mushroom-chips-card", "alignment": "start", "chips": chips},
         status,
-        links,
         _tiles(e, t),
         {"type": "custom:mushroom-chips-card", "alignment": "center", "chips": [
             {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
