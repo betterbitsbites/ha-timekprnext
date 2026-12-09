@@ -29,6 +29,8 @@ MINECRAFT=ask
 REMOTE=ask
 REMOTE_DONE=0
 REMOTE_KRDP=0
+RUSTDESK=ask
+RUSTDESK_DONE=0
 BROKER=""
 PORT=""
 MQTT_USER=""
@@ -98,7 +100,9 @@ Options:
   --allow-admin-kid   accept an administrator account (wheel/sudo/admin, uid < 1000) as a kid
   --minecraft         count Minecraft (Java launchers) as PlayTime for the kids
   --no-minecraft      do not ask about Minecraft
-  --remote            prepare remote access for the experimental remote links (VNC for X11, krdp for Plasma)
+  --remote            prepare remote access for the experimental remote links (asks: RustDesk, or VNC
+                      for X11 and krdp for Plasma)
+  --rustdesk          remote access with RustDesk (X11 and Wayland; direct access in the home network)
   --no-remote         do not ask about remote access
   --broker HOST       MQTT broker (default: homeassistant.local, or the value in /etc/tk-agent.conf)
   --port N            MQTT port (default: 1883)
@@ -112,6 +116,7 @@ Secrets are never options (they would end up in the shell history):
   TK_MQTT_PASSWORD    MQTT password (default: tkagent, or the one in /etc/tk-agent.conf)
   TK_KID_PASSWORD     password for kid accounts this script creates
   TK_VNC_PASSWORD     VNC password for remote access (only the first 8 characters count)
+  TK_RUSTDESK_PASSWORD  RustDesk password for remote access
 EOF
 }
 
@@ -127,6 +132,7 @@ parse_args() {
             --no-minecraft) MINECRAFT=no ;;
             --remote) REMOTE=yes ;;
             --no-remote) REMOTE=no ;;
+            --rustdesk) REMOTE=yes; RUSTDESK=yes ;;
             --broker) [[ $# -ge 2 ]] || die "--broker needs a host"; BROKER="$2"; shift ;;
             --port) [[ $# -ge 2 ]] || die "--port needs a number"; PORT="$2"; shift ;;
             --user) [[ $# -ge 2 ]] || die "--user needs a name"; MQTT_USER="$2"; shift ;;
@@ -846,6 +852,140 @@ set_up_krdp() {
     fi
 }
 
+# RustDesk from its release packages (no distribution ships it), pinned and checked. Since 1.5.4
+# every Linux package captures the screen through DRM, so it works on X11 and Wayland with no one
+# at the PC, once `allow-drm-capture` is on. Parents connect directly in the home network (direct
+# IP access, no RustDesk server); the agent's link switches to rustdesk:// while the port answers.
+RUSTDESK_VERSION=1.5.5
+RUSTDESK_FILE_debian="rustdesk-$RUSTDESK_VERSION-x86_64.deb"
+RUSTDESK_SHA256_debian=351ad84e10042e061170287ef5332c9fd8d2c8a41596441ea1fefbc452f4f26f
+RUSTDESK_FILE_fedora="rustdesk-$RUSTDESK_VERSION-0.x86_64.rpm"
+RUSTDESK_SHA256_fedora=0173b9749837c4a8cd6cf76de70788702d190189fbbb14b88cdcaf9ab3a5ca0e
+RUSTDESK_FILE_arch="rustdesk-$RUSTDESK_VERSION-0-x86_64.pkg.tar.zst"
+RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045a3501
+RUSTDESK_PORT=21118
+
+rustdesk_file() { local v="RUSTDESK_FILE_$FAMILY"; printf '%s' "${!v:-}"; }
+rustdesk_url() {
+    printf 'https://github.com/rustdesk/rustdesk/releases/download/%s/%s\n' "$RUSTDESK_VERSION" "$(rustdesk_file)"
+}
+
+install_rustdesk() {
+    local file sha_var dir sum rc=0
+    file="$(rustdesk_file)"
+    if [[ -z "$file" ]]; then
+        fail "RustDesk: unknown distribution; install RustDesk $RUSTDESK_VERSION yourself, then run again"
+        return 1
+    fi
+    sha_var="RUSTDESK_SHA256_$FAMILY"
+    dir="$(mktemp -d)"
+    if ! download "$(rustdesk_url)" "$dir/$file"; then
+        fail "RustDesk: cannot download $(rustdesk_url)"
+        rc=1
+    else
+        sum="$(sha256sum "$dir/$file" | cut -d' ' -f1)"
+        if [[ "$sum" != "${!sha_var}" ]]; then
+            fail "RustDesk: the download's checksum is wrong; nothing installed"
+            rc=1
+        elif ! ( cd "$dir" && case "$FAMILY" in
+                     debian) apt-get install -y "./$file" ;;
+                     fedora) dnf install -y "./$file" ;;
+                     arch) pacman -U --noconfirm "./$file" ;;
+                 esac ); then
+            fail "RustDesk: the package manager could not install $file"
+            rc=1
+        fi
+    fi
+    rm -rf "$dir"
+    return "$rc"
+}
+
+# rustdesk_option KEY: set KEY to Y, retrying while the service starts; 0 once it reads back Y
+rustdesk_option() {
+    local i v
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        rustdesk --option "$1" Y >/dev/null 2>&1
+        v="$(rustdesk --option "$1" 2>/dev/null | tr -d '[:space:]')"
+        [[ "$v" == Y ]] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+open_rustdesk_port() {
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+        firewall-cmd --permanent --add-port=$RUSTDESK_PORT/tcp >/dev/null && firewall-cmd --reload >/dev/null \
+            && ok "firewalld: port $RUSTDESK_PORT/tcp opened for RustDesk"
+    elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+        ufw allow $RUSTDESK_PORT/tcp >/dev/null && ok "ufw: port $RUSTDESK_PORT/tcp opened for RustDesk"
+    fi
+}
+
+set_up_rustdesk() {
+    local installed=0 pw="${TK_RUSTDESK_PASSWORD:-}" f
+    if [[ "$(uname -m)" != x86_64 ]]; then
+        fail "RustDesk: set up here for x86_64 only; nothing installed"
+        return 1
+    fi
+    if [[ -e "$ROOT/usr/share/rustdesk/rustdesk" ]]; then
+        installed=1
+        skip "RustDesk is installed (kept as it is)"
+    else
+        info "installing RustDesk $RUSTDESK_VERSION from its release on GitHub"
+        install_rustdesk || return 1
+    fi
+    if ! command -v rustdesk >/dev/null; then
+        fail "RustDesk: the rustdesk command is missing after the installation"
+        return 1
+    fi
+    # the packages install the service in their scripts; put it in place if one did not
+    if [[ ! -e "$ROOT/etc/systemd/system/rustdesk.service" && ! -e "$ROOT/usr/lib/systemd/system/rustdesk.service" ]]; then
+        for f in "$ROOT/usr/share/rustdesk/files/rustdesk.service" "$ROOT/usr/share/rustdesk/files/systemd/rustdesk.service"; do
+            if [[ -f "$f" ]]; then
+                mkdir -p "$ROOT/etc/systemd/system"
+                sed 's|^ExecStop=pkill|ExecStop=/usr/bin/pkill|' "$f" > "$ROOT/etc/systemd/system/rustdesk.service"
+                break
+            fi
+        done
+    fi
+    mkdir -p "$ROOT/etc/modules-load.d"
+    printf 'uinput\n' > "$ROOT/etc/modules-load.d/uinput.conf"  # mouse and keyboard on Wayland
+    modprobe uinput || info "uinput could not be loaded now; it is loaded at the next boot"
+    if ! { systemctl daemon-reload && systemctl enable --now rustdesk; }; then
+        fail "RustDesk: the service did not start (journalctl -u rustdesk)"
+        return 1
+    fi
+    if rustdesk_option direct-server; then
+        ok "RustDesk: direct access on port $RUSTDESK_PORT"
+    else
+        fail "RustDesk: direct access is not on; switch on \"Enable direct IP access\" in RustDesk's security settings"
+    fi
+    if rustdesk_option allow-drm-capture; then
+        ok "RustDesk: screen capture without anyone at the PC (DRM) is on"
+    else
+        fail "RustDesk: DRM capture is not on; switch on \"Use DRM screen capture\" in RustDesk's general settings"
+    fi
+    if [[ -z "$pw" && "$YES" != 1 ]]; then
+        if [[ "$installed" == 1 ]]; then
+            read -r -s -p "RustDesk password for remote access (Enter = keep the current one): " pw || pw=""
+        else
+            read -r -s -p "RustDesk password for remote access (required): " pw || pw=""
+        fi
+        echo
+    fi
+    if [[ -n "$pw" ]]; then
+        if rustdesk --password "$pw" >/dev/null 2>&1; then
+            ok "RustDesk: password set"
+        else
+            fail "RustDesk: the password could not be set (run: sudo rustdesk --password <password>)"
+        fi
+    elif [[ "$installed" == 0 ]]; then
+        fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: sudo rustdesk --password <password>)"
+    fi
+    open_rustdesk_port
+    RUSTDESK_DONE=1
+}
+
 set_up_remote() {
     if [[ "$REMOTE" == ask ]]; then
         if [[ "$YES" != 1 ]] && ask_yn "Prepare remote access for the experimental remote links (VNC/RDP into the kid's desktop)?" n; then
@@ -856,6 +996,18 @@ set_up_remote() {
     fi
     [[ "$REMOTE" == yes ]] || return 0
     head1 "Remote access"
+    if [[ "$RUSTDESK" == ask ]]; then
+        if [[ "$YES" != 1 ]] \
+                && ask_yn "Use RustDesk (X11 and Wayland, no one needed at the PC)? No: VNC for X11, krdp for Plasma" y; then
+            RUSTDESK=yes
+        else
+            RUSTDESK=no
+        fi
+    fi
+    if [[ "$RUSTDESK" == yes ]]; then
+        set_up_rustdesk && REMOTE_DONE=1
+        return 0
+    fi
     local x11=0 plasma=0 done=0
     has_sessions 'xsessions/*.desktop' && x11=1
     has_sessions 'wayland-sessions/plasma*.desktop' && plasma=1
@@ -894,7 +1046,12 @@ EOF
   [ ] $k: on the dashboard "Screen time", turn on $k's limits and set the minutes (nothing is limited before)
 EOF
     done
-    if [[ "$REMOTE_DONE" == 1 ]]; then
+    if [[ "$RUSTDESK_DONE" == 1 ]]; then
+        cat <<EOF
+  [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
+      the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here)
+EOF
+    elif [[ "$REMOTE_DONE" == 1 ]]; then
         cat <<EOF
   [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
       the parents' PC opens the links with Remmina or KRDC

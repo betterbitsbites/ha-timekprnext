@@ -1,4 +1,5 @@
 """setup-kid-pc.sh: run with a scratch root (TK_ROOT) and stub commands that log their arguments."""
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -30,7 +31,7 @@ def calls(tmp_path):
 SYSTEM_TOOLS = ("bash", "sh", "env", "cat", "cp", "mv", "rm", "mkdir", "chmod", "ln", "ls", "touch",
                 "sed", "grep", "awk", "head", "tail", "cut", "tr", "sort", "uniq", "wc", "find", "mktemp",
                 "dirname", "basename", "readlink", "stat", "tar", "gzip", "date", "sleep", "python3",
-                "install", "cmp", "diff", "printf", "true", "false", "tee")
+                "install", "cmp", "diff", "printf", "true", "false", "tee", "uname", "sha256sum")
 
 
 def _sysbin(tmp_path):
@@ -654,7 +655,7 @@ def sessions(tmp_path, x11=True, plasma=False):
         (root / "wayland-sessions/plasma.desktop").write_text("[Desktop Entry]\n")
 
 
-def remote(tmp_path, code="REMOTE=yes; set_up_remote", **kw):
+def remote(tmp_path, code="REMOTE=yes; RUSTDESK=no; set_up_remote", **kw):
     stub(tmp_path, "apt-get")
     stub(tmp_path, "systemctl")
     return call(tmp_path, f'FAMILY=debian; {code}; echo "rc=$ESSENTIAL_FAILED remote=$REMOTE_DONE"', **kw)
@@ -744,6 +745,131 @@ def test_checklist_remote(tmp_path):
     assert "remote_connect" in out and "Remmina" in out
     out = call(tmp_path, "KIDS=(kid-a); summary").stdout
     assert "remote_connect" not in out
+
+
+# --- RustDesk ------------------------------------------------------------------------------------------
+
+RD_FILES = {"debian": "rustdesk-1.5.5-x86_64.deb", "fedora": "rustdesk-1.5.5-0.x86_64.rpm",
+            "arch": "rustdesk-1.5.5-0-x86_64.pkg.tar.zst"}
+PKG_BYTES = "pkg-bytes"
+PKG_SHA = hashlib.sha256(PKG_BYTES.encode()).hexdigest()
+
+
+def rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", family="debian", direct="Y", sha=PKG_SHA,
+       unit=True, **kw):
+    for name in ("apt-get", "dnf", "pacman", "systemctl", "modprobe", "sleep"):
+        stub(tmp_path, name)
+    stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
+    stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; true')
+    if unit:
+        (tmp_path / "root/etc/systemd/system").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "root/etc/systemd/system/rustdesk.service").write_text("[Service]\n")
+    return call(tmp_path, f'FAMILY={family}; RUSTDESK_SHA256_{family}={sha}; {code}; '
+                          'echo "rc=$ESSENTIAL_FAILED remote=$REMOTE_DONE rd=$RUSTDESK_DONE"', **kw)
+
+
+def test_rustdesk_option(tmp_path):
+    p = call(tmp_path, 'parse_args --rustdesk; echo "r=$REMOTE d=$RUSTDESK"')
+    assert "r=yes d=yes" in p.stdout
+    out = run(tmp_path, "--help").stdout
+    assert "--rustdesk" in out and "TK_RUSTDESK_PASSWORD" in out
+
+
+def test_rustdesk_release_pinned(tmp_path):
+    p = call(tmp_path, 'for f in debian fedora arch; do FAMILY=$f; rustdesk_url; done')
+    base = "https://github.com/rustdesk/rustdesk/releases/download/1.5.5/"
+    assert p.stdout.split() == [base + RD_FILES[f] for f in ("debian", "fedora", "arch")]
+
+
+def test_remote_asks_rustdesk_default_yes(tmp_path):
+    sessions(tmp_path)
+    rd(tmp_path, "REMOTE=yes; set_up_remote", stdin="\n")
+    log = calls(tmp_path)
+    assert "rustdesk --option direct-server Y" in log
+    assert not [c for c in log if "x11vnc" in c]
+
+
+@pytest.mark.parametrize("family,install", [
+    ("debian", "apt-get install -y ./rustdesk-1.5.5-x86_64.deb"),
+    ("fedora", "dnf install -y ./rustdesk-1.5.5-0.x86_64.rpm"),
+    ("arch", "pacman -U --noconfirm ./rustdesk-1.5.5-0-x86_64.pkg.tar.zst"),
+])
+def test_rustdesk_installs_the_release_package_and_configures(tmp_path, family, install):
+    p = rd(tmp_path, family=family, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "rc=0 remote=1 rd=1" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert install in log
+    assert "modprobe uinput" in log
+    assert log.index("systemctl enable --now rustdesk") < log.index("rustdesk --option direct-server Y")
+    assert "rustdesk --option allow-drm-capture Y" in log
+    assert "rustdesk --password rdpw1234" in log
+    assert (tmp_path / "root/etc/modules-load.d/uinput.conf").read_text() == "uinput\n"
+    assert "rdpw1234" not in p.stdout + p.stderr
+    assert "[FAIL]" not in p.stdout
+
+
+def test_rustdesk_unit_installed_when_the_package_did_not(tmp_path):
+    files = tmp_path / "root/usr/share/rustdesk/files"
+    files.mkdir(parents=True)
+    (files / "rustdesk.service").write_text("[Service]\nExecStop=pkill -f \"rustdesk --\"\n")
+    p = rd(tmp_path, unit=False, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    unit = (tmp_path / "root/etc/systemd/system/rustdesk.service").read_text()
+    assert "ExecStop=/usr/bin/pkill" in unit, p.stdout
+    log = calls(tmp_path)
+    assert log.index("systemctl daemon-reload") < log.index("systemctl enable --now rustdesk")
+
+
+def test_rustdesk_bad_checksum_installs_nothing(tmp_path):
+    p = rd(tmp_path, sha="0" * 64, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "[FAIL]" in p.stdout and "rc=0 remote=0 rd=0" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith(("apt-get", "systemctl", "rustdesk"))]
+
+
+def test_rustdesk_unknown_distribution_fails_softly(tmp_path):
+    p = rd(tmp_path, family="unknown", env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "[FAIL]" in p.stdout and "rc=0 remote=0" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("curl")]
+
+
+def test_rustdesk_not_x86_64_fails_softly(tmp_path):
+    stub(tmp_path, "uname", "echo aarch64")
+    p = rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "[FAIL]" in p.stdout and "x86_64" in p.stdout and "rc=0 remote=0" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith(("curl", "apt-get", "systemctl"))]
+
+
+def test_rustdesk_options_not_confirmed(tmp_path):
+    p = rd(tmp_path, direct="N", env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "[FAIL]" in p.stdout and "Enable direct IP access" in p.stdout and "Use DRM screen capture" in p.stdout
+    assert "rc=0" in p.stdout
+
+
+def test_rustdesk_rerun_keeps_package_and_password(tmp_path):
+    (tmp_path / "root/usr/share/rustdesk").mkdir(parents=True)
+    (tmp_path / "root/usr/share/rustdesk/rustdesk").touch()
+    p = rd(tmp_path, stdin="\n")
+    assert "rd=1" in p.stdout and "[FAIL]" not in p.stdout, p.stdout
+    log = calls(tmp_path)
+    assert not [c for c in log if "--password" in c]
+    assert not [c for c in log if c.startswith(("curl", "apt-get install"))]
+    assert "rustdesk --option allow-drm-capture Y" in log
+
+
+def test_rustdesk_fresh_without_password_fails_softly(tmp_path):
+    p = rd(tmp_path, code="YES=1; REMOTE=yes; RUSTDESK=yes; set_up_remote")
+    assert "[FAIL]" in p.stdout and "TK_RUSTDESK_PASSWORD" in p.stdout and "rc=0" in p.stdout
+
+
+def test_rustdesk_opens_firewall(tmp_path):
+    stub(tmp_path, "firewall-cmd")
+    rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    log = calls(tmp_path)
+    assert "firewall-cmd --permanent --add-port=21118/tcp" in log and "firewall-cmd --reload" in log
+
+
+def test_checklist_rustdesk(tmp_path):
+    out = call(tmp_path, "KIDS=(kid-a); REMOTE_DONE=1; RUSTDESK_DONE=1; summary").stdout
+    assert "remote_connect" in out and "RustDesk" in out and "21118" in out
 
 
 def test_summary_repeats_failures_and_exit_code(tmp_path):

@@ -79,6 +79,18 @@ to the direct-access port, because it checks exactly what the link needs.
 Waiting for the service to come up before `--option` (short retry loop), wording of messages,
 test structure.
 
+## Change 2026-12-09: release packages 1.5.5 instead of the unattended build
+
+The partner pointed to rustdesk/rustdesk#17089: since 1.5.4 every Linux package (deb, rpm,
+pkg.tar.zst) ships DRM capture behind the option `allow-drm-capture` (off by default), replacing
+`rustdesk-unattended-wayland`. No distribution ships RustDesk, so the setup script installs the
+1.5.5 release package for the family (`rustdesk-1.5.5-x86_64.deb`, `rustdesk-1.5.5-0.x86_64.rpm`,
+`rustdesk-1.5.5-0-x86_64.pkg.tar.zst`, each with a pinned sha256) through apt-get/dnf/pacman, and
+sets `allow-drm-capture Y` next to `direct-server Y`. This replaces the AUR build, the 1.5.3 deb and
+the Fedora hand-unpacking above. An RustDesk already installed (for example the unattended build)
+is kept and only configured. If no package script installed the service, the script copies
+`/usr/share/rustdesk/files/rustdesk.service` to `/etc/systemd/system/`.
+
 ## Unverified (to check on real PCs)
 
 `--option`/`--password` may need RustDesk's per-session server process; the hostname:port form of
