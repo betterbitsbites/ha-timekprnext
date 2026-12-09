@@ -94,7 +94,8 @@ UNKNOWN = "['unknown', 'unavailable']"
 def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
     """obj -> the entity id tk-budget asks HA for (`default_entity_id`), from the discovery payloads."""
     from . import discovery
-    payloads = discovery.entities(kid) + (discovery.combined_entities(kid) if phone else [])
+    payloads = (discovery.entities(kid) + discovery.session_entities(kid)
+                + (discovery.combined_entities(kid) if phone else []))
     prefix = f"tk_{kid}_"
     return {p["unique_id"].removeprefix(prefix): p["default_entity_id"] for _, p in payloads}
 
@@ -229,12 +230,7 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                   "row": {"type": "button", "entity": e("unlock_day"), "name": t["unlock_day"],
                           "icon": "mdi:lock-open-variant", "action_name": t["unlock_day"],
                           "tap_action": _press(e("unlock_day"))}},
-                 {"entity": e("time_up_action"), "name": t["time_up_action"]},
-                 {"type": "buttons", "entities": [
-                     {"entity": e("end_inactive_sessions"), "name": t["end_inactive"], "icon": "mdi:account-lock",
-                      "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
-                     {"entity": e("logout"), "name": t["logout"], "icon": "mdi:logout",
-                      "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]}]
+                 {"entity": e("time_up_action"), "name": t["time_up_action"]}]
     return {"type": "vertical-stack", "cards": [
         {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account", "badges": [
             {"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
@@ -329,13 +325,7 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
          "icon": "mdi:power"},
         {"type": "custom:mushroom-template-card", "primary": t["sessions"],
          "secondary": f"{{{{ states('{e('sessions')}') }}}} {t['open']}", "icon": "mdi:account-multiple",
-         "icon_color": f"{{{{ 'blue' if states('{e('sessions')}') | int(0) > 0 else 'grey' }}}}"},
-        {"type": "custom:mushroom-entity-card", "entity": e("end_inactive_sessions"),
-         "name": t["end_inactive"], "icon": "mdi:account-lock", "secondary_info": "none",
-         "tap_action": _press(e("end_inactive_sessions"), t["confirm_end"].format(kid=kid))},
-        {"type": "custom:mushroom-entity-card", "entity": e("logout"), "name": t["logout"],
-         "icon": "mdi:logout", "icon_color": "red", "secondary_info": "none",
-         "tap_action": _press(e("logout"), t["confirm_logout"].format(kid=kid))}]
+         "icon_color": f"{{{{ 'blue' if states('{e('sessions')}') | int(0) > 0 else 'grey' }}}}"}]
     settings: list = []
     for title, group in ((t["group_pc"], pc), (t["group_play"], play), (t["group_unlock"], unlock),
                          (t["group_sessions"], sessions)):

@@ -330,33 +330,6 @@ cards:
         icon: mdi:account-multiple
         icon_color: "{{ 'blue' if states('sensor.tk_kid_a_sessions') | int(0) > 0 else 'grey' }}"
         fill_container: true
-      - type: custom:mushroom-entity-card
-        entity: button.tk_kid_a_end_inactive_sessions
-        name: Inaktive beenden
-        icon: mdi:account-lock
-        secondary_info: "none"
-        tap_action:
-          action: perform-action
-          perform_action: button.press
-          target:
-            entity_id: button.tk_kid_a_end_inactive_sessions
-          confirmation:
-            text: "Gesperrte Sitzungen von kid-a auf allen PCs beenden?"
-        fill_container: true
-      - type: custom:mushroom-entity-card
-        entity: button.tk_kid_a_logout
-        name: "Überall abmelden"
-        icon: mdi:logout
-        icon_color: red
-        secondary_info: "none"
-        tap_action:
-          action: perform-action
-          perform_action: button.press
-          target:
-            entity_id: button.tk_kid_a_logout
-          confirmation:
-            text: "kid-a auf allen PCs abmelden? Ungespeicherte Arbeit geht verloren."
-        fill_container: true
   - type: custom:mushroom-title-card
     subtitle: Playtime-Reserve
   - type: grid

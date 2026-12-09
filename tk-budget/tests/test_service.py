@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 40 + 13  # + playtime reserve, kid request controls, parent corner
+    assert len(ents) == 38 + 13  # + playtime reserve, kid request controls, parent corner; session buttons: parents' device
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",
@@ -222,8 +222,6 @@ def test_discovery_has_all_entities():
         "tk_kid-a_time_up_action": "select",
         "tk_kid-a_limit_active": "switch",
         "tk_kid-a_sessions": "sensor",
-        "tk_kid-a_end_inactive_sessions": "button",
-        "tk_kid-a_logout": "button",
         "tk_kid-a_play_limit_active": "switch",
         "tk_kid-a_weekly_play_budget": "number",
         "tk_kid-a_daily_play_active": "switch",
@@ -534,9 +532,18 @@ def test_malformed_sessions_ignored(env):
     assert state(bus)["sessions"] == 0
 
 
+def start_with(tmp_path, **features):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    svc = BudgetService(bus, store, FixedClock(MONDAY), features=features)
+    svc.start()
+    return bus, svc
+
+
 @pytest.mark.parametrize("op", ["logout", "end_inactive"])
-def test_action_cmd_publishes_non_retained_action(env, op):
-    bus, *_ = env
+def test_action_cmd_publishes_non_retained_action(tmp_path, op):
+    bus, _ = start_with(tmp_path, end_sessions=True)
     before = len(bus.published)
     bus.publish(topics.cmd(KID), Cmd(op=op).to_json())
     acts = [(t, p, r) for t, p, r in bus.published[before:] if t == topics.action(KID)]
@@ -553,8 +560,44 @@ def test_action_cmd_for_unknown_kid_does_nothing(env):
     assert not [t for t, *_ in bus.published if t == topics.action("nobody")]
 
 
+@pytest.mark.parametrize("op", ["logout", "end_inactive"])
+def test_end_session_cmd_ignored_when_off(env, op):
+    bus, *_ = env
+    bus.publish(topics.cmd(KID), Cmd(op=op).to_json())
+    assert not [t for t, *_ in bus.published if t == topics.action(KID)]
+
+
+def test_session_buttons_on_parents_device():
+    ents = discovery.session_entities(KID)
+    assert {p["unique_id"] for _, p in ents} == {"tk_kid-a_end_inactive_sessions", "tk_kid-a_logout"}
+    assert {p["default_entity_id"] for _, p in ents} == {"button.tk_kid_a_end_inactive_sessions",
+                                                         "button.tk_kid_a_logout"}
+    for _, p in ents:
+        assert p["device"]["identifiers"] == ["tk_budget_kid-a_parents"]
+        assert p["device"]["name"] == "Screen time kid-a · Parents"
+    assert [t for t, _ in ents] == discovery.session_topics(KID)
+    assert not {p["unique_id"] for _, p in discovery.entities(KID)} & {p["unique_id"] for _, p in ents}
+
+
+def test_no_experimental_in_discovery():
+    for topic, payload in discovery.entities(KID) + discovery.session_entities(KID):
+        assert "experimental" not in (topic + json.dumps(payload)).lower()
+
+
+def test_session_buttons_announced_when_on(tmp_path):
+    bus, _ = start_with(tmp_path, end_sessions=True)
+    for topic, payload in discovery.session_entities(KID):
+        assert json.loads(bus.retained[topic]) == payload
+
+
+def test_session_buttons_cleared_when_off(tmp_path):
+    bus, _ = start_with(tmp_path)
+    for topic in discovery.session_topics(KID):
+        assert (topic, "", True) in bus.published and topic not in bus.retained
+
+
 def test_session_entities():
-    by_id = {p["unique_id"]: p for _, p in discovery.entities(KID)}
+    by_id = {p["unique_id"]: p for _, p in discovery.entities(KID) + discovery.session_entities(KID)}
     s = by_id["tk_kid-a_sessions"]
     assert s["value_template"] == "{{ value_json.sessions }}" and s["icon"] == "mdi:account-multiple"
     assert s["json_attributes_topic"] == discovery.state_topic(KID)

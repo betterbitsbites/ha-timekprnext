@@ -71,15 +71,29 @@ def set_topic(kid: str, key: str) -> str:
     return f"{topics.PREFIX}/{kid}/set/{key}"
 
 
-def _base(kid: str, component: str, obj: str, name: str) -> dict:
+PARENTS_DEVICE_SUFFIX = "_parents"
+
+
+def _device(kid: str) -> dict:
+    return {"identifiers": [f"tk_budget_{kid}"], "name": f"Screen time {kid}",
+            "manufacturer": "ha-timekprnext", "model": "tk-budget"}
+
+
+def _parents_device(kid: str) -> dict:
+    """Entities the kid must not read (ha-rbac grants the kid the whole "Screen time <kid>" device).
+    Named like a regular device: a feature may leave the add-on's "experimental" options later."""
+    return {"identifiers": [f"tk_budget_{kid}{PARENTS_DEVICE_SUFFIX}"], "name": f"Screen time {kid} · Parents",
+            "manufacturer": "ha-timekprnext", "model": "tk-budget"}
+
+
+def _base(kid: str, component: str, obj: str, name: str, device: dict | None = None) -> dict:
     return {
         "name": name,
         "unique_id": f"tk_{kid}_{obj}",
         # HA >= 2025.10 ignores object_id; this sets the entity id when HA first sees the entity
         "default_entity_id": f"{component}.tk_{kid.replace('-', '_')}_{obj}",
         "availability_topic": STATUS_TOPIC,
-        "device": {"identifiers": [f"tk_budget_{kid}"], "name": f"Screen time {kid}",
-                   "manufacturer": "ha-timekprnext", "model": "tk-budget"},
+        "device": device or _device(kid),
     }
 
 
@@ -135,6 +149,24 @@ def combined_entities(kid: str) -> list[tuple[str, dict]]:
     out.append((_topic("sensor", kid, "phone_today"), p))
 
     return out
+
+
+_SESSION_BUTTONS = (("end_inactive_sessions", "End inactive sessions", "end_inactive", "mdi:account-lock"),
+                    ("logout", "Log out everywhere", "logout", "mdi:logout"))
+
+
+def session_entities(kid: str) -> list[tuple[str, dict]]:
+    """Buttons that end the kid's sessions, on the parents' device (option experimental.end_sessions)."""
+    out = []
+    for obj, name, op, icon in _SESSION_BUTTONS:
+        p = _base(kid, "button", obj, name, _parents_device(kid))
+        p.update(command_topic=topics.cmd(kid), payload_press=Cmd(op=op).to_json(), icon=icon)
+        out.append((_topic("button", kid, obj), p))
+    return out
+
+
+def session_topics(kid: str) -> list[str]:
+    return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 
 
 def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
@@ -288,13 +320,6 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              json_attributes_topic=st,
              json_attributes_template="{{ {'playing_by_host': value_json.playing_by_host} | tojson }}")
     out.append((_topic("sensor", kid, "playing"), p))
-
-    for obj, name, op, icon in (("end_inactive_sessions", "End inactive sessions", "end_inactive",
-                                 "mdi:account-lock"),
-                                ("logout", "Log out everywhere", "logout", "mdi:logout")):
-        p = _base(kid, "button", obj, name)
-        p.update(command_topic=topics.cmd(kid), payload_press=Cmd(op=op).to_json(), icon=icon)
-        out.append((_topic("button", kid, obj), p))
 
     p = _base(kid, "switch", PLAY_WEEK_KEY, "Weekly play limit active")
     p.update(state_topic=st, command_topic=set_topic(kid, PLAY_WEEK_KEY), payload_on="ON", payload_off="OFF",

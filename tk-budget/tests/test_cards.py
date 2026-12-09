@@ -311,7 +311,7 @@ def test_mushroom_settings_come_in_separate_groups(lang, phone):
     assert in_group("group_pc", "combined_limit_active") == phone
     assert in_group("group_play", "weekly_play_budget") and in_group("group_play", "daily_play_active")
     assert in_group("group_unlock", "day_unlock") and in_group("group_unlock", "day_unlock_free_min")
-    assert in_group("group_sessions", "time_up_action") and in_group("group_sessions", "logout")
+    assert in_group("group_sessions", "time_up_action") and not in_group("group_sessions", "logout")
 
 
 @pytest.mark.parametrize("lang", cards.LANGS)

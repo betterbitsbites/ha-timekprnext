@@ -92,10 +92,12 @@ class Snapshot:
 
 class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
-                 link_base: str = "", lang: str = "en", parents: Collection[Mapping] = ()) -> None:
+                 link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
+                 features: Mapping[str, bool] | None = None) -> None:
         self._parents = {int(p["telegram_id"]): str(p["name"]) for p in parents}
         self._lang = lang if lang in bonus.TEXTS else "en"
         self.outbox: queue.Queue[dict] = queue.Queue()  # Telegram work for the TelegramWorker
+        self._features = dict(features or {})  # add-on option "experimental"; missing = off
         self._link_base = link_base.rstrip("/")  # e.g. http://homeassistant.local:8199; "" = path only
         self._phone_kids = frozenset(phone_kids)
         self._bus = bus
@@ -148,6 +150,12 @@ class BudgetService:
             self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
         for topic, payload in discovery.entities(kid, self._lang):
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        if self._features.get("end_sessions"):
+            for topic, payload in discovery.session_entities(kid):
+                self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        else:  # switched off (or never on): HA removes the buttons
+            for topic in discovery.session_topics(kid):
+                self._bus.publish(topic, "", retain=True)
         if kid in self._phone_kids:
             for topic, payload in discovery.combined_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -648,6 +656,9 @@ class BudgetService:
         elif c.op == "adjust_play":
             self._add_play(kid, c.minutes * 60)
         elif c.op in ("end_inactive", "logout"):
+            if not self._features.get("end_sessions"):
+                log.info("%s: %s ignored, experimental end_sessions is off", kid, c.op)
+                return
             ts = self._clock.now().isoformat(timespec="seconds")
             self._bus.publish(topics.action(kid), Action(op=c.op, ts=ts).to_json(), retain=False)
             return

@@ -217,7 +217,8 @@ def main() -> None:
                   client_id="tk-budget", will_topic=discovery.STATUS_TOPIC, will_payload="offline")
     phone = opts["familylink"]
     service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
-                            lang=opts["dashboard_language"], parents=opts["parents"])
+                            lang=opts["dashboard_language"], parents=opts["parents"],
+                            features=opts["experimental"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
