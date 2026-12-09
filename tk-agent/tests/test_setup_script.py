@@ -41,7 +41,11 @@ def _sysbin(tmp_path):
             for p in os.environ["PATH"].split(":"):
                 src = Path(p) / name
                 if src.is_file() and os.access(src, os.X_OK):
-                    (d / name).symlink_to(src)
+                    if name == "python3":  # a wrapper keeps a virtualenv's packages (paho) visible
+                        (d / name).write_text(f'#!/bin/sh\nexec "{src}" "$@"\n')
+                        (d / name).chmod(0o755)
+                    else:
+                        (d / name).symlink_to(src)
                     break
     return d
 
@@ -481,3 +485,62 @@ def test_install_agent_skips_pacman_package(tmp_path):
              os_release="ID=arch\n")
     assert "[SKIP]" in p.stdout and "makepkg -si" in p.stdout and "rc=0" in p.stdout
     assert not (tmp_path / "root/usr/local/lib/tk-agent").exists()
+
+
+# --- Task 6: connection test, summary --------------------------------------------------------------
+
+def has_paho():
+    return subprocess.run(["python3", "-c", "import paho.mqtt.client"], capture_output=True).returncode == 0
+
+
+needs_paho = pytest.mark.skipif(not has_paho(), reason="paho-mqtt not installed")
+
+
+@needs_paho
+def test_mqtt_login_refused(tmp_path):
+    p = call(tmp_path, 'BROKER=127.0.0.1; PORT=1; MQTT_USER=u; MQTT_PASSWORD=p; mqtt_login; echo "mqtt=$MQTT_OK"')
+    # some sandboxes turn a refused local connection into a timeout; both must fail with a reason
+    assert ("connection refused" in p.stdout or "does not answer" in p.stdout) and "mqtt=0" in p.stdout, \
+        p.stdout + p.stderr
+
+
+@needs_paho
+def test_mqtt_login_host_not_found(tmp_path):
+    p = call(tmp_path, 'BROKER=no-such-host.invalid; PORT=1883; MQTT_USER=u; MQTT_PASSWORD=p; mqtt_login; echo "mqtt=$MQTT_OK"')
+    assert "not found" in p.stdout and "mqtt=0" in p.stdout, p.stdout + p.stderr
+
+
+def test_start_agent(tmp_path):
+    stub(tmp_path, "systemctl", '[[ "$1" == is-active ]] && exit 1; true')
+    p = call(tmp_path, 'start_agent; echo "rc=$ESSENTIAL_FAILED"')
+    assert "rc=0" in p.stdout and "systemctl enable --now tk-agent" in calls(tmp_path)
+
+
+def test_start_agent_restarts_a_running_agent(tmp_path):
+    stub(tmp_path, "systemctl")
+    call(tmp_path, "start_agent")
+    assert "systemctl restart tk-agent" in calls(tmp_path)
+
+
+def test_checklist_names_kids_and_options(tmp_path):
+    p = call(tmp_path, "KIDS=(kid-a kid_b); MQTT_USER=tk-agent; summary")
+    out = p.stdout
+    for s in ("Add to dashboard", "dashboard_kids", "kid-a", "kid_b", "Experimental", "Family Link", "Telegram",
+              "https://github.com/betterbitsbites/ha-timekprnext#readme", "Screen time kid-a", "tk-agent"):
+        assert s in out, s
+
+
+def test_checklist_marks_done(tmp_path):
+    out = call(tmp_path, "KIDS=(kid-a); MQTT_USER=tk-agent; MQTT_OK=1; BUDGET_OK=1; summary").stdout
+    done = [l for l in out.splitlines() if "[x]" in l]
+    assert any("Mosquitto" in l for l in done) and any("tk-budget" in l for l in done)
+    out = call(tmp_path, "KIDS=(kid-a); MQTT_USER=tk-agent; summary").stdout
+    assert not [l for l in out.splitlines() if "[x]" in l]
+
+
+def test_summary_repeats_failures_and_exit_code(tmp_path):
+    p = call(tmp_path, 'KIDS=(kid-a); fail "broken thing" essential; summary; echo "code=$(exit_code)"')
+    tail = p.stdout.split("Summary")[-1]
+    assert "broken thing" in tail and "code=1" in p.stdout
+    p = call(tmp_path, 'KIDS=(kid-a); fail "minor thing"; summary; echo "code=$(exit_code)"')
+    assert "code=0" in p.stdout

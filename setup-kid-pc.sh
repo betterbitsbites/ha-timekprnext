@@ -590,11 +590,167 @@ PY
     fi
 }
 
+# --- connection test ----------------------------------------------------------------------------------
+
+# One small paho program for both checks (paho 1.5+ and 2.x). The password comes in the environment.
+#   login        -> prints ok | not_found | refused | no_answer | auth | error <text>
+#   wait KID...  -> prints "<kid> ok" or "<kid> timeout" once each kid's retained remaining arrived
+read -r -d '' MQTT_PY <<'PY'
+import os, socket, sys, time
+import paho.mqtt.client as mqtt
+
+host, port = os.environ["TK_HOST"], int(os.environ["TK_PORT"])
+wait_s = float(os.environ.get("TK_WAIT_S", "120"))
+state = {"rc": None, "got": set()}
+
+def on_connect(client, userdata, flags, rc, *rest):
+    state["rc"] = getattr(rc, "value", rc)
+
+def on_message(client, userdata, msg):
+    state["got"].add(msg.topic.split("/")[1])
+
+try:
+    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"tk-setup-{os.getpid()}")
+except AttributeError:  # paho 1.x
+    c = mqtt.Client(client_id=f"tk-setup-{os.getpid()}")
+c.username_pw_set(os.environ["TK_USER"], os.environ["TK_PW"])
+c.on_connect, c.on_message = on_connect, on_message
+try:
+    c.connect(host, port, keepalive=30)
+except socket.gaierror:
+    print("not_found"); sys.exit(1)
+except ConnectionRefusedError:
+    print("refused"); sys.exit(1)
+except (socket.timeout, TimeoutError):
+    print("no_answer"); sys.exit(1)
+except OSError as e:
+    print(f"error {e}"); sys.exit(1)
+c.loop_start()
+end = time.time() + 15
+while state["rc"] is None and time.time() < end:
+    time.sleep(0.1)
+if state["rc"] is None:
+    print("no_answer"); sys.exit(1)
+if state["rc"] != 0:
+    print("auth" if state["rc"] in (4, 5, 134, 135) else f"error code {state['rc']}"); sys.exit(1)
+if sys.argv[1] == "login":
+    print("ok"); sys.exit(0)
+kids = sys.argv[2:]
+for k in kids:
+    c.subscribe(f"timekpr/{k}/remaining")
+end = time.time() + wait_s
+while time.time() < end and not set(kids) <= state["got"]:
+    time.sleep(0.5)
+for k in kids:
+    print(k, "ok" if k in state["got"] else "timeout")
+sys.exit(0 if set(kids) <= state["got"] else 1)
+PY
+
+mqtt_run() {
+    TK_HOST="$BROKER" TK_PORT="$PORT" TK_USER="$MQTT_USER" TK_PW="$MQTT_PASSWORD" TK_WAIT_S="$WAIT_S" \
+        python3 -c "$MQTT_PY" "$@" 2>&1
+}
+
+mqtt_login() {
+    local r
+    r="$(mqtt_run login | tail -1)"
+    case "$r" in
+        ok) MQTT_OK=1; ok "MQTT login at $BROKER:$PORT as $MQTT_USER works" ;;
+        not_found) fail "MQTT broker $BROKER not found (host name? try the IP address of Home Assistant)" essential ;;
+        refused) fail "MQTT broker $BROKER:$PORT: connection refused (Mosquitto add-on running? port?)" essential ;;
+        no_answer) fail "MQTT broker $BROKER:$PORT does not answer (firewall? port?)" essential ;;
+        auth) fail "MQTT broker refused user $MQTT_USER: wrong user or password (HA user, Settings → People → Users)" essential ;;
+        *) fail "MQTT test failed: $r" essential ;;
+    esac
+}
+
+start_agent() {
+    if systemctl is-active --quiet tk-agent; then
+        systemctl restart tk-agent || { fail "tk-agent did not restart (journalctl -u tk-agent)" essential; return 1; }
+    else
+        systemctl enable --now tk-agent || { fail "tk-agent did not start (journalctl -u tk-agent)" essential; return 1; }
+    fi
+    ok "tk-agent enabled and running"
+}
+
+wait_for_budget() {
+    info "waiting up to $WAIT_S s for tk-budget to answer for ${KIDS[*]} ..."
+    local out line all=1
+    out="$(mqtt_run wait "${KIDS[@]}")"
+    while read -r line; do
+        case "$line" in
+            *" ok") ok "tk-budget answers for ${line% ok}" ;;
+            *" timeout") all=0; fail "tk-budget did not answer for ${line% timeout} (add-on running? log: journalctl -u tk-agent)" ;;
+        esac
+    done <<< "$out"
+    [[ "$all" == 1 && -n "$out" ]] && BUDGET_OK=1
+    if [[ -z "$ROOT" ]]; then
+        info "last lines of the agent's log:"
+        journalctl -u tk-agent -n 10 --no-pager 2>/dev/null | sed 's/^/         /'
+    fi
+}
+
+test_connection() {
+    head1 "Connection test"
+    if [[ "$NO_TEST" == 1 ]]; then
+        skip "connection test (--no-test)"
+        start_agent
+        return 0
+    fi
+    mqtt_login
+    start_agent || return 1
+    [[ "$MQTT_OK" == 1 ]] && wait_for_budget
+}
+
+# --- summary ------------------------------------------------------------------------------------------
+
+summary() {
+    local k box
+    head1 "Summary"
+    if [[ ${#FAILED[@]} -eq 0 ]]; then
+        ok "everything on this PC is set up"
+    else
+        printf 'Problems:\n'
+        for k in "${FAILED[@]}"; do printf '  - %s\n' "$k"; done
+    fi
+    box() { if [[ "$1" == 1 ]]; then printf '[x]'; else printf '[ ]'; fi; }
+    cat <<EOF
+
+To do in Home Assistant (skip what is done already; x = this script saw it working):
+  $(box "$MQTT_OK") Mosquitto broker add-on and the MQTT integration; HA user "${MQTT_USER:-tk-agent}" (not an administrator)
+  $(box "$BUDGET_OK") tk-budget add-on installed and running
+EOF
+    for k in "${KIDS[@]}"; do
+        cat <<EOF
+  [ ] $k: device "Screen time $k" exists in HA (Settings → Devices)
+  [ ] $k: tk-budget → Configuration → "Add to dashboard" (dashboard_kids): add $k
+  [ ] $k: on the dashboard "Screen time", turn on $k's limits and set the minutes (nothing is limited before)
+EOF
+    done
+    cat <<EOF
+  Optional: Google Family Link (phone time), Telegram (the kid's requests), Experimental (remote links,
+  ending sessions) — all in tk-budget → Configuration, explained in $README_URL
+EOF
+}
+
+exit_code() { [[ "$ESSENTIAL_FAILED" == 0 ]] && echo 0 || echo 1; }
+
 # --- main ---------------------------------------------------------------------------------------------
 
 main() {
     parse_args "$@"
     check_system
+    printf 'Setting up this PC for ha-timekprnext (%s).\n' "$README_URL"
+    resolve_source || { summary; exit 1; }
+    install_timekpr || { summary; exit 1; }
+    choose_kids || { summary; exit 1; }
+    set_up_timekpr
+    install_agent || { summary; exit 1; }
+    ask_connection
+    write_config || { summary; exit 1; }
+    test_connection
+    summary
+    exit "$(exit_code)"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
