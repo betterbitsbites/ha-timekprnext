@@ -192,6 +192,33 @@ def test_timekpr_arch_without_sudo_user_fails(tmp_path):
     assert not any(c.startswith("pacman -S") for c in calls(tmp_path))
 
 
+AUR_RUNUSER = r'''
+if [[ "$*" == *"makepkg --noconfirm"* ]]; then d=$(sed -n "s/.*cd '\([^']*\)'.*/\1/p" <<< "$*"); mkdir -p "$d"; touch "$d/$(basename "$d")-1.5.3-1-x86_64.pkg.tar.zst" "$d/$(basename "$d")-debug-1.5.3-1-x86_64.pkg.tar.zst"; fi
+true
+'''
+
+
+def test_aur_install_any_package(tmp_path):
+    stub(tmp_path, "pacman")
+    stub(tmp_path, "runuser", AUR_RUNUSER)
+    stub(tmp_path, "chown")
+    stub(tmp_path, "id", 'echo 1000')
+    p = call(tmp_path, 'aur_install rustdesk-unattended-wayland; echo "rc=$? ess=$ESSENTIAL_FAILED"',
+             os_release=OS_RELEASE["arch"], env={"SUDO_USER": "parent"})
+    assert "rc=0 ess=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert any(c.startswith("runuser -u parent -- git clone --depth 1 "
+                            "https://aur.archlinux.org/rustdesk-unattended-wayland.git") for c in log)
+    u = [c for c in log if c.startswith("pacman -U --noconfirm ")]
+    assert len(u) == 1 and u[0].endswith("/rustdesk-unattended-wayland-1.5.3-1-x86_64.pkg.tar.zst")
+
+
+def test_aur_install_failure_not_essential(tmp_path):
+    p = call(tmp_path, 'aur_install rustdesk-unattended-wayland; echo "rc=$? ess=$ESSENTIAL_FAILED"',
+             os_release=OS_RELEASE["arch"])
+    assert "rc=1 ess=0" in p.stdout and "[FAIL]" in p.stdout
+
+
 def test_timekpr_unknown_distribution_fails(tmp_path):
     p = install_timekpr(tmp_path, OS_RELEASE["opensuse"])
     assert "rc=1" in p.stdout and "launchpad.net/timekpr-next" in p.stdout

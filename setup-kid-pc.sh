@@ -215,39 +215,38 @@ resolve_source() {
 # timekpra with English output: its texts are translated, and this script reads them
 timekpra_c() { LANGUAGE=C LC_ALL=C.UTF-8 LANG=C.UTF-8 timekpra "$@"; }
 
-# Build timekpr-next from the AUR as the parent who ran sudo (makepkg refuses root); root installs
-# the build dependencies and the package, so nothing stops for a password.
-install_timekpr_aur() {
-    local u="${SUDO_USER:-}" dir deps
+# Build an AUR package as the parent who ran sudo (makepkg refuses root); root installs the build
+# dependencies and the package, so nothing stops for a password. aur_install PKG [essential]
+aur_install() {
+    local pkg="$1" ess="${2:-}" u="${SUDO_USER:-}" dir deps file
     if [[ -z "$u" || "$u" == root ]] || ! id -u "$u" >/dev/null 2>&1; then
-        fail "timekpr-next comes from the AUR and cannot be built as root: run with sudo from your normal account" essential
+        fail "$pkg comes from the AUR and cannot be built as root: run with sudo from your normal account" "$ess"
         return 1
     fi
-    pacman -S --needed --noconfirm base-devel git || { fail "pacman could not install base-devel git" essential; return 1; }
+    pacman -S --needed --noconfirm base-devel git || { fail "pacman could not install base-devel git" "$ess"; return 1; }
     dir="$(mktemp -d)"
     chown "$u" "$dir"
-    if ! runuser -u "$u" -- git clone --depth 1 https://aur.archlinux.org/timekpr-next.git "$dir/timekpr-next"; then
-        fail "cannot clone timekpr-next from the AUR" essential
+    if ! runuser -u "$u" -- git clone --depth 1 "https://aur.archlinux.org/$pkg.git" "$dir/$pkg"; then
+        fail "cannot clone $pkg from the AUR" "$ess"
         rm -rf "$dir"
         return 1
     fi
-    deps="$(runuser -u "$u" -- bash -c "cd '$dir/timekpr-next' && makepkg --printsrcinfo" \
+    deps="$(runuser -u "$u" -- bash -c "cd '$dir/$pkg' && makepkg --printsrcinfo" \
             | sed -n 's/^[[:space:]]*\(make\)\{0,1\}depends = \([^<>=]*\).*/\2/p' | tr '\n' ' ')"
     # shellcheck disable=SC2086
     if [[ -n "${deps// /}" ]] && ! pacman -S --needed --noconfirm $deps; then
-        fail "pacman could not install the build dependencies: $deps" essential
+        fail "pacman could not install the build dependencies: $deps" "$ess"
         rm -rf "$dir"
         return 1
     fi
-    if ! runuser -u "$u" -- bash -c "cd '$dir/timekpr-next' && makepkg --noconfirm"; then
-        fail "makepkg could not build timekpr-next" essential
+    if ! runuser -u "$u" -- bash -c "cd '$dir/$pkg' && makepkg --noconfirm"; then
+        fail "makepkg could not build $pkg" "$ess"
         rm -rf "$dir"
         return 1
     fi
-    local pkg
-    pkg="$(find "$dir/timekpr-next" -maxdepth 1 -name 'timekpr-next-*.pkg.tar.*' ! -name '*-debug-*' | head -1)"
-    if [[ -z "$pkg" ]] || ! pacman -U --noconfirm "$pkg"; then
-        fail "cannot install the built timekpr-next package" essential
+    file="$(find "$dir/$pkg" -maxdepth 1 -name "$pkg-*.pkg.tar.*" ! -name '*-debug-*' | head -1)"
+    if [[ -z "$file" ]] || ! pacman -U --noconfirm "$file"; then
+        fail "cannot install the built $pkg package" "$ess"
         rm -rf "$dir"
         return 1
     fi
@@ -275,7 +274,7 @@ install_timekpr() {
                     || { fail "dnf could not install timekpr-next" essential; return 1; } ;;
             arch)
                 info "building timekpr-next from the AUR"
-                install_timekpr_aur || return 1 ;;
+                aur_install timekpr-next essential || return 1 ;;
             *)
                 fail "unknown distribution: install Timekpr-nExT yourself (https://launchpad.net/timekpr-next), then run again" essential
                 return 1 ;;
