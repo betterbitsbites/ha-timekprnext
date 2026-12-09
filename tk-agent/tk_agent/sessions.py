@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .config import Config
+from .timekpra import english_env
 
 Runner = Callable[[list[str]], str]
 
@@ -30,7 +31,8 @@ class LoginctlUnavailable(LoginctlError):
 
 def subprocess_runner(argv: list[str]) -> str:
     try:
-        proc = subprocess.run(["loginctl", *argv], capture_output=True, text=True, timeout=20, check=False)
+        proc = subprocess.run(["loginctl", *argv], capture_output=True, text=True, timeout=20, check=False,
+                              env=english_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         raise LoginctlUnavailable(f"loginctl {argv[0]} failed: {e}") from e
     if proc.returncode != 0:

@@ -10,6 +10,7 @@ For a user without a session there is no real-time info and writes are ignored.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from typing import Callable
@@ -28,9 +29,16 @@ class TimekpraError(RuntimeError):
     pass
 
 
+def english_env() -> dict[str, str]:
+    """The environment with untranslated output: timekpra (gettext) and loginctl follow the system
+    language, which systemd passes to the service, and the agent parses the English texts."""
+    return {**os.environ, "LANGUAGE": "C", "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"}
+
+
 def subprocess_runner(argv: list[str]) -> str:
     try:
-        proc = subprocess.run(["timekpra", *argv], capture_output=True, text=True, timeout=20, check=False)
+        proc = subprocess.run(["timekpra", *argv], capture_output=True, text=True, timeout=20, check=False,
+                              env=english_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         raise TimekpraError(f"timekpra {argv[0]} failed: {e}") from e
     if proc.returncode != 0:
