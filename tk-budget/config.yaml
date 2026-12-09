@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.21.1"
+version: "0.21.2"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/betterbitsbites/ha-timekprnext

@@ -2,9 +2,11 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## setup-kid-pc.sh: RustDesk service restart
+## Add-on 0.21.2: setup-kid-pc.sh, RustDesk service restart and ID
 
-The script now restarts the RustDesk service instead of only starting it. After an install or update the old, replaced program could keep running, and RustDesk then refused the password ("Failed to canonicalize peer executable path ... (deleted)"). On a PC where that happened: `sudo systemctl restart rustdesk`, then `sudo rustdesk --password '<new-password>'`, or run the script again.
+The add-on and the agent have no changes; the add-on version only follows the release.
+
+The script shows the PC's RustDesk ID on every run, in the RustDesk step and in the summary (for connections through RustDesk's servers; the card's link uses the host name). The script now restarts the RustDesk service instead of only starting it. After an install or update the old, replaced program could keep running, and RustDesk then refused the password ("Failed to canonicalize peer executable path ... (deleted)"). On a PC where that happened: `sudo systemctl restart rustdesk`, then `sudo rustdesk --password '<new-password>'`, or run the script again.
 
 ## Add-on 0.21.1: setup-kid-pc.sh, RustDesk install
 

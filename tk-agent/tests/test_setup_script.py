@@ -761,7 +761,8 @@ def rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", family="debian"
         stub(tmp_path, name)
     stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
     stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; '
-                               f'[[ "$1" == --password ]] && echo "{password_says}"; true')
+                               f'[[ "$1" == --password ]] && echo "{password_says}"; '
+                               f'[[ "$1" == --get-id ]] && echo 123456789; true')
     if unit:
         (tmp_path / "root/etc/systemd/system").mkdir(parents=True, exist_ok=True)
         (tmp_path / "root/etc/systemd/system/rustdesk.service").write_text("[Service]\n")
@@ -916,6 +917,14 @@ def test_rustdesk_opens_firewall(tmp_path):
     rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
     log = calls(tmp_path)
     assert "firewall-cmd --permanent --add-port=21118/tcp" in log and "firewall-cmd --reload" in log
+
+
+def test_rustdesk_id_shown_in_the_step_and_the_summary(tmp_path):
+    (tmp_path / "root/usr/share/rustdesk").mkdir(parents=True)
+    (tmp_path / "root/usr/share/rustdesk/rustdesk").touch()  # a re-run shows it too
+    p = rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote; KIDS=(kid-a); summary", stdin="\n")
+    step, summ = p.stdout.split("Summary")
+    assert "RustDesk ID: 123456789" in step and "RustDesk ID 123456789" in summ
 
 
 def test_checklist_rustdesk(tmp_path):

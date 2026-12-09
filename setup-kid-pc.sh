@@ -31,6 +31,7 @@ REMOTE_DONE=0
 REMOTE_KRDP=0
 RUSTDESK=ask
 RUSTDESK_DONE=0
+RUSTDESK_ID=""
 BROKER=""
 PORT=""
 MQTT_USER=""
@@ -1023,6 +1024,9 @@ set_up_rustdesk() {
         fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: $RUSTDESK_PW_CMD)"
     fi
     open_rustdesk_port
+    # the ID is for connections through RustDesk's servers; the card's link uses the host name
+    RUSTDESK_ID="$(rustdesk --get-id 2>/dev/null | tr -d '[:space:]')"
+    info "RustDesk ID: ${RUSTDESK_ID:-unknown (sudo rustdesk --get-id)}"
     RUSTDESK_DONE=1
 }
 
@@ -1090,7 +1094,7 @@ EOF
         cat <<EOF
   [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
       the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here;
-      change it with: $RUSTDESK_PW_CMD)
+      change it with: $RUSTDESK_PW_CMD); RustDesk ID ${RUSTDESK_ID:-unknown (sudo rustdesk --get-id)}
 EOF
     elif [[ "$REMOTE_DONE" == 1 ]]; then
         cat <<EOF
