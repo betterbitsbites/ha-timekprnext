@@ -103,20 +103,31 @@ Off means, per feature:
 - `screenshot` off: the screenshot entities (below) are not announced / are cleared; screenshot
   requests are ignored.
 
-### A device of its own
+### Parents-only device, named as if not experimental
 
-All experimental entities (the two session buttons, the screenshot select, button, image and status
-sensor) belong to a separate HA device **"Screen time <kid> · Experimental"**, not to "Screen time
-<kid>". Reason: the README's ha-rbac steps grant the kid read access to the whole "Screen time <kid>"
-device; the kid must not be able to open the screenshots or press the session buttons. The README's
-ha-rbac section says explicitly not to grant the Experimental device. *(Builder check; decided from
-the goal "parents' dashboard only".)*
+"Experimental" is a stage, not part of any name the user or HA keeps: a feature may later become a
+regular one, and then nothing in HA may need renaming. So:
+
+- Entities the kid must not read (the two session buttons, the screenshot select, button, image and
+  status sensor) belong to a separate HA device **"Screen time <kid> · Parents"** (identifier
+  `tk_budget_<kid>_parents`), not to "Screen time <kid>". Reason: the README's ha-rbac steps grant
+  the kid read access to the whole "Screen time <kid>" device; the kid must not open the screenshots
+  or press the session buttons. The README's ha-rbac section says not to grant the parents' device.
+- No entity id, unique id, entity name, device name or MQTT topic contains "experimental". Entity ids
+  keep the existing scheme `<component>.tk_<kid>_<obj>`: the session buttons keep
+  `button.tk_<kid>_end_inactive_sessions` and `button.tk_<kid>_logout` (same unique ids, only the
+  device changes, so existing dashboards and automations keep working); new ones are
+  `select.tk_<kid>_screenshot_host`, `button.tk_<kid>_screenshot`, `image.tk_<kid>_screenshot`,
+  `sensor.tk_<kid>_screenshot_status`.
+- "Experimental" appears only where the stage is meant: the add-on option section `experimental` and
+  the dashboard card's title. Moving a feature to the regular ones later means moving its switch out
+  of that section and its rows into the regular card; entities stay as they are.
 
 ### Screenshot flow
 
-1. Parent picks the PC in select **Screenshot PC** (`select.<kid>_screenshot_host`; options = the
+1. Parent picks the PC in select **Screenshot PC** (`select.tk_<kid>_screenshot_host`; options = the
    kid's hosts known to the add-on, most recently seen first; the add-on updates the options when a
-   new host appears) and presses button **Take screenshot** (`button.<kid>_screenshot`).
+   new host appears) and presses button **Take screenshot** (`button.tk_<kid>_screenshot`).
 2. The add-on checks: feature on, host online and the kid has a graphical session there (from the
    presence data it already has), at most one screenshot per kid every 10 s. If a check fails, it
    sets the status (step 6) and stops.
@@ -134,9 +145,9 @@ the goal "parents' dashboard only".)*
    notification in the kid's session (`notify-send -a "Screen time"`); a failed notification is
    logged, not reported.
 5. The add-on forwards a successful picture to `timekpr/<kid>/screenshot/image` (base64, not
-   retained), which the HA `image` entity `image.<kid>_screenshot` (`image_encoding: b64`,
+   retained), which the HA `image` entity `image.tk_<kid>_screenshot` (`image_encoding: b64`,
    `content_type: image/jpeg`) reads.
-6. Sensor **Screenshot** (`sensor.<kid>_screenshot_status`, not retained beyond the add-on's
+6. Sensor **Screenshot** (`sensor.tk_<kid>_screenshot_status`, not retained beyond the add-on's
    memory) shows: "pc1 · 14:32" after a picture; "waiting for pc1 …" right after the press; a reason
    in the card language ("pc1: screen locked", "pc1: not possible on this desktop", "pc1: no
    answer") otherwise. "no answer" after 15 s without a result.
@@ -210,7 +221,7 @@ gets the `experimental` row; the screenshots section gets the new card when it i
 
 ## Delivery in two steps *(decided after the builder check)*
 
-1. **Switches and card**, add-on 0.19.0 on its own: the `experimental` options, the Experimental
+1. **Switches and card**, add-on 0.19.0 on its own: the `experimental` options, the parents-only
    device, moving links and session buttons into the Experimental card, refusing actions that are
    switched off, docs and CHANGELOG. Shippable without any agent change.
 2. **Screenshot**, protocol + agent 0.6.0 + add-on 0.20.0: starts with the Plasma probe on real
