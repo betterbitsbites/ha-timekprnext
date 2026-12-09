@@ -37,33 +37,16 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
 2. **Add-on:** Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`, install **tk-budget** and start it.
-3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives): install Timekpr-nExT (on Arch from the AUR, on Fedora from a COPR, see [3. tk-agent on each PC](#3-tk-agent-on-each-pc)) and tk-agent. `git` must be installed; the kids are the normal user accounts on the PC.
+3. **Each PC** (Ubuntu, Debian, Fedora, Arch and derivatives), from a parent's account with sudo:
 
    ```sh
-   sudo apt install timekpr-next              # Ubuntu/Debian; Arch and Fedora see above
-   sudo systemctl enable --now timekpr
-   git clone https://github.com/betterbitsbites/ha-timekprnext
-   sudo sh ha-timekprnext/tk-agent/packaging/install.sh
-   sudoedit /etc/tk-agent.conf                # [broker] host = <ha-ip>, username = tk-agent, password = <its password>
-   sudo systemctl enable --now tk-agent
-   journalctl -u tk-agent -n 20               # expect "MQTT connected"
+   curl -fsSLO https://raw.githubusercontent.com/betterbitsbites/ha-timekprnext/main/setup-kid-pc.sh
+   sudo bash setup-kid-pc.sh
    ```
 
-   Use Home Assistant's IP address as `host`: `homeassistant.local` only resolves on PCs with mDNS (Avahi/nss-mdns).
+   The script installs and starts Timekpr-nExT and tk-agent, asks which accounts to limit (and creates missing ones), opens timekpr's own limits so that HA governs, switches PlayTime on, optionally counts Minecraft as play, asks for the MQTT connection (defaults `homeassistant.local:1883`, user `tk-agent`, password `tkagent`), tests it and ends with a checklist of what is still to do in HA. Running it again is safe. Options and the manual way: [The setup script](#the-setup-script) and [3. tk-agent on each PC](#3-tk-agent-on-each-pc). If `homeassistant.local` does not resolve on the PC (no mDNS), give Home Assistant's IP address as the broker.
 
-4. **Let HA govern, on every PC for every kid:** timekpr's own limits must not bind, because the lower limit always wins. Open them wide (values in seconds):
-
-   ```sh
-   sudo timekpra --settimelimitweek <kid-user> 604800                                          # weekly: 7 days
-   sudo timekpra --settimelimitmonth <kid-user> 2678400                                        # monthly: 31 days
-   sudo timekpra --setalloweddays <kid-user> '1;2;3;4;5;6;7'                                   # all days allowed
-   sudo timekpra --settimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'        # daily: 24 h
-   sudo timekpra --setplaytimeenabled <kid-user> true                                          # PlayTime, for play limits
-   sudo timekpra --setplaytimealloweddays <kid-user> '1;2;3;4;5;6;7'
-   sudo timekpra --setplaytimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'    # PlayTime daily: 24 h
-   ```
-
-   Leave allowed hours unrestricted unless you mean it. For play limits also see [Play time](#play-time-optional) (activity masks, global PlayTime switch).
+4. **Arch-based PCs:** the script builds Timekpr-nExT from the AUR as the account that ran `sudo` (never as root), so start it with `sudo` from a normal account, not from a root shell.
 
 5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, add the kid to the add-on option `dashboard_kids` ("Add to dashboard"): the dashboard "Screen time" appears in the sidebar.
 
@@ -74,7 +57,7 @@ Optional: Telegram requests ([step by step](#telegram-for-the-kids-requests-step
 ## Behaviour worth knowing
 
 - **Kids appear by themselves.** Every user in timekpr on any PC (`timekpra --userlist`) shows up in HA as "Screen time <user>" after its first report, parents included. The user name is the kid id, so it must be the same on every PC and match `[a-z0-9_-]+`.
-- **Limits are opt-in.** Every limit has its own switch, all off by default: then nothing is limited and the agent writes nothing to timekpr; usage is still counted. A limit switched on with no minutes set allows 0 minutes. Switching the limits off releases a locked kid (time left back to the end of the day). timekpr's own limits still apply, so open them wide ([Quick install, step 4](#quick-install)).
+- **Limits are opt-in.** Every limit has its own switch, all off by default: then nothing is limited and the agent writes nothing to timekpr; usage is still counted. A limit switched on with no minutes set allows 0 minutes. Switching the limits off releases a locked kid (time left back to the end of the day). timekpr's own limits still apply, so open them wide (the [setup script](#the-setup-script) does it; by hand: [3. tk-agent on each PC](#3-tk-agent-on-each-pc)).
 - **Fail closed.** Without a fresh `remaining` the agent keeps enforcing the last one it received, minus what the PC used since; it never grants unlimited time. The last value survives a reboot without broker.
 - `+15 min` / `−15 min` change only this week's and today's allowance, not the saved limits; they end with the week.
 - **A grant counts from 0.** If a limit is overrun (more used than allowed), a grant that raises it (`+15`, play `+15`, computer time, redeemed reserve) first forgives the overrun, so the kid gets the full grant. Only the allowance grows; the used time in the statistics stays as reported. `−15` forgives nothing.
@@ -121,6 +104,9 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
 
 ### 3. tk-agent on each PC
 
+The [setup script](#the-setup-script) does all of this section in one go. The manual way:
+
+
 Runs on any Linux with systemd and Python 3.10+: tested on Ubuntu 22.04 and 24.04, Debian 12, Fedora 45, Arch and Manjaro (derivatives such as Linux Mint, Pop!_OS, EndeavourOS or CachyOS are detected as their base). It needs only Python, paho-mqtt and Timekpr-nExT.
 
 **1. Install Timekpr-nExT**
@@ -152,9 +138,52 @@ cd ha-timekprnext/tk-agent/packaging
 makepkg -si                                   # depends: python, python-paho-mqtt, timekpr-next (AUR)
 ```
 
-**3. Open timekpr's own limits** for every kid on every PC, as in [Quick install, step 4](#quick-install): the lower limit always wins, and HA should govern.
+**3. Open timekpr's own limits** for every kid on every PC: the lower limit always wins, and HA should govern (values in seconds):
+
+```sh
+sudo timekpra --settimelimitweek <kid-user> 604800                                          # weekly: 7 days
+sudo timekpra --settimelimitmonth <kid-user> 2678400                                        # monthly: 31 days
+sudo timekpra --setalloweddays <kid-user> '1;2;3;4;5;6;7'                                   # all days allowed
+sudo timekpra --settimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'        # daily: 24 h
+sudo timekpra --setplaytimeenabled <kid-user> true                                          # PlayTime, for play limits
+sudo timekpra --setplaytimealloweddays <kid-user> '1;2;3;4;5;6;7'
+sudo timekpra --setplaytimelimits <kid-user> '86400;86400;86400;86400;86400;86400;86400'    # PlayTime daily: 24 h
+```
+
+Leave allowed hours unrestricted unless you mean it. For play limits also set the global PlayTime switch and the activity masks (see [Play time](#play-time-optional)).
+
+**4. Configure and start:** in `/etc/tk-agent.conf` set `[broker]` `host` (Home Assistant's IP address; `homeassistant.local` only resolves on PCs with mDNS), `username = tk-agent` and its password, then `sudo systemctl enable --now tk-agent` and check `journalctl -u tk-agent -n 20` for "MQTT connected".
 
 `/etc/tk-agent.conf` is installed with mode 600 (it holds the MQTT password) and kept on upgrades. The optional `[remote]` section sets the host and ports of the remote-desktop links (see Presence and remote links). Kids are the timekpr users: add a kid to timekpr on a PC and it appears in HA after the next report (≤ 45 s).
+
+### The setup script
+
+`setup-kid-pc.sh` (in the repository root) sets up a kid's PC in one step; run it as root (`sudo bash setup-kid-pc.sh`). It installs tk-agent from the latest release (or from the checkout it is run in). Without options it asks every question, with a default for each:
+
+| Option | Meaning |
+|---|---|
+| `--kid NAME` | a Linux account to limit (repeatable); asked if not given |
+| `--create-kid` | create kid accounts that do not exist yet without asking |
+| `--allow-admin-kid` | accept an administrator account (wheel/sudo/admin) as a kid; otherwise refused with `--yes` and asked without |
+| `--minecraft` / `--no-minecraft` | count Minecraft (Java edition and its launchers) as PlayTime, or do not ask |
+| `--broker HOST`, `--port N`, `--user NAME` | MQTT connection (defaults `homeassistant.local`, `1883`, `tk-agent`, or the values already in `/etc/tk-agent.conf`) |
+| `--yes` | no questions, every default taken; needs `--kid` |
+| `--ref TAG` | install tk-agent from this tag or branch instead of the latest release |
+| `--no-test` | skip the connection test |
+
+Passwords are never options (they would land in the shell history): `TK_MQTT_PASSWORD` sets the MQTT password (default `tkagent`, or the one already configured), `TK_KID_PASSWORD` the password of kid accounts the script creates. Example without questions:
+
+```sh
+sudo TK_MQTT_PASSWORD='<its password>' bash setup-kid-pc.sh --yes --kid <kid-user> --broker <ha-ip>
+```
+
+Worth knowing:
+
+- **Timekpr-nExT:** from the distribution on Ubuntu/Debian, from the COPR `johanh/timekpr-next` on Fedora (a third-party repository; the script asks first), built from the AUR on Arch as the account that ran `sudo`.
+- **The one file outside `timekpra`:** timekpr counts play only with its global switch on, and `timekpra` has no option for it. The script sets `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (backup `timekpr.conf.bak`) and restarts timekpr.
+- **Minecraft** adds 15 process masks with the description "Minecraft" to the kid's PlayTime activities; masks already there are kept. One of them is `.*java.*`: **every Java program counts as play**, not only Minecraft.
+- **Connection test:** the script logs in to the broker, starts tk-agent and waits up to two minutes for tk-budget to answer for each kid. A missing add-on is reported, not fatal; the checklist at the end names what is still to do in HA (dashboard, limits, optional Family Link, Telegram, Experimental).
+- **Exit code** 0 when the PC is ready, 1 when something essential failed (listed in the summary).
 
 ## Features in detail
 
@@ -196,7 +225,7 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 
 - **PlayTime must be enabled in timekpr** for the kid, with activity masks (process names) for the games or launchers. Do not rely on the `PLAYTIME_ENABLED` flag in `timekpra --getuserinfo`; it can be stale.
 - **Play counts only while a matching process runs.** A running Steam client counts as play if a mask matches it. Locked screen time counts for neither total nor play (timekpr's `TRACK_INACTIVE` off).
-- **timekpr's own limits must not bind** (the lower limit always wins, HA governs): set them as in [Quick install, step 4](#quick-install). Allowed hours (`--setallowedhours`) are a separate restriction: HA does not lift them, so only restrict hours there on purpose. PlayTime also needs the global switch `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (then `systemctl restart timekpr`).
+- **timekpr's own limits must not bind** (the lower limit always wins, HA governs): the [setup script](#the-setup-script) does it, by hand see [3. tk-agent on each PC](#3-tk-agent-on-each-pc). Allowed hours (`--setallowedhours`) are a separate restriction: HA does not lift them, so only restrict hours there on purpose. PlayTime also needs the global switch `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (then `systemctl restart timekpr`); the setup script sets it.
 - **What is played:** the sensor "Playing" names the PlayTime activities running now on any PC (`none` if none), e.g. `Factorio, java`; its attribute `playing_by_host` has them per PC, and each `where` entry of "Presence" has `playing`. The name is the activity's description in timekpr (`mask[description]`) if it has one, else the program name. The agent looks only while timekpr counts a running activity, and matches the masks like timekpr does: against the real executable path, or, if no executable matches, against the command line (timekpr's "enhanced activity monitor"). Masks like `.*java.*` or `.*wine.*` match every Java or Wine program, not only games.
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 

@@ -538,6 +538,36 @@ def test_checklist_marks_done(tmp_path):
     assert not [l for l in out.splitlines() if "[x]" in l]
 
 
+def test_full_run_with_stubs(tmp_path):
+    users(tmp_path, [PARENT_LINE], admins=["parent"])
+    tk = (f'cat > "{tmp_path}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{tmp_path}/calls.log"\n'
+          'case "$1" in --userlist) echo "1 users in total:"; echo parent ;; '
+          '--getuserinfo) echo "PLAYTIME_ACTIVITIES: " ;; esac\nX\n'
+          f'chmod +x "{tmp_path}/bin/timekpra"')
+    stub(tmp_path, "apt-get", f'[[ "$*" == "install -y timekpr-next" ]] && {{ {tk}; }}; true')
+    stub(tmp_path, "systemctl", '[[ "$1" == is-active ]] && exit 1; true')
+    stub(tmp_path, "useradd")
+    stub(tmp_path, "chpasswd", "cat > /dev/null")
+    tk_conf(tmp_path)
+    p = run(tmp_path, "--yes", "--kid", "kid-a", "--create-kid", "--minecraft", "--no-test",
+            env={"TK_KID_PASSWORD": "kidpw", "TK_MQTT_PASSWORD": "mqttpw"})
+    assert p.returncode == 0, p.stdout + p.stderr
+    log = calls(tmp_path)
+
+    def at(entry):
+        return next(i for i, c in enumerate(log) if c.startswith(entry))
+
+    assert at("apt-get install -y timekpr-next") < at("systemctl enable --now timekpr") \
+        < at("useradd -m -s /bin/bash kid-a") < at("timekpra --settimelimitweek kid-a 604800") \
+        < at("timekpra --setplaytimeactivities kid-a") < at("systemctl restart timekpr") \
+        < at("apt-get install -y python3") < at("systemctl enable --now tk-agent")
+    assert read_ini(conf_file(tmp_path))["broker"]["password"] == "mqttpw"
+    assert "TIMEKPR_PLAYTIME_ENABLED = True" in (tmp_path / "root/etc/timekpr/timekpr.conf").read_text()
+    assert (tmp_path / "root/usr/local/lib/tk-agent/tk_agent/main.py").is_file()
+    assert "Summary" in p.stdout and "dashboard_kids" in p.stdout
+    assert "kidpw" not in p.stdout + p.stderr and "mqttpw" not in p.stdout + p.stderr
+
+
 def test_summary_repeats_failures_and_exit_code(tmp_path):
     p = call(tmp_path, 'KIDS=(kid-a); fail "broken thing" essential; summary; echo "code=$(exit_code)"')
     tail = p.stdout.split("Summary")[-1]

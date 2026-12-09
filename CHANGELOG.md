@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## setup-kid-pc.sh
+
+New: one script sets up a kid's PC (`sudo bash setup-kid-pc.sh`, see the README's Quick install). It installs Timekpr-nExT and tk-agent on Ubuntu/Debian, Fedora and Arch and their derivatives, picks or creates the kid accounts, opens timekpr's own limits, switches PlayTime on (also globally in `/etc/timekpr/timekpr.conf`, with a backup), optionally counts Minecraft as play, writes the MQTT connection, tests it and lists what is left to do in Home Assistant. Existing PCs need nothing; running it on one is safe and keeps `/etc/tk-agent.conf` apart from the broker settings you give.
+
 ## tk-agent 0.5.1
 
 Fixes the agent on PCs whose system language is not English: timekpr printed its user list translated (e.g. "Insgesamt 2 Benutzer:"), the agent logged "cannot list timekpr users (unexpected timekpra --userlist output)" and managed nobody. The agent now runs `timekpra` and `loginctl` with English output. Update the agent on each PC (install section of the README); nothing changes in HA.
