@@ -179,7 +179,7 @@ def test_config_yaml_bonus_options_and_version():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     text = (root / "config.yaml").read_text()
-    assert 'version: "0.21.0"' in text
+    assert 'version: "0.21.1"' in text
     for line in ("parents: []", "kid_dashboard: false", "telegram_config_entry_id: str?", "kid_dashboard: bool",
                  "telegram_id: int"):
         assert line in text, line
