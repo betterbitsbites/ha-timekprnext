@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# setup-kid-pc.sh: make a kid's PC ready for ha-timekprnext in one step.
+#
+#   curl -fsSL https://github.com/betterbitsbites/ha-timekprnext/raw/main/setup-kid-pc.sh -o setup.sh
+#   sudo bash setup.sh
+#
+# Installs and enables Timekpr-nExT, picks (or creates) the kid accounts, opens timekpr's own limits
+# for them (tk-budget sets the real time left), switches PlayTime on, optionally counts Minecraft as
+# PlayTime, installs tk-agent (tk-agent/packaging/install.sh), writes /etc/tk-agent.conf, tests the
+# connection to the MQTT broker and tk-budget, and lists what is left to do in Home Assistant.
+# Run it again to add a kid or change the broker. See --help.
+#
+# TK_ROOT, TK_OS_RELEASE and TK_WAIT_S are for tests only.
+
+SETUP_VERSION=1
+GITHUB_REPO="betterbitsbites/ha-timekprnext"
+README_URL="https://github.com/$GITHUB_REPO#readme"
+
+ROOT="${TK_ROOT:-}"
+OS_RELEASE="${TK_OS_RELEASE:-/etc/os-release}"
+WAIT_S="${TK_WAIT_S:-120}"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+KIDS=()
+CREATE_KID=0
+ALLOW_ADMIN=0
+YES=0
+MINECRAFT=ask
+BROKER=""
+PORT=""
+MQTT_USER=""
+MQTT_PASSWORD=""
+REF=""
+NO_TEST=0
+SRC=""
+FAILED=()
+ESSENTIAL_FAILED=0
+MQTT_OK=0
+BUDGET_OK=0
+
+# --- output -----------------------------------------------------------------------------------------
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    C_OK=$'\e[32m' C_SKIP=$'\e[33m' C_FAIL=$'\e[31m' C_HEAD=$'\e[1m' C_END=$'\e[0m'
+else
+    C_OK="" C_SKIP="" C_FAIL="" C_HEAD="" C_END=""
+fi
+
+head1() { printf '\n%s== %s ==%s\n' "$C_HEAD" "$*" "$C_END"; }
+info() { printf '       %s\n' "$*"; }
+ok() { printf '%s[ OK ]%s %s\n' "$C_OK" "$C_END" "$*"; }
+skip() { printf '%s[SKIP]%s %s\n' "$C_SKIP" "$C_END" "$*"; }
+# fail MESSAGE [essential]: an essential failure makes the exit code non-zero
+fail() {
+    printf '%s[FAIL]%s %s\n' "$C_FAIL" "$C_END" "$1"
+    FAILED+=("$1")
+    [[ "${2:-}" == essential ]] && ESSENTIAL_FAILED=1
+    return 0
+}
+die() { printf 'setup-kid-pc: %s\n' "$*" >&2; exit 1; }
+
+# ask_yn QUESTION DEFAULT(y|n): 0 for yes. With --yes the default is taken without asking.
+ask_yn() {
+    local q="$1" def="$2" a
+    if [[ "$YES" == 1 ]]; then
+        [[ "$def" == y ]]
+        return
+    fi
+    if [[ "$def" == y ]]; then q="$q [Y/n] "; else q="$q [y/N] "; fi
+    read -r -p "$q" a || a=""
+    a="${a:-$def}"
+    [[ "$a" == [yYjJ]* ]]
+}
+
+# ask VAR QUESTION DEFAULT: read a value with a shown default (--yes: the default)
+ask() {
+    local __var="$1" q="$2" def="$3" a=""
+    if [[ "$YES" != 1 ]]; then
+        read -r -p "$q [$def]: " a || a=""
+    fi
+    printf -v "$__var" '%s' "${a:-$def}"
+}
+
+usage() {
+    cat <<EOF
+setup-kid-pc.sh (version $SETUP_VERSION): set up a kid's PC for ha-timekprnext. Run as root.
+
+  sudo bash setup-kid-pc.sh [options]
+
+Without options it asks for everything, with a default for each question.
+
+Options:
+  --kid NAME          a Linux user to limit (repeatable); asked if not given
+  --create-kid        create kid accounts that do not exist yet without asking
+  --allow-admin-kid   accept an administrator account (wheel/sudo/admin, uid < 1000) as a kid
+  --minecraft         count Minecraft (Java launchers) as PlayTime for the kids
+  --no-minecraft      do not ask about Minecraft
+  --broker HOST       MQTT broker (default: homeassistant.local, or the value in /etc/tk-agent.conf)
+  --port N            MQTT port (default: 1883)
+  --user NAME         MQTT user (default: tk-agent)
+  --yes               no questions: take every default (needs --kid)
+  --ref TAG           install tk-agent from this release tag or branch instead of the latest release
+  --no-test           skip the connection test
+  --help              this text
+
+Secrets are never options (they would end up in the shell history):
+  TK_MQTT_PASSWORD    MQTT password (default: tkagent, or the one in /etc/tk-agent.conf)
+  TK_KID_PASSWORD     password for kid accounts this script creates
+EOF
+}
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --kid) [[ $# -ge 2 ]] || die "--kid needs a name"; KIDS+=("$2"); shift ;;
+            --create-kid) CREATE_KID=1 ;;
+            --allow-admin-kid) ALLOW_ADMIN=1 ;;
+            --minecraft) MINECRAFT=yes ;;
+            --no-minecraft) MINECRAFT=no ;;
+            --broker) [[ $# -ge 2 ]] || die "--broker needs a host"; BROKER="$2"; shift ;;
+            --port) [[ $# -ge 2 ]] || die "--port needs a number"; PORT="$2"; shift ;;
+            --user) [[ $# -ge 2 ]] || die "--user needs a name"; MQTT_USER="$2"; shift ;;
+            --yes) YES=1 ;;
+            --ref) [[ $# -ge 2 ]] || die "--ref needs a tag or branch"; REF="$2"; shift ;;
+            --no-test) NO_TEST=1 ;;
+            -h|--help) usage; exit 0 ;;
+            *) die "unknown option: $1 (see --help)" ;;
+        esac
+        shift
+    done
+    if [[ "$YES" == 1 && ${#KIDS[@]} -eq 0 ]]; then
+        die "--yes needs the kids: name them with --kid NAME"
+    fi
+    if [[ -n "$PORT" && ! "$PORT" =~ ^[0-9]+$ ]]; then
+        die "--port must be a number"
+    fi
+}
+
+# --- checks and source ------------------------------------------------------------------------------
+
+family() {
+    local ID="" ID_LIKE="" id
+    # shellcheck disable=SC1090
+    [[ -r "$OS_RELEASE" ]] && . "$OS_RELEASE"
+    for id in $ID $ID_LIKE; do
+        case "$id" in
+            arch) echo arch; return ;;
+            debian|ubuntu) echo debian; return ;;
+            fedora) echo fedora; return ;;
+        esac
+    done
+    echo unknown
+}
+
+check_system() {
+    if [[ -z "$ROOT" ]]; then
+        [[ $EUID -eq 0 ]] || die "run as root: sudo bash $0"
+        [[ -d /run/systemd/system ]] || die "systemd is not running; tk-agent needs it"
+    fi
+    FAMILY="$(family)"
+    ok "system: $FAMILY family, setup script version $SETUP_VERSION"
+}
+
+download() {  # download URL FILE
+    if command -v curl >/dev/null; then curl -fsSL "$1" -o "$2"
+    elif command -v wget >/dev/null; then wget -q "$1" -O "$2"
+    else return 1; fi
+}
+
+resolve_source() {
+    if [[ -z "$REF" && -f "$SELF_DIR/tk-agent/packaging/install.sh" ]]; then
+        SRC="$SELF_DIR"
+        ok "tk-agent from this checkout: $SRC"
+        return 0
+    fi
+    local tag="$REF" tmp
+    if [[ -z "$tag" ]]; then
+        tmp="$(mktemp)"
+        if ! download "https://api.github.com/repos/$GITHUB_REPO/releases/latest" "$tmp"; then
+            rm -f "$tmp"
+            fail "cannot reach GitHub to find the latest release (network? curl or wget installed?)" essential
+            return 1
+        fi
+        tag="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$tmp" | head -1)"
+        rm -f "$tmp"
+        [[ -n "$tag" ]] || { fail "no release found on GitHub" essential; return 1; }
+    fi
+    WORK="$(mktemp -d)"
+    trap 'rm -rf "$WORK"' EXIT
+    if ! download "https://github.com/$GITHUB_REPO/archive/$tag.tar.gz" "$WORK/src.tar.gz" \
+            || ! tar -xzf "$WORK/src.tar.gz" -C "$WORK"; then
+        fail "cannot download ha-timekprnext $tag" essential
+        return 1
+    fi
+    SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
+    if [[ ! -f "$SRC/tk-agent/packaging/install.sh" ]]; then
+        fail "ha-timekprnext $tag has no tk-agent/packaging/install.sh; use --ref main" essential
+        return 1
+    fi
+    ok "tk-agent from ha-timekprnext $tag"
+}
+
+# --- main ---------------------------------------------------------------------------------------------
+
+main() {
+    parse_args "$@"
+    check_system
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi
