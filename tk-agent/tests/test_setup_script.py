@@ -750,3 +750,4 @@ def test_agent_unit_reaches_the_kids_session_sockets():
     unit = (REPO / "tk-agent/packaging/tk-agent.service").read_text()
     assert "ProtectHome=true" not in unit  # it would hide /run/user (Wayland and D-Bus sockets)
     assert "ProtectHome=read-only" in unit and "BindPaths=/run/user" in unit
+    assert "PrivateTmp=" not in unit  # it would hide /tmp/.X11-unix from screenshots on X11

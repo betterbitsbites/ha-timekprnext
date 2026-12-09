@@ -1,5 +1,9 @@
 """One screenshot of the kid's desktop, taken as the kid in the kid's session (never as root on the
-kid's display), scaled to a small JPEG. Nothing is kept: the temp directory goes in every case."""
+kid's display), scaled to a small JPEG that comes back on stdout: root reads no file the kid controls.
+
+The display to capture comes from logind (session type, X display, desktop) and the kid's runtime dir
+(`/run/user/<uid>`: the compositor's Wayland socket, the session bus), never from the kid's processes:
+a kid could start a process with a made-up environment pointing at a decoy display."""
 
 from __future__ import annotations
 
@@ -7,76 +11,115 @@ import base64
 import logging
 import os
 import pwd
+import re
 import shutil
+import signal
 import stat
 import subprocess
-import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from .sessions import GRAPHICAL, Session
-from .timekpra import english_env
 
 log = logging.getLogger(__name__)
 
-Runner = Callable[[list[str], float], int]
+Runner = Callable[[list[str], float], tuple[int, bytes]]
 
-TIMEOUT_S = 10
+TIMEOUT_S = 12  # capture + conversion; the add-on says "no answer" after 15 s
+NOTIFY_TIMEOUT_S = 5
 MAX_JPEG_BYTES = 5 * 1024 * 1024
-ENV_KEYS = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY",
-            "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE")
+RUNTIME_ROOT = "/run/user"
+_WAYLAND_RE = re.compile(r"^wayland-(\d+)$")
 _WLROOTS = ("sway", "hyprland", "wlroots", "river", "labwc", "wayfire")
 
+# Runs as the kid: $1 = converter (magick|convert), then the capture tool's argv with "{out}" for the
+# picture. The temp dir lives in the kid's runtime dir (visible to an already running spectacle too)
+# and goes on every exit; the JPEG goes to stdout.
+CAPTURE_SH = r"""d=$(mktemp -d "$XDG_RUNTIME_DIR/tk-shot-XXXXXX") || exit 3
+trap 'rm -rf "$d"' EXIT
+out="$d/shot.png"
+conv=$1
+shift
+n=$#
+while [ "$n" -gt 0 ]; do
+    a=$1
+    shift
+    [ "$a" = "{out}" ] && a=$out
+    set -- "$@" "$a"
+    n=$((n - 1))
+done
+"$@" </dev/null >/dev/null 2>&1 || exit 4
+[ -s "$out" ] || exit 4
+"$conv" "$out" -resize '1280x>' -quality 70 jpg:- 2>/dev/null"""
 
-def subprocess_runner(argv: list[str], timeout: float) -> int:
+
+@dataclass(frozen=True)
+class Account:
+    uid: int
+    gid: int
+    home: str
+
+
+def _account(kid: str) -> Account:
+    pw = pwd.getpwnam(kid)
+    return Account(uid=pw.pw_uid, gid=pw.pw_gid, home=pw.pw_dir)
+
+
+def subprocess_runner(argv: list[str], timeout: float) -> tuple[int, bytes]:
+    """(exit code, stdout); -1 on timeout (the whole process group is killed) or if it cannot run."""
     try:
-        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=timeout, env=english_env()).returncode
-    except subprocess.TimeoutExpired:
-        log.warning("%s timed out after %s s", argv[4:5] or argv[:1], timeout)
-        return -1
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as e:
         log.warning("cannot run %s: %s", argv[:1], e)
-        return -1
-
-
-def _environ(path: str) -> dict[str, str]:
+        return -1, b""
     try:
-        raw = open(path, "rb").read()
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, out
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.communicate()
+        log.warning("screenshot helper timed out after %s s", timeout)
+        return -1, b""
+
+
+def _owned(path: str, uid: int, kind: Callable[[int], bool]) -> bool:
+    try:
+        st = os.lstat(path)
     except OSError:
-        return {}
-    out = {}
-    for item in raw.split(b"\0"):
-        k, sep, v = item.decode("utf-8", "replace").partition("=")
-        if sep:
-            out[k] = v
-    return out
+        return False
+    return st.st_uid == uid and kind(st.st_mode)
 
 
-def session_env(uid: int, session_id: str, proc_root: str = "/proc") -> dict[str, str] | None:
-    """The display environment of the user's graphical session `session_id`, from one of the user's
-    processes: one that names the session, else one without a session id (Plasma 6 starts its shell
-    from the user's systemd manager, which has none). None if no process has a display."""
-    fallback = None
+def kid_env(uid: int, session: Session, runtime_root: str = RUNTIME_ROOT) -> dict[str, str] | None:
+    """The display environment of the kid's graphical session; None if there is no display to use."""
+    rt = f"{runtime_root}/{uid}"
+    env = {"XDG_RUNTIME_DIR": rt, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+           "XDG_SESSION_TYPE": session.type}
+    if session.desktop:
+        env["XDG_CURRENT_DESKTOP"] = session.desktop
     try:
-        pids = sorted((p for p in os.listdir(proc_root) if p.isdigit()), key=int)
+        names = sorted(os.listdir(rt))
     except OSError:
         return None
-    for pid in pids:
-        d = os.path.join(proc_root, pid)
-        try:
-            if os.stat(d).st_uid != uid:
-                continue
-        except OSError:
-            continue
-        env = _environ(os.path.join(d, "environ"))
-        if not (env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")):
-            continue
-        picked = {k: env[k] for k in ENV_KEYS if k in env}
-        if env.get("XDG_SESSION_ID") == session_id:
-            return picked
-        if fallback is None and "XDG_SESSION_ID" not in env:
-            fallback = picked
-    return fallback
+    if session.type == "x11":
+        if not session.display:
+            return None
+        env["DISPLAY"] = session.display
+        xauth = next((n for n in names if n.startswith("xauth_") and _owned(f"{rt}/{n}", uid, stat.S_ISREG)), None)
+        if xauth:  # SDDM keeps the cookie here; others use ~/.Xauthority, the default
+            env["XAUTHORITY"] = f"{rt}/{xauth}"
+        return env
+    # the session's compositor started first and holds the lowest number; a nested one gets a higher one
+    socks = sorted((int(m.group(1)), n) for n in names if (m := _WAYLAND_RE.match(n))
+                   and _owned(f"{rt}/{n}", uid, stat.S_ISSOCK))
+    if not socks:
+        return None
+    env["WAYLAND_DISPLAY"] = socks[0][1]
+    return env
 
 
 def choose_tool(env: dict[str, str], session_type: str,
@@ -94,58 +137,27 @@ def choose_tool(env: dict[str, str], session_type: str,
     return argv if which(argv[0]) else "tool_missing"
 
 
-def _uid(kid: str) -> int:
-    return pwd.getpwnam(kid).pw_uid
-
-
-def _read_regular(path: str) -> bytes | None:
-    """The file's bytes if it is a regular, non-empty file of sane size (never through a symlink:
-    the kid owns the directory)."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    except OSError:
-        return None
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= MAX_JPEG_BYTES:
-            return None
-        with os.fdopen(fd, "rb") as f:
-            fd = -1
-            return f.read()
-    finally:
-        if fd >= 0:
-            os.close(fd)
-
-
-def _nonempty(path: str) -> bool:
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISREG(st.st_mode) and st.st_size > 0
-
-
 class Capturer:
     def __init__(self, runner: Runner = subprocess_runner, which: Callable[[str], str | None] = shutil.which,
-                 uid_of: Callable[[str], int] = _uid, proc_root: str = "/proc",
-                 chown: Callable[[str, int, int], None] = os.chown, tmp_dir: str | None = None) -> None:
+                 account_of: Callable[[str], Account] = _account, runtime_root: str = RUNTIME_ROOT) -> None:
         self._run = runner
         self._which = which
-        self._uid_of = uid_of
-        self._proc = proc_root
-        self._chown = chown
-        self._tmp = tmp_dir
+        self._account_of = account_of
+        self._rt_root = runtime_root
 
-    def _as_kid(self, kid: str, env: dict[str, str], argv: list[str]) -> list[str]:
-        return ["runuser", "-u", kid, "--", "env", *[f"{k}={v}" for k, v in env.items()], *argv]
+    def _as_kid(self, kid: str, acct: Account, env: dict[str, str], argv: list[str]) -> list[str]:
+        """setpriv, not runuser: no PAM, so no extra logind session that would show up as the kid's."""
+        return ["setpriv", f"--reuid={acct.uid}", f"--regid={acct.gid}", "--init-groups", "env", "-i",
+                f"HOME={acct.home}", f"USER={kid}", f"LOGNAME={kid}", "PATH=/usr/local/bin:/usr/bin:/bin",
+                *[f"{k}={v}" for k, v in env.items()], *argv]
 
-    def _env(self, kid: str, session: Session) -> tuple[int, dict[str, str]] | None:
+    def _target(self, kid: str, session: Session) -> tuple[Account, dict[str, str]] | None:
         try:
-            uid = self._uid_of(kid)
+            acct = self._account_of(kid)
         except (KeyError, OSError):
             return None
-        env = session_env(uid, session.id, self._proc)
-        return (uid, env) if env else None
+        env = kid_env(acct.uid, session, self._rt_root)
+        return (acct, env) if env else None
 
     def capture(self, kid: str, session: Session | None) -> tuple[bool, str, str]:
         """(ok, reason, base64 JPEG)."""
@@ -155,45 +167,34 @@ class Capturer:
             return False, "locked", ""  # the picture would only show the lock screen
         if session.state != "active":
             return False, "no_session", ""  # switched away to another user
-        found = self._env(kid, session)
+        found = self._target(kid, session)
         if found is None:
             return False, "no_session", ""
-        uid, env = found
+        acct, env = found
         tool = choose_tool(env, session.type, self._which)
         if isinstance(tool, str):
             return False, tool, ""
         conv = next((c for c in ("magick", "convert") if self._which(c)), None)
         if conv is None:
             return False, "tool_missing", ""
-        d = tempfile.mkdtemp(prefix="tk-shot-", dir=self._tmp)
-        try:
-            os.chmod(d, 0o700)
-            self._chown(d, uid, -1)
-            png, jpg = os.path.join(d, "shot.png"), os.path.join(d, "shot.jpg")
-            if self._run(self._as_kid(kid, env, [a.replace("{out}", png) for a in tool]), TIMEOUT_S) != 0 \
-                    or not _nonempty(png):
-                return False, "failed", ""
-            # converted as the kid too: root never parses a file the kid controls
-            if self._run(["runuser", "-u", kid, "--", conv, png, "-resize", "1280x>", "-quality", "70", jpg],
-                         TIMEOUT_S) != 0:
-                return False, "failed", ""
-            data = _read_regular(jpg)
-            if data is None:
-                return False, "failed", ""
-            return True, "", base64.b64encode(data).decode("ascii")
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
+        rc, out = self._run(self._as_kid(kid, acct, env, ["sh", "-c", CAPTURE_SH, "tk-shot", conv, *tool]), TIMEOUT_S)
+        if rc != 0 or not out.startswith(b"\xff\xd8") or len(out) > MAX_JPEG_BYTES:
+            log.warning("screenshot of %s failed (exit %s, %d bytes)", kid, rc, len(out))
+            return False, "failed", ""
+        return True, "", base64.b64encode(out).decode("ascii")
 
     def notify(self, kid: str, session: Session | None, text: str) -> None:
         """Tell the kid in the session that a screenshot was taken; failures are only logged."""
-        if session is None or not self._which("notify-send"):
-            if session is not None:
-                log.warning("notify-send missing: %s was not told about the screenshot", kid)
+        if session is None:
             return
-        found = self._env(kid, session)
+        if not self._which("notify-send"):
+            log.warning("notify-send missing: %s was not told about the screenshot", kid)
+            return
+        found = self._target(kid, session)
         if found is None:
             return
-        rc = self._run(self._as_kid(kid, found[1], ["notify-send", "-a", "Screen time", "Screen time", text]),
-                       TIMEOUT_S)
+        acct, env = found
+        rc, _ = self._run(self._as_kid(kid, acct, env, ["notify-send", "-a", "Screen time", "Screen time", text]),
+                          NOTIFY_TIMEOUT_S)
         if rc != 0:
             log.warning("notify-send for %s failed (exit %s)", kid, rc)

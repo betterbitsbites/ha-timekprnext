@@ -1388,3 +1388,22 @@ def test_no_screenshot_subscription_without_capturer(senv):
     agent, bus, tk, clock, fs = senv
     take(bus, clock.now().isoformat())
     assert results(bus) == []
+
+
+def test_screenshot_request_older_than_the_add_on_waits_is_ignored(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    take(bus, (clock.now() - timedelta(seconds=20)).isoformat())
+    assert jobs == []  # the parents already saw "no answer": no capture, no notification
+
+
+def test_screenshot_lock_released_before_notifying(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    seen = []
+
+    def notify(kid, session, text):
+        take(bus, clock.now().isoformat())  # a press while the kid is being told
+        seen.append(len(jobs))
+    cap.notify = notify
+    take(bus, clock.now().isoformat(), notify="x")
+    jobs.pop()()
+    assert seen == [1]

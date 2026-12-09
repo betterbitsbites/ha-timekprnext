@@ -49,6 +49,7 @@ class Session:
     locked: bool
     remote: bool
     display: str = ""  # X11 display such as ":1"; empty for Wayland and text sessions
+    desktop: str = ""  # logind's Desktop, e.g. "KDE"; empty if the display manager does not set it
 
 
 def inactive(s: Session) -> bool:
@@ -101,7 +102,8 @@ class Loginctl:
         for sid in ids:
             try:
                 out = self._run(["show-session", _session_id(sid), "-p", "Id", "-p", "Class", "-p", "Type",
-                                 "-p", "State", "-p", "Remote", "-p", "LockedHint", "-p", "Display"])
+                                 "-p", "State", "-p", "Remote", "-p", "LockedHint", "-p", "Display",
+                                 "-p", "Desktop"])
             except LoginctlUnavailable:
                 raise
             except LoginctlError:
@@ -111,7 +113,7 @@ class Loginctl:
             if cls.startswith("user"):
                 found.append(Session(id=sid, cls=cls, type=props.get("Type", ""), state=props.get("State", ""),
                                      locked=props.get("LockedHint") == "yes", remote=props.get("Remote") == "yes",
-                                     display=props.get("Display", "")))
+                                     display=props.get("Display", ""), desktop=props.get("Desktop", "")))
         return found
 
     def terminate_session(self, session_id: str) -> None:

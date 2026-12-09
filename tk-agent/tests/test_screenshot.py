@@ -1,59 +1,61 @@
 import base64
 import os
+import socket
+import subprocess
 
 import pytest
 
-from tk_agent.screenshot import Capturer, choose_tool, session_env
+from tk_agent.screenshot import CAPTURE_SH, MAX_JPEG_BYTES, Account, Capturer, choose_tool, kid_env
 from tk_agent.sessions import Session
 
 UID = os.getuid()
-
-
-def proc(tmp_path, pid, env):
-    d = tmp_path / "proc" / str(pid)
-    d.mkdir(parents=True)
-    (d / "environ").write_bytes(b"\0".join(f"{k}={v}".encode() for k, v in env.items()) + b"\0")
-    return tmp_path / "proc"
-
-
-PLASMA = {"XDG_SESSION_ID": "3", "WAYLAND_DISPLAY": "wayland-0", "XDG_RUNTIME_DIR": "/run/user/1001",
-          "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1001/bus", "XDG_CURRENT_DESKTOP": "KDE",
-          "XDG_SESSION_TYPE": "wayland", "HOME": "/home/kid-a", "SECRET": "x"}
+JPEG = b"\xff\xd8\xff\xe0JPEGDATA"
 
 
 def sess(**kw):
-    base = dict(id="3", cls="user", type="wayland", state="active", locked=False, remote=False)
+    base = dict(id="3", cls="user", type="wayland", state="active", locked=False, remote=False, desktop="KDE")
     base.update(kw)
     return Session(**base)
 
 
-# --- session_env ----------------------------------------------------------------------------------
-
-def test_session_env_picks_the_session_and_only_display_variables(tmp_path):
-    proc(tmp_path, 10, {"XDG_SESSION_ID": "9", "DISPLAY": ":5"})
-    root = proc(tmp_path, 11, PLASMA)
-    (root / "self").mkdir()
-    env = session_env(UID, "3", str(root))
-    assert env == {k: PLASMA[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY",
-                                          "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE")}
-
-
-def test_session_env_falls_back_to_a_process_without_session_id(tmp_path):
-    # Plasma 6 starts plasmashell from the user's systemd manager: no XDG_SESSION_ID in its environment
-    env = {k: v for k, v in PLASMA.items() if k != "XDG_SESSION_ID"}
-    root = proc(tmp_path, 12, env)
-    proc(tmp_path, 13, {"PATH": "/usr/bin"})
-    assert session_env(UID, "3", str(root))["WAYLAND_DISPLAY"] == "wayland-0"
+def runtime(tmp_path, sockets=("wayland-0",), files=()):
+    rt = tmp_path / "run" / str(UID)
+    rt.mkdir(parents=True, exist_ok=True)
+    keep = []
+    for name in sockets:
+        s = socket.socket(socket.AF_UNIX)
+        s.bind(str(rt / name))
+        keep.append(s)
+    for name in files:
+        (rt / name).write_text("x")
+    return str(tmp_path / "run"), keep
 
 
-def test_session_env_other_user_or_none(tmp_path):
-    root = proc(tmp_path, 11, PLASMA)
-    assert session_env(UID + 1, "3", str(root)) is None
-    root = proc(tmp_path, 14, {"XDG_SESSION_ID": "3", "PATH": "/usr/bin"})
-    assert session_env(UID, "7", str(root)) is None
+# --- kid_env: built from logind and the kid's runtime dir, never from the kid's processes ------------
+
+def test_kid_env_wayland(tmp_path):
+    root, _keep = runtime(tmp_path, sockets=("wayland-1", "wayland-0"), files=("wayland-9",))
+    env = kid_env(UID, sess(), root)
+    rt = f"{root}/{UID}"
+    assert env == {"XDG_RUNTIME_DIR": rt, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rt}/bus",
+                   "XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "KDE", "WAYLAND_DISPLAY": "wayland-0"}
 
 
-# --- choose_tool ----------------------------------------------------------------------------------
+def test_kid_env_wayland_ignores_non_sockets_and_needs_one(tmp_path):
+    root, _keep = runtime(tmp_path, sockets=(), files=("wayland-0",))
+    assert kid_env(UID, sess(), root) is None
+    assert kid_env(UID, sess(), str(tmp_path / "nowhere")) is None
+
+
+def test_kid_env_x11_from_logind_display(tmp_path):
+    root, _keep = runtime(tmp_path, sockets=(), files=("xauth_AbC",))
+    env = kid_env(UID, sess(type="x11", display=":1", desktop=""), root)
+    assert env["DISPLAY"] == ":1" and env["XAUTHORITY"] == f"{root}/{UID}/xauth_AbC"
+    assert "WAYLAND_DISPLAY" not in env and "XDG_CURRENT_DESKTOP" not in env
+    assert kid_env(UID, sess(type="x11", display=""), root) is None
+
+
+# --- choose_tool --------------------------------------------------------------------------------------
 
 def have(*names):
     return lambda b: f"/usr/bin/{b}" if b in names else None
@@ -63,6 +65,7 @@ def have(*names):
     ("KDE", "wayland", ("spectacle",), "spectacle"),
     ("KDE", "x11", ("spectacle", "import"), "spectacle"),
     ("Openbox", "x11", ("import",), "import"),
+    ("", "x11", ("import",), "import"),
     ("sway", "wayland", ("grim",), "grim"),
     ("Hyprland", "wayland", ("grim",), "grim"),
     ("GNOME", "wayland", ("grim", "import"), "unsupported_desktop"),
@@ -78,54 +81,44 @@ def test_choose_tool(desk, typ, tools, want):
         assert got == ["import", "-window", "root", "{out}"]
 
 
-# --- Capturer -------------------------------------------------------------------------------------
+# --- Capturer -----------------------------------------------------------------------------------------
 
 class FakeRunner:
-    def __init__(self, shot=b"PNG", converted=b"JPEG", shot_rc=0, convert_rc=0):
+    def __init__(self, rc=0, out=JPEG):
+        self.rc, self.out = rc, out
         self.argvs = []
-        self.shot, self.converted, self.shot_rc, self.convert_rc = shot, converted, shot_rc, convert_rc
-        self.dirs = []
 
     def __call__(self, argv, timeout):
-        self.argvs.append(argv)
-        assert timeout <= 10
-        if "magick" in argv or "convert" in argv:
-            out = argv[-1]
-            if self.converted is not None:
-                open(out, "wb").write(self.converted)
-            return self.convert_rc
-        if "notify-send" in argv:
-            return 0
-        out = argv[-1]
-        self.dirs.append(os.path.dirname(out))
-        if self.shot is not None:
-            open(out, "wb").write(self.shot)
-        return self.shot_rc
+        self.argvs.append((argv, timeout))
+        return self.rc, self.out
 
 
-def capturer(tmp_path, runner, tools=("spectacle", "magick", "notify-send"), env=PLASMA):
-    root = proc(tmp_path, 11, env)
-    return Capturer(runner=runner, which=have(*tools), uid_of=lambda kid: UID, proc_root=str(root),
-                    chown=lambda path, uid, gid: None, tmp_dir=str(tmp_path))
+ACCOUNT = Account(uid=UID, gid=4242, home="/home/kid-a")
 
 
-def test_capture_success(tmp_path):
+def capturer(tmp_path, runner, tools=("spectacle", "magick", "notify-send")):
+    root, keep = runtime(tmp_path)
+    c = Capturer(runner=runner, which=have(*tools), account_of=lambda kid: ACCOUNT, runtime_root=root)
+    c._keep = keep
+    return c
+
+
+def test_capture_success_runs_one_shell_as_the_kid_without_pam(tmp_path):
     r = FakeRunner()
     ok, reason, image = capturer(tmp_path, r).capture("kid-a", sess())
-    assert (ok, reason) == (True, "") and base64.b64decode(image) == b"JPEG"
-    shot, conv = r.argvs
-    assert shot[:5] == ["runuser", "-u", "kid-a", "--", "env"]
-    assert "WAYLAND_DISPLAY=wayland-0" in shot and "SECRET=x" not in shot
-    assert shot[-6:-1] == ["spectacle", "-b", "-n", "-f", "-o"]
-    assert conv[:4] == ["runuser", "-u", "kid-a", "--"]  # converted as the kid, not as root
-    assert conv[4:] == ["magick", shot[-1], "-resize", "1280x>", "-quality", "70", conv[-1]]
-    assert not os.path.exists(r.dirs[0])  # temp dir removed
+    assert (ok, reason) == (True, "") and base64.b64decode(image) == JPEG
+    [(argv, timeout)] = r.argvs
+    assert timeout <= 12  # below the add-on's 15 s "no answer"
+    assert argv[:7] == ["setpriv", f"--reuid={UID}", "--regid=4242", "--init-groups", "env", "-i", "HOME=/home/kid-a"]
+    assert "USER=kid-a" in argv and "WAYLAND_DISPLAY=wayland-0" in argv and "XDG_CURRENT_DESKTOP=KDE" in argv
+    i = argv.index("sh")
+    assert argv[i:] == ["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-n", "-f", "-o", "{out}"]
 
 
 def test_capture_uses_convert_without_magick(tmp_path):
     r = FakeRunner()
-    ok, _, _ = capturer(tmp_path, r, tools=("spectacle", "convert")).capture("kid-a", sess())
-    assert ok and r.argvs[1][4] == "convert"
+    assert capturer(tmp_path, r, tools=("spectacle", "convert")).capture("kid-a", sess())[0]
+    assert r.argvs[0][0][r.argvs[0][0].index("tk-shot") + 1] == "convert"
 
 
 @pytest.mark.parametrize("s,want", [(None, "no_session"), (sess(locked=True), "locked"),
@@ -136,17 +129,14 @@ def test_capture_refuses_without_running_anything(tmp_path, s, want):
     assert r.argvs == []
 
 
-def test_capture_no_session_environment(tmp_path):
-    r = FakeRunner()
-    c = capturer(tmp_path, r, env={"PATH": "/usr/bin"})
-    assert c.capture("kid-a", sess()) == (False, "no_session", "")
-
-
-def test_capture_unknown_user(tmp_path):
+def test_capture_unknown_user_or_no_display(tmp_path):
     def no_user(kid):
         raise KeyError(kid)
-    c = Capturer(runner=FakeRunner(), which=have("spectacle", "magick"), uid_of=no_user,
-                 proc_root=str(proc(tmp_path, 11, PLASMA)), chown=lambda *a: None, tmp_dir=str(tmp_path))
+    c = Capturer(runner=FakeRunner(), which=have("spectacle", "magick"), account_of=no_user,
+                 runtime_root=str(tmp_path))
+    assert c.capture("kid-a", sess()) == (False, "no_session", "")
+    c = Capturer(runner=FakeRunner(), which=have("spectacle", "magick"), account_of=lambda k: ACCOUNT,
+                 runtime_root=str(tmp_path / "empty"))
     assert c.capture("kid-a", sess()) == (False, "no_session", "")
 
 
@@ -155,32 +145,17 @@ def test_capture_tool_and_converter_missing(tmp_path):
     assert capturer(tmp_path / "b", FakeRunner(), tools=("spectacle",)).capture("kid-a", sess())[1] == "tool_missing"
 
 
-@pytest.mark.parametrize("runner", [FakeRunner(shot=None), FakeRunner(shot=b""), FakeRunner(shot_rc=1),
-                                    FakeRunner(converted=None), FakeRunner(convert_rc=1)])
-def test_capture_failed_cleans_up(tmp_path, runner):
+@pytest.mark.parametrize("runner", [FakeRunner(rc=4), FakeRunner(out=b""), FakeRunner(out=b"PNG not jpeg"),
+                                    FakeRunner(out=JPEG + b"x" * MAX_JPEG_BYTES)])
+def test_capture_failed(tmp_path, runner):
     assert capturer(tmp_path, runner).capture("kid-a", sess()) == (False, "failed", "")
-    assert not [p for p in tmp_path.iterdir() if p.name.startswith("tk-shot-")]
-
-
-def test_capture_does_not_follow_a_symlinked_result(tmp_path):
-    secret = tmp_path / "secret"
-    secret.write_bytes(b"root only")
-
-    class Sneaky(FakeRunner):
-        def __call__(self, argv, timeout):
-            if "magick" in argv:
-                os.symlink(secret, argv[-1])
-                return 0
-            return super().__call__(argv, timeout)
-
-    assert capturer(tmp_path, Sneaky()).capture("kid-a", sess()) == (False, "failed", "")
 
 
 def test_notify(tmp_path):
-    r = FakeRunner()
+    r = FakeRunner(out=b"")
     capturer(tmp_path, r).notify("kid-a", sess(), "A parent took a screenshot of your screen.")
-    [argv] = r.argvs
-    assert argv[:5] == ["runuser", "-u", "kid-a", "--", "env"]
+    [(argv, _)] = r.argvs
+    assert argv[0] == "setpriv" and "WAYLAND_DISPLAY=wayland-0" in argv
     assert argv[-5:] == ["notify-send", "-a", "Screen time", "Screen time",
                          "A parent took a screenshot of your screen."]
 
@@ -189,3 +164,37 @@ def test_notify_without_tool_does_nothing(tmp_path):
     r = FakeRunner()
     capturer(tmp_path, r, tools=("spectacle", "magick")).notify("kid-a", sess(), "x")
     assert r.argvs == []
+
+
+# --- the capture shell itself (run for real with fake tools) ----------------------------------------
+
+def fake_tools(tmp_path, shot_body):
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "spectacle").write_text(f"#!/bin/sh\nfor a; do out=$a; done\n{shot_body}\n")
+    (b / "magick").write_text('#!/bin/sh\nprintf "\\377\\330JPEG:"; cat "$1"\n')
+    for f in b.iterdir():
+        f.chmod(0o755)
+    rt = tmp_path / "rt"
+    rt.mkdir()
+    return {"PATH": f"{b}:/usr/bin:/bin", "XDG_RUNTIME_DIR": str(rt)}, rt
+
+
+def run_sh(env):
+    return subprocess.run(["sh", "-c", CAPTURE_SH, "tk-shot", "magick", "spectacle", "-b", "-n", "-f", "-o", "{out}"],
+                          env=env, capture_output=True)
+
+
+def test_capture_shell_success_and_cleanup(tmp_path):
+    env, rt = fake_tools(tmp_path, 'printf PNGDATA > "$out"')
+    p = run_sh(env)
+    assert p.returncode == 0 and p.stdout == b"\xff\xd8JPEG:PNGDATA"
+    assert list(rt.iterdir()) == []  # the kid's temp dir is gone
+
+
+@pytest.mark.parametrize("body", ["exit 0", "exit 1", ': > "$out"'])
+def test_capture_shell_failure_and_cleanup(tmp_path, body):
+    env, rt = fake_tools(tmp_path, body)
+    p = run_sh(env)
+    assert p.returncode != 0 and p.stdout == b""
+    assert list(rt.iterdir()) == []

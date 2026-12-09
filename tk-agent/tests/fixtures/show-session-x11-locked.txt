@@ -4,6 +4,7 @@ Timestamp=Thu 2026-11-26 11:42:29 CET
 Seat=seat0
 TTY=tty2
 Display=:1
+Desktop=KDE
 Remote=no
 Type=x11
 Class=user

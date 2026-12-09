@@ -6,7 +6,7 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 **Screenshots on demand** (experimental): switch on **Screenshot on demand** under Experimental on the add-on's Configuration tab, then pick the PC on the card "Experimental · <kid>" and press "Take screenshot". The picture is taken without a dialog; the kid gets a notification unless you switch **Tell the kid about a screenshot** off. Nothing is stored. Works on KDE Plasma and other X11 desktops, not on GNOME under Wayland. The four new entities belong to the device "Screen time <kid> · Parents".
 
-Update the agent on each PC (run `setup-kid-pc.sh` again, or `install.sh` from this release): it installs ImageMagick, `notify-send` and spectacle on Plasma. The agent's systemd unit changes `ProtectHome=true` to `ProtectHome=read-only` plus `BindPaths=/run/user`, so it can reach the kid's session; `install.sh` replaces the unit. Agents older than 0.6.0 keep working; a screenshot from such a PC ends in "no answer". The add-on's dashboard updates itself; copy the Experimental card again if you use it elsewhere.
+Update the agent on each PC (run `setup-kid-pc.sh` again, or `install.sh` from this release): it installs ImageMagick, `notify-send` and spectacle on Plasma. The agent's systemd unit changes `ProtectHome=true` to `ProtectHome=read-only` plus `BindPaths=/run/user` and drops `PrivateTmp`, so it can reach the kid's session; `install.sh` replaces the unit. Agents older than 0.6.0 keep working; a screenshot from such a PC ends in "no answer". The add-on's dashboard updates itself; copy the Experimental card again if you use it elsewhere.
 
 ## setup-kid-pc.sh: remote access
 

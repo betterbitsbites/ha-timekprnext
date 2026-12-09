@@ -13,10 +13,11 @@ Restart=always
 RestartSec=10
 StateDirectory=tk-agent
 StateDirectoryMode=0700
-# read-only, and the session runtime dirs (Wayland and D-Bus sockets) stay reachable for screenshots
+# Homes read-only. Screenshots run as the kid and use the kid's runtime dir (/run/user/<uid>: Wayland
+# and D-Bus sockets, the temp dir), which ProtectHome would also make read-only: bound back writable.
+# No PrivateTmp: it would hide /tmp/.X11-unix, the X server's socket, from screenshots on X11 desktops.
 ProtectHome=read-only
 BindPaths=/run/user
-PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

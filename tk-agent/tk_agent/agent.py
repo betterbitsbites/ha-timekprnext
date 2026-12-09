@@ -59,6 +59,8 @@ MAX_TIME_LEFT_S = 24 * 3600
 TIME_LOW_S = 300
 WRITE_TOLERANCE_S = 60
 ACTION_MAX_AGE_S = 120
+# a screenshot request the add-on stopped waiting for (15 s): not taken, the kid is not told
+SHOT_MAX_AGE_S = 15
 PLAY_OFF_RETRY = timedelta(minutes=15)
 _ID_RE = re.compile(r"^[a-z0-9_-]+$")
 _T = TypeVar("_T")
@@ -545,7 +547,7 @@ class Agent:
         except (ValueError, TypeError) as e:
             log.warning("ignoring malformed screenshot request on %s: %s", topic, e)
             return
-        if abs(age) > ACTION_MAX_AGE_S:
+        if abs(age) > SHOT_MAX_AGE_S:
             log.warning("ignoring stale screenshot request for %s (ts %s)", user, req.ts)
             return
         if self._shooting:
@@ -570,13 +572,13 @@ class Agent:
             res = ScreenshotResult(ts=req.ts, ok=ok, reason=reason, image=image)
             self._bus.publish(topics.screenshot(self.cfg.host_id, user), res.to_json(), retain=False)
             log.info("screenshot of %s: %s", user, "sent" if ok else reason)
-            if ok and req.notify:
-                try:
-                    self._capturer.notify(user, session, req.notify)
-                except Exception as e:
-                    log.warning("cannot tell %s about the screenshot: %s", user, e)
         finally:
-            self._shooting = False
+            self._shooting = False  # the next press may come while the kid is being told
+        if ok and req.notify:
+            try:
+                self._capturer.notify(user, session, req.notify)
+            except Exception as e:
+                log.warning("cannot tell %s about the screenshot: %s", user, e)
 
     # --- snapshot persistence ---------------------------------------------------
 

@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-experimental-design.md` (step 2 of "Delivery in two steps"). Probe result on a real Plasma 6 Wayland PC (2026-12-09): route (a) — spectacle via `runuser` with the environment copied from the kid's process — took a 1280×800 PNG in 0.46 s without a dialog; `notify-send` via runuser reached the kid's notification centre. Route (a) is used; `systemd-run` (b) also worked and is not needed.
 
+**Changed after the final review:** the capture no longer copies the environment from the kid's processes (a kid could point it at a decoy display) and no longer uses `runuser` (PAM opens an extra logind session on Arch). The display comes from logind and the kid's runtime dir (`kid_env`), one shell runs as the kid via `setpriv` with its temp dir in `/run/user/<uid>`, and the JPEG comes back on stdout. Requests older than 15 s are dropped; the capture is limited to 12 s.
+
 ## Global Constraints
 
 - tk-agent: stdlib + paho-mqtt only, Python 3.10+; external programs allowed. Agent runs as root; capture runs as the kid (`runuser -u <kid> --`), never as root on the kid's display.

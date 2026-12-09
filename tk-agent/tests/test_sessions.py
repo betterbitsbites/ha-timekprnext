@@ -31,7 +31,7 @@ def test_sessions_keeps_only_user_class():
         Session(id="5", cls="user", type="wayland", state="active", locked=True, remote=False, display="")]
     assert ["show-user", "kid-a", "-p", "Sessions", "--value"] in run.calls
     assert ["show-session", "5", "-p", "Id", "-p", "Class", "-p", "Type", "-p", "State", "-p", "Remote",
-            "-p", "LockedHint", "-p", "Display"] in run.calls
+            "-p", "LockedHint", "-p", "Display", "-p", "Desktop"] in run.calls
 
 
 def test_not_logged_in_is_empty():
@@ -92,7 +92,8 @@ def fixture_sessions(*names: str) -> list[Session]:
 
 def test_x11_fixture_parsed_with_display():
     assert fixture_sessions("show-session-x11-locked.txt") == [
-        Session(id="7", cls="user", type="x11", state="active", locked=True, remote=False, display=":1")]
+        Session(id="7", cls="user", type="x11", state="active", locked=True, remote=False, display=":1",
+                desktop="KDE")]
 
 
 def s(id, type="wayland", state="active", locked=False, display=""):
