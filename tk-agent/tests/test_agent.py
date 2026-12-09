@@ -1038,6 +1038,21 @@ def test_presence_fields(env, found, state, kind, connect):
     assert (r.state, r.kind, r.connect) == (state, kind, connect)
 
 
+def test_sessions_report_uses_rustdesk_link(env):
+    agent, bus, tk, clock = env
+    fs = FakeSessions()
+    fs.by_user[USER] = [Session("1", "user", "wayland", "active", False, False)]
+    up = [True]
+    agent = Agent(dataclasses.replace(agent.cfg, remote_host="pc1"), bus, tk, agent._meter_factory, clock, fs,
+                  rustdesk=lambda: up[0])
+    agent.start()
+    agent.tick()
+    assert Sessions.from_json(bus.retained[topics.sessions(HOST, KID)]).connect == "rustdesk://connect/pc1:21118"
+    up[0] = False
+    agent.tick()
+    assert Sessions.from_json(bus.retained[topics.sessions(HOST, KID)]).connect == "rdp://kid-a@pc1:3389"
+
+
 def test_presence_change_alone_republishes(senv):
     agent, bus, tk, clock, fs = senv
     fs.by_user[USER] = [sess("1")]

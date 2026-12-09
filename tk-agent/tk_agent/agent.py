@@ -126,8 +126,10 @@ class Agent:
                  meter_factory: Callable[[str], UsageMeter], clock: Clock,
                  sessions: SessionsLike | None = None, procs: ProcsLike | None = None,
                  capturer: CapturerLike | None = None,
-                 spawn: Callable[[Callable[[], None]], None] | None = None) -> None:
+                 spawn: Callable[[Callable[[], None]], None] | None = None,
+                 rustdesk: Callable[[], bool] | None = None) -> None:
         self.cfg = cfg
+        self._rustdesk = rustdesk or (lambda: False)  # RustDesk answers here: links switch to it
         self._capturer = capturer  # screenshots on request (needs sessions too)
         self._spawn = spawn or (lambda job: threading.Thread(target=job, daemon=True).start())
         self._shooting = False  # one capture at a time
@@ -394,7 +396,7 @@ class Agent:
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
-                          kind=kind, connect=connect_url(self.cfg, user, p),  # type: ignore[arg-type]
+                          kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]
                           playing=self._playing(user) if live else "")
         if self._sess_sent.get(user) != report:
             self._bus.publish(topics.sessions(self.cfg.host_id, user), report.to_json(), retain=True)

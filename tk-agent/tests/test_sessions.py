@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from tk_agent.config import Config
-from tk_agent.sessions import Loginctl, LoginctlError, Session, connect_url, inactive, primary
+from tk_agent.sessions import Loginctl, LoginctlError, RustdeskProbe, Session, connect_url, inactive, primary
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -144,3 +144,36 @@ def test_connect_url_empty_otherwise():
     assert connect_url(CFG, "kid-a", s("1", type="tty")) == ""
     assert connect_url(CFG, "kid-a", s("1", type="unspecified")) == ""
     assert connect_url(CFG, "kid-a", None) == ""
+
+
+def test_connect_url_rustdesk_for_graphical():
+    assert connect_url(CFG, "kid-a", s("1"), rustdesk=True) == "rustdesk://connect/pc1:21118"
+    assert connect_url(CFG, "kid-a", s("1", type="x11", display=":0"), rustdesk=True) \
+        == "rustdesk://connect/pc1:21118"
+
+
+def test_connect_url_rustdesk_off_keeps_rdp_vnc():
+    assert connect_url(CFG, "kid-a", s("1"), rustdesk=False) == "rdp://kid-a@pc1:3390"
+    assert connect_url(CFG, "kid-a", s("1", type="x11", display=":1"), rustdesk=False) == "vnc://pc1:5901"
+
+
+def test_connect_url_rustdesk_needs_graphical():
+    assert connect_url(CFG, "kid-a", s("1", type="tty"), rustdesk=True) == ""
+    assert connect_url(CFG, "kid-a", None, rustdesk=True) == ""
+    no_host = Config(broker_host="b", broker_port=1883, username=None, password=None, host_id="pc1")
+    assert connect_url(no_host, "kid-a", s("1"), rustdesk=True) == ""
+
+
+def test_probe_cached_then_rechecked():
+    tries, t, up = [], [0.0], [True]
+
+    def connect(port):
+        tries.append(port)
+        return up[0]
+
+    probe = RustdeskProbe(21118, connect=connect, now=lambda: t[0])
+    assert probe.available() is True
+    t[0], up[0] = 59.0, False
+    assert probe.available() is True and tries == [21118]
+    t[0] = 60.0
+    assert probe.available() is False and tries == [21118, 21118]

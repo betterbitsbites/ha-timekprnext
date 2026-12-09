@@ -7,7 +7,9 @@ not logged in; that is reported as "no sessions", not as an error.
 from __future__ import annotations
 
 import re
+import socket
 import subprocess
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -70,10 +72,13 @@ def primary(sessions: list[Session]) -> Session | None:
     return live[0] if live else None
 
 
-def connect_url(cfg: Config, kid: str, s: Session | None) -> str:
-    """Remote-desktop URL for session `s`: RDP for Wayland, VNC by display number for X11, else ""."""
+def connect_url(cfg: Config, kid: str, s: Session | None, rustdesk: bool = False) -> str:
+    """Remote-desktop URL for session `s`: RustDesk (direct access) for any graphical session while
+    `rustdesk` (it answers on this PC), else RDP for Wayland, VNC by display number for X11, else ""."""
     if s is None or not cfg.remote_host:
         return ""
+    if rustdesk and s.type in GRAPHICAL:
+        return f"rustdesk://connect/{cfg.remote_host}:{cfg.rustdesk_port}"
     if s.type == "wayland":
         return f"rdp://{kid}@{cfg.remote_host}:{cfg.rdp_port}"
     if s.type == "x11":
@@ -83,6 +88,33 @@ def connect_url(cfg: Config, kid: str, s: Session | None) -> str:
             if port <= 65535:
                 return f"vnc://{cfg.remote_host}:{port}"
     return ""
+
+
+def _tcp_open(port: int) -> bool:
+    """True if something accepts TCP connections on 127.0.0.1:`port`."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+class RustdeskProbe:
+    """Whether RustDesk's direct IP access answers on this PC; checked at most once a minute."""
+
+    TTL_S = 60.0
+
+    def __init__(self, port: int, connect: Callable[[int], bool] = _tcp_open,
+                 now: Callable[[], float] = time.monotonic) -> None:
+        self._port, self._connect, self._now = port, connect, now
+        self._at: float | None = None
+        self._up = False
+
+    def available(self) -> bool:
+        t = self._now()
+        if self._at is None or t - self._at >= self.TTL_S:
+            self._up, self._at = self._connect(self._port), t
+        return self._up
 
 
 class Loginctl:

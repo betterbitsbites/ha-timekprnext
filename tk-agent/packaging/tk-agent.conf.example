@@ -19,9 +19,12 @@ interval_s = 45
 
 # Remote-desktop links reported to Home Assistant (optional): Wayland sessions get
 # rdp://<kid>@<host>:<rdp_port>, X11 sessions vnc://<host>:<vnc_base_port + display number>.
+# While RustDesk's direct IP access answers on rustdesk_port, every desktop session gets
+# rustdesk://connect/<host>:<rustdesk_port> instead.
 # host defaults to this PC's host name; set a host name or an IPv4 address (not IPv6)
 # the parents' PCs can reach.
 # [remote]
 # host = <client-host>
 # rdp_port = 3389
 # vnc_base_port = 5900
+# rustdesk_port = 21118

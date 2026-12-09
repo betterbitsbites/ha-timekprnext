@@ -3,7 +3,7 @@
 Nothing per kid or per PC is configured: the kids are timekpr's users, and the host id
 (which keeps the PCs' cumulative usage reports apart) is derived from the host name.
 Optional `[remote]` sets the host name and ports used in the remote-desktop links the agent
-reports (`host` defaults to the PC's host name as the OS gives it, first label).
+reports (RDP, VNC, RustDesk) (`host` defaults to the PC's host name as the OS gives it, first label).
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class Config:
     remote_host: str = ""  # "": no remote-desktop links
     rdp_port: int = 3389
     vnc_base_port: int = 5900
+    rustdesk_port: int = 21118  # RustDesk direct IP access; the link switches to it while it answers
 
 
 def host_key(hostname: str) -> str:
@@ -72,6 +73,7 @@ def load(path: str, hostname: Callable[[], str] = socket.gethostname) -> Config:
             remote_host = ""
     rdp_port = _port(r, "rdp_port", 3389)
     vnc_base_port = _port(r, "vnc_base_port", 5900)
+    rustdesk_port = _port(r, "rustdesk_port", 21118)
 
     return Config(
         broker_host=b.get("host", "localhost"),
@@ -84,6 +86,7 @@ def load(path: str, hostname: Callable[[], str] = socket.gethostname) -> Config:
         remote_host=remote_host,
         rdp_port=rdp_port,
         vnc_base_port=vnc_base_port,
+        rustdesk_port=rustdesk_port,
     )
 
 
