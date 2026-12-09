@@ -2,9 +2,11 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## tk-agent 0.7.1
+## Add-on 0.21.3 and tk-agent 0.7.1
 
 Screenshots now also work on Plasma where logind names the desktop `plasma` instead of `KDE` (seen on CachyOS with Plasma on Wayland, where the screenshot ended in "unsupported_desktop"). Where the login manager names no desktop at all, the agent now recognises it by the kid's compositor process (`kwin_wayland` or `kwin_x11` for Plasma, `sway`, `Hyprland`, ...). Update the agent on such PCs (run `setup-kid-pc.sh` again).
+
+The add-on has no changes; its version only follows the release.
 
 ## Add-on 0.21.2: setup-kid-pc.sh, RustDesk service restart and ID
 
