@@ -864,6 +864,7 @@ RUSTDESK_SHA256_fedora=0173b9749837c4a8cd6cf76de70788702d190189fbbb14b88cdcaf9ab
 RUSTDESK_FILE_arch="rustdesk-$RUSTDESK_VERSION-0-x86_64.pkg.tar.zst"
 RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045a3501
 RUSTDESK_PORT=21118
+RUSTDESK_PW_CMD="sudo rustdesk --password '<new-password>'"
 
 rustdesk_file() { local v="RUSTDESK_FILE_$FAMILY"; printf '%s' "${!v:-}"; }
 rustdesk_url() {
@@ -974,6 +975,8 @@ set_up_rustdesk() {
         echo
     fi
     if [[ -n "$pw" ]]; then
+        info "RustDesk takes the password only on its command line: while it is set, it is visible for a"
+        info "moment in the process list (ps) of this PC. To change it later: $RUSTDESK_PW_CMD"
         # rustdesk exits 0 whether or not it took the password; only "Done!" means it did
         local said="" i
         for i in 1 2 3 4 5; do
@@ -984,10 +987,10 @@ set_up_rustdesk() {
         if [[ "$said" == *Done!* ]]; then
             ok "RustDesk: password set"
         else
-            fail "RustDesk: the password was not taken (${said:-no answer}); run: sudo rustdesk --password <password>"
+            fail "RustDesk: the password was not taken (${said:-no answer}); run: $RUSTDESK_PW_CMD"
         fi
     elif [[ "$installed" == 0 ]]; then
-        fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: sudo rustdesk --password <password>)"
+        fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: $RUSTDESK_PW_CMD)"
     fi
     open_rustdesk_port
     RUSTDESK_DONE=1
@@ -1056,7 +1059,8 @@ EOF
     if [[ "$RUSTDESK_DONE" == 1 ]]; then
         cat <<EOF
   [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
-      the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here)
+      the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here;
+      change it with: $RUSTDESK_PW_CMD)
 EOF
     elif [[ "$REMOTE_DONE" == 1 ]]; then
         cat <<EOF

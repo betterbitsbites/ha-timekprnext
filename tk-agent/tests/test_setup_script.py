@@ -856,6 +856,14 @@ def test_rustdesk_rerun_keeps_package_and_password(tmp_path):
     assert "rustdesk --option allow-drm-capture Y" in log
 
 
+def test_rustdesk_password_warns_and_shows_the_change_command(tmp_path):
+    p = rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    out = p.stdout.split("Summary")[0]
+    assert "process list" in out and "sudo rustdesk --password '<new-password>'" in out
+    out = call(tmp_path, "KIDS=(kid-a); REMOTE_DONE=1; RUSTDESK_DONE=1; summary").stdout
+    assert "sudo rustdesk --password '<new-password>'" in out
+
+
 def test_rustdesk_password_not_confirmed_fails(tmp_path):
     p = rd(tmp_path, password_says="Installation and administrative privileges required!",
            env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
