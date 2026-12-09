@@ -388,6 +388,107 @@ choose_kids() {
     fi
 }
 
+# --- timekpr settings ---------------------------------------------------------------------------------
+
+# Minecraft (Java edition and its launchers): masks tested on a real kid's PC. One list, so later
+# versions can offer more games.
+MINECRAFT_MASKS=(
+    '.*java.*' '.*minecraft.*' '.*Minecraft.*' '.*(L|l)unar.*' '.*(B|b)adlion.*' '.*(N|n)o(R|r)isk.*'
+    '.*(P|p)rism(L|l)auncher.*' '.*multimc.*' '.*MultiMC.*' '.*(P|p)oly(M|m)(C|c).*' '.*(F|f)eather.*'
+    '.*(M|m)odrinth.*' '.*(G|g)(D|d)(L|l)auncher.*' '.*mcpelauncher.*' '.*(C|c)urse(F|f)orge.*'
+)
+
+# timekpr's own limits must never bind: tk-budget sets the real time left through the agent.
+open_limits() {
+    local k="$1" all='1;2;3;4;5;6;7' day='86400;86400;86400;86400;86400;86400;86400'
+    timekpra_c --settimelimitweek "$k" 604800 >/dev/null \
+        && timekpra_c --settimelimitmonth "$k" 2678400 >/dev/null \
+        && timekpra_c --setalloweddays "$k" "$all" >/dev/null \
+        && timekpra_c --settimelimits "$k" "$day" >/dev/null \
+        && timekpra_c --setplaytimeenabled "$k" true >/dev/null \
+        && timekpra_c --setplaytimealloweddays "$k" "$all" >/dev/null \
+        && timekpra_c --setplaytimelimits "$k" "$day" >/dev/null
+}
+
+# timekpr counts PlayTime only with its global switch on, and timekpra has no option for it: the one
+# place where this project edits timekpr's configuration file (one line, after a backup).
+enable_playtime_globally() {
+    local f="$ROOT/etc/timekpr/timekpr.conf"
+    if [[ ! -f "$f" ]]; then
+        fail "$f is missing: is Timekpr-nExT installed?"
+        return 1
+    fi
+    if grep -Eq '^[[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=[[:space:]]*True[[:space:]]*$' "$f"; then
+        skip "PlayTime is switched on globally in timekpr"
+        return 0
+    fi
+    [[ -e "$f.bak" ]] || cp -p "$f" "$f.bak"
+    if grep -Eq '^[[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=' "$f"; then
+        sed -i -E 's/^([[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=).*/\1 True/' "$f"
+    elif grep -q '^\[PLAYTIME\]' "$f"; then
+        sed -i '/^\[PLAYTIME\]/a TIMEKPR_PLAYTIME_ENABLED = True' "$f"
+    else
+        printf '\n[PLAYTIME]\nTIMEKPR_PLAYTIME_ENABLED = True\n' >> "$f"
+    fi
+    if systemctl restart timekpr; then
+        ok "PlayTime switched on globally in timekpr ($f, backup $f.bak)"
+    else
+        fail "PlayTime switched on in $f, but timekpr did not restart (systemctl restart timekpr)"
+    fi
+}
+
+# add_minecraft KID: append the Minecraft masks the kid does not have yet; existing ones are kept.
+add_minecraft() {
+    local k="$1" current entry mask missing=() masks=() m have
+    if [[ "$MINECRAFT" == ask ]]; then
+        if [[ "$YES" != 1 ]] && ask_yn "Count Minecraft (Java edition and its launchers) as PlayTime?" y; then
+            MINECRAFT=yes
+        else
+            MINECRAFT=no
+        fi
+    fi
+    [[ "$MINECRAFT" == yes ]] || return 0
+    current="$(timekpra_c --getuserinfo "$k" | sed -n 's/^PLAYTIME_ACTIVITIES:[[:space:]]*//p' | head -1)"
+    current="${current%"${current##*[![:space:]]}"}"
+    IFS=';' read -r -a entries <<< "$current"
+    for entry in "${entries[@]}"; do
+        [[ -z "$entry" ]] && continue
+        mask="$(sed 's/\[[^]]*\]$//' <<< "$entry")"
+        masks+=("$mask")
+    done
+    for m in "${MINECRAFT_MASKS[@]}"; do
+        have=0
+        for mask in "${masks[@]}"; do [[ "$mask" == "$m" ]] && have=1 && break; done
+        [[ "$have" == 0 ]] && missing+=("$m[Minecraft]")
+    done
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        skip "$k: Minecraft already counts as PlayTime"
+        return 0
+    fi
+    local value="$current"
+    for entry in "${missing[@]}"; do value="${value:+$value;}$entry"; done
+    if timekpra_c --setplaytimeactivities "$k" "$value" >/dev/null; then
+        ok "$k: Minecraft counts as PlayTime (${#missing[@]} process masks; note: every Java program counts)"
+    else
+        fail "$k: cannot set the PlayTime activities"
+    fi
+}
+
+set_up_timekpr() {
+    head1 "timekpr settings"
+    local k
+    for k in "${KIDS[@]}"; do
+        if open_limits "$k"; then
+            ok "$k: timekpr's own limits opened, PlayTime on (tk-budget sets the real limits)"
+        else
+            fail "$k: timekpra could not set the limits" essential
+            continue
+        fi
+        add_minecraft "$k"
+    done
+    enable_playtime_globally
+}
+
 # --- main ---------------------------------------------------------------------------------------------
 
 main() {

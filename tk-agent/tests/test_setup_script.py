@@ -280,3 +280,126 @@ def test_interactive_lists_candidates_and_reads_names(tmp_path):
     listing = p.stdout.split("kids=")[0]
     assert "parent" in listing and "[admin]" in listing and "[timekpr]" in listing and "kid-a" in listing
     assert "daemon" not in listing and "nobody" not in listing
+
+
+# --- Task 4: timekpr settings, global PlayTime, Minecraft -------------------------------------------
+
+OPEN_LIMITS = [
+    "timekpra --settimelimitweek kid-a 604800",
+    "timekpra --settimelimitmonth kid-a 2678400",
+    "timekpra --setalloweddays kid-a 1;2;3;4;5;6;7",
+    "timekpra --settimelimits kid-a 86400;86400;86400;86400;86400;86400;86400",
+    "timekpra --setplaytimeenabled kid-a true",
+    "timekpra --setplaytimealloweddays kid-a 1;2;3;4;5;6;7",
+    "timekpra --setplaytimelimits kid-a 86400;86400;86400;86400;86400;86400;86400",
+]
+MINECRAFT = [".*java.*", ".*minecraft.*", ".*Minecraft.*", ".*(L|l)unar.*", ".*(B|b)adlion.*",
+             ".*(N|n)o(R|r)isk.*", ".*(P|p)rism(L|l)auncher.*", ".*multimc.*", ".*MultiMC.*",
+             ".*(P|p)oly(M|m)(C|c).*", ".*(F|f)eather.*", ".*(M|m)odrinth.*", ".*(G|g)(D|d)(L|l)auncher.*",
+             ".*mcpelauncher.*", ".*(C|c)urse(F|f)orge.*"]
+TK_CONF = """[DOCUMENTATION]
+#### doc
+
+[GENERAL]
+TIMEKPR_LOGLEVEL = 2
+
+[PLAYTIME]
+# whether PlayTime is enabled globally
+TIMEKPR_PLAYTIME_ENABLED = False
+TIMEKPR_PLAYTIME_ENHANCED_ACTIVITY_MONITOR_ENABLED = False
+"""
+
+
+def tk_conf(tmp_path, text=TK_CONF):
+    f = tmp_path / "root/etc/timekpr/timekpr.conf"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    return f
+
+
+def test_open_limits_exact_calls_in_english(tmp_path):
+    stub(tmp_path, "timekpra", f'echo "LANG=$LANGUAGE" >> "{tmp_path}/lang.log"')
+    p = call(tmp_path, "open_limits kid-a")
+    assert p.returncode == 0, p.stderr
+    assert calls(tmp_path) == OPEN_LIMITS
+    assert set((tmp_path / "lang.log").read_text().split()) == {"LANG=C"}
+
+
+def test_global_playtime_set_and_backup(tmp_path):
+    f = tk_conf(tmp_path)
+    stub(tmp_path, "systemctl")
+    p = call(tmp_path, "enable_playtime_globally")
+    assert p.returncode == 0, p.stderr
+    assert f.read_text() == TK_CONF.replace("TIMEKPR_PLAYTIME_ENABLED = False", "TIMEKPR_PLAYTIME_ENABLED = True")
+    assert (f.parent / "timekpr.conf.bak").read_text() == TK_CONF
+    assert "systemctl restart timekpr" in calls(tmp_path)
+
+
+def test_global_playtime_added_when_missing(tmp_path):
+    f = tk_conf(tmp_path, TK_CONF.replace("TIMEKPR_PLAYTIME_ENABLED = False\n", ""))
+    stub(tmp_path, "systemctl")
+    call(tmp_path, "enable_playtime_globally")
+    lines = f.read_text().splitlines()
+    assert lines[lines.index("[PLAYTIME]") + 1] == "TIMEKPR_PLAYTIME_ENABLED = True"
+
+
+def test_global_playtime_section_added_when_missing(tmp_path):
+    f = tk_conf(tmp_path, "[GENERAL]\nTIMEKPR_LOGLEVEL = 2\n")
+    stub(tmp_path, "systemctl")
+    call(tmp_path, "enable_playtime_globally")
+    assert f.read_text().endswith("[PLAYTIME]\nTIMEKPR_PLAYTIME_ENABLED = True\n")
+
+
+def test_global_playtime_true_is_skipped(tmp_path):
+    on = TK_CONF.replace("= False\nTIMEKPR_PLAYTIME_ENHANCED", "= True\nTIMEKPR_PLAYTIME_ENHANCED")
+    f = tk_conf(tmp_path, on)
+    stub(tmp_path, "systemctl")
+    p = call(tmp_path, "enable_playtime_globally")
+    assert "[SKIP]" in p.stdout and f.read_text() == on
+    assert not (f.parent / "timekpr.conf.bak").exists() and calls(tmp_path) == []
+
+
+def test_global_playtime_keeps_the_first_backup(tmp_path):
+    f = tk_conf(tmp_path)
+    (f.parent / "timekpr.conf.bak").write_text("ORIGINAL")
+    stub(tmp_path, "systemctl")
+    call(tmp_path, "enable_playtime_globally")
+    assert (f.parent / "timekpr.conf.bak").read_text() == "ORIGINAL"
+
+
+def activities_stub(tmp_path, current):
+    stub(tmp_path, "timekpra", f'[[ "$1" == --getuserinfo ]] && printf "LOCKOUT_TYPE: lock\\nPLAYTIME_ACTIVITIES: %s\\n" \'{current}\'; true')
+
+
+def set_activities(tmp_path):
+    return [c for c in calls(tmp_path) if c.startswith("timekpra --setplaytimeactivities")]
+
+
+def test_minecraft_merges(tmp_path):
+    activities_stub(tmp_path, ".*steam.*[Steam];.*[Mm]inecraft.*")
+    p = call(tmp_path, "MINECRAFT=yes; add_minecraft kid-a")
+    assert p.returncode == 0, p.stderr
+    [c] = set_activities(tmp_path)
+    value = c.removeprefix("timekpra --setplaytimeactivities kid-a ")
+    entries = value.split(";")
+    assert entries[:2] == [".*steam.*[Steam]", ".*[Mm]inecraft.*"]
+    assert entries[2:] == [f"{m}[Minecraft]" for m in MINECRAFT]
+    assert "Java" in p.stdout  # the side effect is said
+
+
+def test_minecraft_rerun_adds_nothing(tmp_path):
+    activities_stub(tmp_path, ";".join(f"{m}[Minecraft]" for m in MINECRAFT))
+    p = call(tmp_path, "MINECRAFT=yes; add_minecraft kid-a")
+    assert set_activities(tmp_path) == [] and "[SKIP]" in p.stdout
+
+
+def test_minecraft_default_no_with_yes(tmp_path):
+    activities_stub(tmp_path, "")
+    call(tmp_path, "YES=1; add_minecraft kid-a")
+    assert set_activities(tmp_path) == []
+
+
+def test_minecraft_asked_interactively(tmp_path):
+    activities_stub(tmp_path, "")
+    call(tmp_path, "add_minecraft kid-a", stdin="y\n")
+    assert len(set_activities(tmp_path)) == 1
