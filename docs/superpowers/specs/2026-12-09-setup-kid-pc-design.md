@@ -107,9 +107,24 @@ with a connection test and, at the end, a list of what still has to be set in th
    `--setplaytimelimits <kid> '86400;86400;86400;86400;86400;86400;86400'`
    (with `LANGUAGE=C LC_ALL=C.UTF-8`, as the agent does). Adding a kid to timekpr happens by these
    calls (timekpr creates its user config on first `--set...`); verify with `timekpra --userlist`.
-   PlayTime is switched on per kid by `--setplaytimeenabled`; there is no global switch to set
-   (README "Play time"). The PlayTime activity masks (which games count) stay a manual step in the
-   checklist.
+   PlayTime also needs timekpr's **global** switch, which `timekpra` cannot set: the script sets
+   `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (only that line; a copy of the
+   file as `timekpr.conf.bak` first; skip if already `True`; add the line if missing) and restarts
+   `timekpr`. This is the one exception to "timekpr only through `timekpra`" (decided by the human
+   partner, 2026-12-09; recorded in CLAUDE.md). Verified need: the human partner's working client has
+   it `True`, the package default is `False`.
+
+   **Minecraft (optional):** asked per run ("Count Minecraft as PlayTime? [Y/n]"; `--minecraft` /
+   `--no-minecraft` for non-interactive runs, default with `--yes`: no). It adds the human partner's
+   tested masks, each with the description `Minecraft`, to the kid's PlayTime activities:
+   `.*java.*`, `.*minecraft.*`, `.*Minecraft.*`, `.*(L|l)unar.*`, `.*(B|b)adlion.*`,
+   `.*(N|n)o(R|r)isk.*`, `.*(P|p)rism(L|l)auncher.*`, `.*multimc.*`, `.*MultiMC.*`,
+   `.*(P|p)oly(M|m)(C|c).*`, `.*(F|f)eather.*`, `.*(M|m)odrinth.*`, `.*(G|g)(D|d)(L|l)auncher.*`,
+   `.*mcpelauncher.*`, `.*(C|c)urse(F|f)orge.*`.
+   Existing masks are kept: read `PLAYTIME_ACTIVITIES` from `timekpra --getuserinfo <kid>`, append the
+   missing ones (compared by mask), write the whole list with `--setplaytimeactivities`. The script
+   says the side effect from the notes: every Java program counts as play. A later version offers more
+   games or "all"; the mask list lives in one array so it can grow.
 5. **tk-agent:** `sh <src>/tk-agent/packaging/install.sh` (installs Python, paho-mqtt, code, unit).
    If the pacman package `tk-agent` is installed (Arch, PKGBUILD route), `install.sh` refuses: the
    script reports `[SKIP] tk-agent is installed as a pacman package; upgrade it with makepkg -si` and

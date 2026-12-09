@@ -21,6 +21,6 @@ Home Assistant control of Timekpr-nExT parental controls on Linux clients (Ubunt
 ## Rules
 
 - Commit messages must not contain `Claude-Session` lines or links to Claude sessions.
-- Touch timekpr only through the `timekpra` CLI. `tk-agent` uses stdlib + paho-mqtt (the distribution's package, 1.5+ or 2.x) only, Python 3.10+.
+- Touch timekpr only through the `timekpra` CLI. One exception: `setup-kid-pc.sh` sets `TIMEKPR_PLAYTIME_ENABLED = True` in `/etc/timekpr/timekpr.conf` (no `timekpra` option exists for it). `tk-agent` uses stdlib + paho-mqtt (the distribution's package, 1.5+ or 2.x) only, Python 3.10+.
 - Never put real hostnames, usernames, MQTT credentials or kid names in the repo; use placeholders (`<kid-user>`, `<client-host>`, `kid-a`, `pc1`).
 - When giving Home Assistant card YAML, always give the whole card element, never partial snippets.
