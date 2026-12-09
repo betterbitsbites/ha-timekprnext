@@ -881,7 +881,7 @@ rustdesk_url() {
 }
 
 install_rustdesk() {
-    local file sha_var dir sum rc=0
+    local file sha_var dir sum local_pkg="" c rc=0
     file="$(rustdesk_file)"
     if [[ -z "$file" ]]; then
         fail "RustDesk: unknown distribution; install RustDesk $RUSTDESK_VERSION yourself, then run again"
@@ -889,21 +889,37 @@ install_rustdesk() {
     fi
     sha_var="RUSTDESK_SHA256_$FAMILY"
     dir="$(mktemp -d)"
-    info "downloading $(rustdesk_url) (about 25 MB)"
-    if ! download_progress "$(rustdesk_url)" "$dir/$file"; then
-        fail "RustDesk: cannot download $(rustdesk_url)"
+    # a package copied next to this script or into the current folder saves the download
+    for c in "$SELF_DIR/$file" "$PWD/$file"; do
+        [[ -f "$c" ]] || continue
+        if [[ "$(sha256sum "$c" | cut -d' ' -f1)" == "${!sha_var}" ]]; then
+            local_pkg="$c"
+            break
+        fi
+        info "ignoring $c: wrong checksum"
+    done
+    if [[ -n "$local_pkg" ]]; then
+        info "using $local_pkg (no download)"
+        cp "$local_pkg" "$dir/$file"
+    else
+        info "downloading $(rustdesk_url) (about 25 MB; to skip this, copy $file next to this script)"
+        if ! download_progress "$(rustdesk_url)" "$dir/$file"; then
+            fail "RustDesk: cannot download $(rustdesk_url)"
+            rm -rf "$dir"
+            return 1
+        fi
+    fi
+    sum="$(sha256sum "$dir/$file" | cut -d' ' -f1)"
+    if [[ "$sum" != "${!sha_var}" ]]; then
+        fail "RustDesk: the download's checksum is wrong; nothing installed"
         rc=1
     else
-        sum="$(sha256sum "$dir/$file" | cut -d' ' -f1)"
-        if [[ "$sum" != "${!sha_var}" ]]; then
-            fail "RustDesk: the download's checksum is wrong; nothing installed"
-            rc=1
-        elif info "checksum ok; installing $file with $(pkg_tool) (it also fetches the libraries RustDesk needs)" \
-                && ! ( cd "$dir" && case "$FAMILY" in
-                     debian) apt-get install -y "./$file" ;;
-                     fedora) dnf install -y "./$file" ;;
-                     arch) pacman -U --noconfirm "./$file" ;;
-                 esac ); then
+        info "checksum ok; installing $file with $(pkg_tool) (it also fetches the libraries RustDesk needs)"
+        if ! ( cd "$dir" && case "$FAMILY" in
+                   debian) apt-get install -y "./$file" ;;
+                   fedora) dnf install -y "./$file" ;;
+                   arch) pacman -U --noconfirm "./$file" ;;
+               esac ); then
             fail "RustDesk: the package manager could not install $file"
             rc=1
         fi

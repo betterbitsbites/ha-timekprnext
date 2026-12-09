@@ -4,7 +4,7 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 ## setup-kid-pc.sh: RustDesk install progress
 
-While it installs RustDesk, the script now says each step (download with a progress bar, checksum, package manager, service and options) instead of waiting silently during the 25 MB download.
+While it installs RustDesk, the script now says each step (download with a progress bar, checksum, package manager, service and options) instead of waiting silently during the 25 MB download. A RustDesk package copied next to the script (or into the current folder) is used instead of the download if its checksum matches: download it once, copy it to every PC.
 
 ## Add-on 0.21.0 and tk-agent 0.7.0
 

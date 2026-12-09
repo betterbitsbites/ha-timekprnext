@@ -817,6 +817,31 @@ def test_rustdesk_install_says_each_step(tmp_path):
     assert out.index("downloading") < out.index("checksum ok") < out.index("installing rustdesk-")
 
 
+@pytest.mark.parametrize("where", ["SELF_DIR", "cwd"])
+def test_rustdesk_takes_a_package_next_to_the_script(tmp_path, where):
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / RD_FILES["debian"]).write_text(PKG_BYTES)
+    go = f'SELF_DIR="{here}"' if where == "SELF_DIR" else f'cd "{here}"'
+    p = rd(tmp_path, code=f"{go}; REMOTE=yes; RUSTDESK=yes; set_up_remote",
+           env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "rd=1" in p.stdout, p.stdout + p.stderr
+    assert f"using {here / RD_FILES['debian']}" in p.stdout
+    log = calls(tmp_path)
+    assert not [c for c in log if c.startswith("curl")]
+    assert f"apt-get install -y ./{RD_FILES['debian']}" in log
+
+
+def test_rustdesk_ignores_a_local_package_with_a_wrong_checksum(tmp_path):
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / RD_FILES["debian"]).write_text("broken")
+    p = rd(tmp_path, code=f'SELF_DIR="{here}"; REMOTE=yes; RUSTDESK=yes; set_up_remote',
+           env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "rd=1" in p.stdout and "wrong checksum" in p.stdout, p.stdout
+    assert [c for c in calls(tmp_path) if c.startswith("curl")]
+
+
 def test_rustdesk_unit_installed_when_the_package_did_not(tmp_path):
     files = tmp_path / "root/usr/share/rustdesk/files"
     files.mkdir(parents=True)
