@@ -403,3 +403,81 @@ def test_minecraft_asked_interactively(tmp_path):
     activities_stub(tmp_path, "")
     call(tmp_path, "add_minecraft kid-a", stdin="y\n")
     assert len(set_activities(tmp_path)) == 1
+
+
+# --- Task 5: agent install and configuration ----------------------------------------------------------
+
+EXAMPLE_CONF = (REPO / "tk-agent/packaging/tk-agent.conf.example").read_text()
+
+
+def conf_file(tmp_path, text=None):
+    f = tmp_path / "root/etc/tk-agent.conf"
+    if text is not None:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    return f
+
+
+def read_ini(f):
+    import configparser
+    cp = configparser.ConfigParser()
+    cp.read_string(f.read_text())
+    return cp
+
+
+def test_write_config_into_the_installed_example(tmp_path):
+    f = conf_file(tmp_path, EXAMPLE_CONF)
+    p = call(tmp_path, "YES=1; ask_connection; write_config")
+    assert p.returncode == 0, p.stderr
+    b = read_ini(f)["broker"]
+    assert (b["host"], b["port"], b["username"], b["password"]) == ("homeassistant.local", "1883", "tk-agent", "tkagent")
+    assert "# Poll/report interval" in f.read_text()  # comments kept
+    assert oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+def test_write_config_new_file(tmp_path):
+    f = conf_file(tmp_path)
+    call(tmp_path, "YES=1; BROKER=ha.lan; PORT=1884; MQTT_USER=pcs; ask_connection; write_config")
+    b = read_ini(f)["broker"]
+    assert (b["host"], b["port"], b["username"]) == ("ha.lan", "1884", "pcs")
+    assert oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+def test_existing_config_gives_defaults_and_keeps_password(tmp_path):
+    f = conf_file(tmp_path, "[broker]\nhost = mqtt.lan\nport = 1885\nusername = pc\npassword = old-secret\n\n"
+                            "[agent]\ninterval_s = 30\n\n[remote]\nhost = pc1.lan\n")
+    p = call(tmp_path, "YES=1; ask_connection; write_config")
+    cp = read_ini(f)
+    assert dict(cp["broker"]) == {"host": "mqtt.lan", "port": "1885", "username": "pc", "password": "old-secret"}
+    assert cp["agent"]["interval_s"] == "30" and cp["remote"]["host"] == "pc1.lan"
+    assert "old-secret" not in p.stdout + p.stderr
+
+
+def test_password_from_env_not_echoed(tmp_path):
+    f = conf_file(tmp_path, EXAMPLE_CONF)
+    p = call(tmp_path, "YES=1; ask_connection; write_config", env={"TK_MQTT_PASSWORD": "n3w-pw"})
+    assert read_ini(f)["broker"]["password"] == "n3w-pw"
+    assert "n3w-pw" not in p.stdout + p.stderr + "\n".join(calls(tmp_path))
+
+
+def test_interactive_answers(tmp_path):
+    f = conf_file(tmp_path, EXAMPLE_CONF)
+    p = call(tmp_path, "ask_connection; write_config", stdin="ha.lan\n\nkids-pcs\nsecret2\n")
+    b = read_ini(f)["broker"]
+    assert (b["host"], b["port"], b["username"], b["password"]) == ("ha.lan", "1883", "kids-pcs", "secret2")
+    assert "secret2" not in p.stdout + p.stderr
+
+
+def test_install_agent_runs_install_sh(tmp_path):
+    stub(tmp_path, "apt-get")
+    p = call(tmp_path, f'SRC="{REPO}"; FAMILY=debian; install_agent; echo "rc=$ESSENTIAL_FAILED"')
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    assert (tmp_path / "root/usr/local/lib/tk-agent/tk_agent/main.py").is_file()
+
+
+def test_install_agent_skips_pacman_package(tmp_path):
+    stub(tmp_path, "pacman", '[[ "$1" == -Q ]] && exit 0; true')
+    p = call(tmp_path, f'SRC="{REPO}"; FAMILY=arch; install_agent; echo "rc=$ESSENTIAL_FAILED"',
+             os_release="ID=arch\n")
+    assert "[SKIP]" in p.stdout and "makepkg -si" in p.stdout and "rc=0" in p.stdout
+    assert not (tmp_path / "root/usr/local/lib/tk-agent").exists()

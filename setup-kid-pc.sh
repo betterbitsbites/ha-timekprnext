@@ -489,6 +489,107 @@ set_up_timekpr() {
     enable_playtime_globally
 }
 
+# --- tk-agent -----------------------------------------------------------------------------------------
+
+install_agent() {
+    head1 "tk-agent"
+    if [[ "$FAMILY" == arch ]] && pacman -Q tk-agent >/dev/null 2>&1; then
+        skip "tk-agent is installed as a pacman package; to update it: makepkg -si in tk-agent/packaging"
+        return 0
+    fi
+    if sh "$SRC/tk-agent/packaging/install.sh"; then
+        ok "tk-agent installed"
+    else
+        fail "tk-agent could not be installed (see the messages above)" essential
+        return 1
+    fi
+}
+
+AGENT_CONF_REL="etc/tk-agent.conf"
+
+# conf_get KEY: a value from [broker] in /etc/tk-agent.conf; placeholders such as <ha-host> count as unset
+conf_get() {
+    TK_F="$ROOT/$AGENT_CONF_REL" TK_K="$1" python3 - <<'PY' 2>/dev/null
+import configparser, os
+cp = configparser.ConfigParser()
+try:
+    cp.read(os.environ["TK_F"])
+    v = cp.get("broker", os.environ["TK_K"], fallback="").strip()
+except configparser.Error:
+    v = ""
+print("" if v.startswith("<") else v)
+PY
+}
+
+ask_connection() {
+    head1 "Connection to Home Assistant (MQTT)"
+    local cur_host cur_port cur_user cur_pw a=""
+    cur_host="$(conf_get host)" cur_port="$(conf_get port)" cur_user="$(conf_get username)"
+    cur_pw="$(conf_get password)"
+    [[ -n "$BROKER" ]] || ask BROKER "MQTT broker (the Home Assistant host)" "${cur_host:-homeassistant.local}"
+    [[ -n "$PORT" ]] || ask PORT "MQTT port" "${cur_port:-1883}"
+    [[ "$PORT" =~ ^[0-9]+$ ]] || PORT=1883
+    [[ -n "$MQTT_USER" ]] || ask MQTT_USER "MQTT user (an HA user, not an administrator)" "${cur_user:-tk-agent}"
+    if [[ -n "${TK_MQTT_PASSWORD:-}" ]]; then
+        MQTT_PASSWORD="$TK_MQTT_PASSWORD"
+        return 0
+    fi
+    if [[ "$YES" != 1 ]]; then
+        if [[ -n "$cur_pw" ]]; then
+            read -r -s -p "MQTT password (Enter = keep the current one): " a || a=""
+        else
+            read -r -s -p "MQTT password (Enter = default tkagent): " a || a=""
+        fi
+        echo
+    fi
+    MQTT_PASSWORD="${a:-${cur_pw:-tkagent}}"
+}
+
+# Set [broker] in /etc/tk-agent.conf; everything else in the file (comments, other sections) stays.
+write_config() {
+    local f="$ROOT/$AGENT_CONF_REL"
+    mkdir -p "$(dirname "$f")"
+    ( umask 077; touch "$f" )
+    if TK_F="$f" TK_HOST="$BROKER" TK_PORT="$PORT" TK_USER="$MQTT_USER" TK_PW="$MQTT_PASSWORD" python3 - <<'PY'
+import os, re
+path = os.environ["TK_F"]
+want = {"host": os.environ["TK_HOST"], "port": os.environ["TK_PORT"],
+        "username": os.environ["TK_USER"], "password": os.environ["TK_PW"]}
+lines = open(path, encoding="utf-8").read().splitlines()
+out, section, done, start = [], None, set(), None
+key_re = re.compile(r"^\s*([A-Za-z_]+)\s*[=:]")
+for line in lines:
+    m = re.match(r"^\s*\[([^\]]+)\]", line)
+    if m:
+        if section == "broker":
+            out += [f"{k} = {v}" for k, v in want.items() if k not in done]
+            done = set(want)
+        section = m.group(1).strip()
+        out.append(line)
+        continue
+    k = key_re.match(line)
+    if section == "broker" and k and k.group(1) in want:
+        if k.group(1) not in done:
+            out.append(f"{k.group(1)} = {want[k.group(1)]}")
+            done.add(k.group(1))
+        continue
+    out.append(line)
+if section == "broker":
+    out += [f"{k} = {v}" for k, v in want.items() if k not in done]
+    done = set(want)
+if not done:
+    out = ["[broker]"] + [f"{k} = {v}" for k, v in want.items()] + ([""] if out else []) + out
+open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PY
+    then
+        chmod 600 "$f"
+        ok "/etc/tk-agent.conf: broker $BROKER:$PORT, user $MQTT_USER"
+    else
+        fail "cannot write /etc/tk-agent.conf" essential
+        return 1
+    fi
+}
+
 # --- main ---------------------------------------------------------------------------------------------
 
 main() {
