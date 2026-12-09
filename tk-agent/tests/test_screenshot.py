@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from tk_agent.screenshot import CAPTURE_SH, MAX_JPEG_BYTES, Account, Capturer, choose_tool, kid_env
+from tk_agent.screenshot import CAPTURE_SH, MAX_JPEG_BYTES, Account, Capturer, choose_tool, compositor_desktop, kid_env
 from tk_agent.sessions import Session
 
 UID = os.getuid()
@@ -100,7 +100,8 @@ ACCOUNT = Account(uid=UID, gid=4242, home="/home/kid-a")
 
 def capturer(tmp_path, runner, tools=("spectacle", "magick", "notify-send")):
     root, keep = runtime(tmp_path)
-    c = Capturer(runner=runner, which=have(*tools), account_of=lambda kid: ACCOUNT, runtime_root=root)
+    c = Capturer(runner=runner, which=have(*tools), account_of=lambda kid: ACCOUNT, runtime_root=root,
+                 proc_root=str(tmp_path / "no-proc"))  # never the test machine's own processes
     c._keep = keep
     return c
 
@@ -207,3 +208,48 @@ def test_capture_shell_failure_and_cleanup(tmp_path, body):
 def test_capture_failure_reason_logged(tmp_path, caplog, rc, why):
     capturer(tmp_path, FakeRunner(rc=rc, out=b"")).capture("kid-a", sess())
     assert why in caplog.text
+
+
+# --- compositor_desktop: only when logind has no Desktop (e.g. CachyOS's login manager) ---------------
+
+def fake_proc(tmp_path, procs):
+    """procs: (pid, comm, uid); a pid dir with comm and status as the kernel writes them."""
+    root = tmp_path / "proc"
+    root.mkdir(exist_ok=True)
+    (root / "self").mkdir(exist_ok=True)  # not a pid: skipped
+    for pid, comm, uid in procs:
+        d = root / str(pid)
+        d.mkdir()
+        (d / "comm").write_text(comm + "\n")
+        (d / "status").write_text(f"Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+    return str(root)
+
+
+@pytest.mark.parametrize("comm,want", [("kwin_wayland", "KDE"), ("kwin_x11", "KDE"), ("sway", "sway"),
+                                       ("Hyprland", "Hyprland"), ("labwc", "labwc"), ("gnome-shell", "GNOME"),
+                                       ("bash", "")])
+def test_compositor_desktop_from_the_kids_processes(tmp_path, comm, want):
+    root = fake_proc(tmp_path, [(10, "kwin_wayland", UID + 1), (20, comm, UID)])
+    assert compositor_desktop(UID, root) == want
+
+
+def test_compositor_desktop_without_proc(tmp_path):
+    assert compositor_desktop(UID, str(tmp_path / "nowhere")) == ""
+
+
+def test_capture_without_logind_desktop_takes_the_compositor(tmp_path):
+    r = FakeRunner()
+    c = capturer(tmp_path, r)
+    c._proc_root = fake_proc(tmp_path, [(42, "kwin_wayland", UID)])
+    ok, reason, _ = c.capture("kid-a", sess(desktop=""))
+    assert (ok, reason) == (True, "")
+    argv = r.argvs[0][0]
+    assert "XDG_CURRENT_DESKTOP=KDE" in argv and argv[argv.index("tk-shot") + 2] == "spectacle"
+
+
+def test_capture_logind_desktop_wins_over_processes(tmp_path):
+    r = FakeRunner()
+    c = capturer(tmp_path, r, tools=("grim", "magick"))
+    c._proc_root = fake_proc(tmp_path, [(42, "kwin_wayland", UID)])
+    assert c.capture("kid-a", sess(desktop="sway"))[0]
+    assert "XDG_CURRENT_DESKTOP=sway" in r.argvs[0][0]

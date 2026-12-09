@@ -3,7 +3,9 @@ kid's display), scaled to a small JPEG that comes back on stdout: root reads no 
 
 The display to capture comes from logind (session type, X display, desktop) and the kid's runtime dir
 (`/run/user/<uid>`: the compositor's Wayland socket, the session bus), never from the kid's processes:
-a kid could start a process with a made-up environment pointing at a decoy display."""
+a kid could start a process with a made-up environment pointing at a decoy display. Only when logind
+has no Desktop (some login managers leave it empty) is the desktop taken from the name of the kid's
+compositor process; a faked name can only pick the wrong capture tool, which then fails."""
 
 from __future__ import annotations
 
@@ -29,6 +31,11 @@ TIMEOUT_S = 12  # capture + conversion; the add-on says "no answer" after 15 s
 NOTIFY_TIMEOUT_S = 5
 MAX_JPEG_BYTES = 5 * 1024 * 1024
 RUNTIME_ROOT = "/run/user"
+PROC_ROOT = "/proc"
+# compositor process name (as in /proc/<pid>/comm) -> XDG_CURRENT_DESKTOP it stands for
+_COMPOSITORS = {"kwin_wayland": "KDE", "kwin_x11": "KDE", "kwin_wayland_wr": "KDE", "sway": "sway",
+                "Hyprland": "Hyprland", "river": "river", "labwc": "labwc", "wayfire": "wayfire",
+                "gnome-shell": "GNOME"}
 _WAYLAND_RE = re.compile(r"^wayland-(\d+)$")
 _WHY = {-1: "timed out or could not run", 3: "cannot create a temp dir in the kid's runtime dir",
         4: "the capture tool wrote no picture"}
@@ -96,6 +103,28 @@ def _owned(path: str, uid: int, kind: Callable[[int], bool]) -> bool:
     return st.st_uid == uid and kind(st.st_mode)
 
 
+def compositor_desktop(uid: int, proc_root: str = PROC_ROOT) -> str:
+    """The desktop of the first known compositor process running as `uid`; "" if none is found."""
+    try:
+        pids = sorted(int(n) for n in os.listdir(proc_root) if n.isdigit())
+    except OSError:
+        return ""
+    for pid in pids:
+        try:
+            with open(f"{proc_root}/{pid}/comm", encoding="utf-8", errors="replace") as f:
+                desk = _COMPOSITORS.get(f.read().strip())
+            if desk is None:
+                continue
+            with open(f"{proc_root}/{pid}/status", encoding="utf-8", errors="replace") as f:
+                uid_line = next((line for line in f if line.startswith("Uid:")), "")
+        except OSError:
+            continue  # the process ended in between
+        fields = uid_line.split()
+        if len(fields) > 1 and fields[1] == str(uid):
+            return desk
+    return ""
+
+
 def kid_env(uid: int, session: Session, runtime_root: str = RUNTIME_ROOT) -> dict[str, str] | None:
     """The display environment of the kid's graphical session; None if there is no display to use."""
     rt = f"{runtime_root}/{uid}"
@@ -141,11 +170,13 @@ def choose_tool(env: dict[str, str], session_type: str,
 
 class Capturer:
     def __init__(self, runner: Runner = subprocess_runner, which: Callable[[str], str | None] = shutil.which,
-                 account_of: Callable[[str], Account] = _account, runtime_root: str = RUNTIME_ROOT) -> None:
+                 account_of: Callable[[str], Account] = _account, runtime_root: str = RUNTIME_ROOT,
+                 proc_root: str = PROC_ROOT) -> None:
         self._run = runner
         self._which = which
         self._account_of = account_of
         self._rt_root = runtime_root
+        self._proc_root = proc_root
 
     def _as_kid(self, kid: str, acct: Account, env: dict[str, str], argv: list[str]) -> list[str]:
         """setpriv, not runuser: no PAM, so no extra logind session that would show up as the kid's."""
@@ -159,6 +190,10 @@ class Capturer:
         except (KeyError, OSError):
             return None
         env = kid_env(acct.uid, session, self._rt_root)
+        if env and "XDG_CURRENT_DESKTOP" not in env:  # logind has no Desktop: ask the compositor's name
+            desk = compositor_desktop(acct.uid, self._proc_root)
+            if desk:
+                env["XDG_CURRENT_DESKTOP"] = desk
         return (acct, env) if env else None
 
     def capture(self, kid: str, session: Session | None) -> tuple[bool, str, str]:
