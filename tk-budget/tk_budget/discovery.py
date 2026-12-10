@@ -181,6 +181,15 @@ def session_entities(kid: str) -> list[tuple[str, dict]]:
     return out
 
 
+def agents_entity(kid: str) -> tuple[str, dict]:
+    """Diagnostic sensor on the parents' device: the tk-agent version on each of the kid's PCs."""
+    p = _base(kid, "sensor", "agents", "Agent versions", _parents_device(kid))
+    p.update(state_topic=state_topic(kid), value_template="{{ value_json.agents }}", icon="mdi:tag-outline",
+             entity_category="diagnostic", json_attributes_topic=state_topic(kid),
+             json_attributes_template="{{ value_json.agents_by_host | tojson }}")
+    return _topic("sensor", kid, "agents"), p
+
+
 def session_topics(kid: str) -> list[str]:
     return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 

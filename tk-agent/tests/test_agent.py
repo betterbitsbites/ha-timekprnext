@@ -1422,3 +1422,24 @@ def test_screenshot_lock_released_before_notifying(shot_env):
     take(bus, clock.now().isoformat(), notify="x")
     jobs.pop()()
     assert seen == [1]
+
+
+def test_start_and_reconnect_publish_the_agent_version(env):
+    import tk_agent
+    agent, bus, *_ = env
+    agent.start()
+    assert bus.retained[topics.version(HOST)] == tk_agent.__version__
+    bus.publish(topics.version(HOST), "", retain=True)
+    bus.drop()
+    bus.reconnect()
+    assert bus.retained[topics.version(HOST)] == tk_agent.__version__
+
+
+def test_version_matches_the_packaging():
+    import re
+    from pathlib import Path
+
+    import tk_agent
+    root = Path(__file__).resolve().parents[1]
+    assert re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(), re.M)[1] == tk_agent.__version__
+    assert re.search(r"^pkgver=(\S+)", (root / "packaging" / "PKGBUILD").read_text(), re.M)[1] == tk_agent.__version__

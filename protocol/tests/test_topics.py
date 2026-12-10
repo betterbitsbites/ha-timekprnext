@@ -52,3 +52,11 @@ def test_screenshot_topics():
     assert topics.parse_screenshot_topic("timekpr/pc1/kid-a/screenshot/take") is None
     assert topics.parse_screenshot_topic("other/pc1/kid-a/screenshot") is None
     assert topics.parse_screenshot_topic("timekpr//kid-a/screenshot") is None
+
+
+def test_version_topic():
+    assert topics.version("pc1") == "timekpr/pc1/version"
+    assert topics.parse_version_topic("timekpr/pc1/version") == "pc1"
+    assert topics.parse_version_topic("timekpr/pc1/status") is None
+    assert topics.parse_version_topic("timekpr//version") is None
+    assert topics.parse_version_topic("timekpr/pc1/kid-a/version") is None

@@ -129,7 +129,7 @@ sudo systemctl enable --now tk-agent
 journalctl -u tk-agent -f
 ```
 
-`install.sh` installs Python and paho-mqtt with the distribution's package manager (pacman, apt or dnf), puts tk-agent into `/usr/local/lib/tk-agent` and the unit into `/etc/systemd/system`. On other distributions install `python3` and paho-mqtt yourself and run it with `--no-deps`. **Upgrade:** pull or unpack the new version and run `install.sh` again; it keeps `/etc/tk-agent.conf` and restarts a running agent. **Remove:** `sudo sh .../install.sh --uninstall` (keeps the config and `/var/lib/tk-agent`).
+`install.sh` installs Python and paho-mqtt with the distribution's package manager (pacman, apt or dnf), puts tk-agent into `/usr/local/lib/tk-agent` and the unit into `/etc/systemd/system`. On other distributions install `python3` and paho-mqtt yourself and run it with `--no-deps`. **Upgrade:** pull or unpack the new version and run `install.sh` again; it keeps `/etc/tk-agent.conf` and restarts a running agent. **Which version runs where:** the sensor **Agent versions** on the device "Screen time <kid-user> · Parents" (under Diagnostic) lists each of the kid's PCs with its tk-agent version ("before 0.7.3" for older agents); on the PC, the agent's start line in `journalctl -u tk-agent` names its version. **Remove:** `sudo sh .../install.sh --uninstall` (keeps the config and `/var/lib/tk-agent`).
 
 **Arch-based alternative, as a pacman package** (use either this or `install.sh`, not both):
 

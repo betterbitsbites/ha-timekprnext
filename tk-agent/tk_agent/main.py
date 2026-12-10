@@ -11,6 +11,7 @@ from tk_protocol import topics
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
+from . import __version__
 from .agent import Agent
 from .config import load
 from .meter import UsageMeter
@@ -40,7 +41,7 @@ def main() -> None:
                   lambda name: UsageMeter(os.path.join(cfg.state_dir, f"{name}.json"), clock), clock, Loginctl(), ProcScanner(), Capturer(),
                   rustdesk=RustdeskProbe(cfg.rustdesk_port).available)
     agent.start()
-    log.info("tk-agent %s running for all timekpr users", cfg.host_id)
+    log.info("tk-agent %s on %s running for all timekpr users", __version__, cfg.host_id)
     while True:
         try:
             agent.tick()

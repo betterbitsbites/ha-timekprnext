@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.2 and tk-agent 0.7.3
+
+**Agent versions in Home Assistant.** The device "Screen time <kid> · Parents" has a sensor **Agent versions** (under Diagnostic). It lists each of the kid's PCs with its tk-agent version, e.g. `pc1 0.7.3 · pc2 before 0.7.3`. Agents publish their version from 0.7.3 on, so older ones show as "before 0.7.3". The agent's start line in the journal also names its version: `tk-agent 0.7.3 on pc1 running for all timekpr users`. Update the agent on every PC (run `setup-kid-pc.sh` again).
+
 ## Add-on 0.22.1 and tk-agent 0.7.2
 
 **Usage can no longer run ahead of the clock.** "PC today" could show more minutes than the day had (seen after re-running `setup-kid-pc.sh`). The agent counts a drop of timekpr's time left as usage, and a drop from outside counted in full. Opening timekpr's limits, a timekpr restart or a read-back taken before timekpr applied a write can all cause such a drop. Since the add-on keeps the highest total each PC reports, the wrong minutes stayed until the day or week ended and could lock a limited kid out.

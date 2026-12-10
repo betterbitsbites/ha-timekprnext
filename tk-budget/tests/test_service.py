@@ -1503,3 +1503,17 @@ def test_usage_of_a_past_day_is_capped_at_one_day(env):
     clock.set(datetime(2026, 11, 17, 0, 5))
     report(bus, "pc1", 90000, day="2026-11-16", day_s=90000)  # late report of Monday
     assert store.daily_totals(KID, "2026-11-16") == {"pc1": 86400}
+
+
+def test_agent_versions_on_the_parents_device(env):
+    bus, store, clock, svc = env
+    topic, cfg = discovery.agents_entity(KID)
+    assert json.loads(bus.retained[topic]) == cfg
+    assert cfg["device"]["identifiers"] == [f"tk_budget_{KID}_parents"]
+    assert cfg["entity_category"] == "diagnostic"
+    report(bus, "pc1", 60)
+    report(bus, "pc2", 60)
+    bus.publish(topics.version("pc1"), "0.7.3", retain=True)
+    st = json.loads(bus.retained[discovery.state_topic(KID)])
+    assert st["agents"] == "pc1 0.7.3 · pc2 before 0.7.3"
+    assert st["agents_by_host"] == {"pc1": "0.7.3", "pc2": None}

@@ -139,6 +139,7 @@ class BudgetService:
         self._play_ledger = UsageLedger()
         self._sessions: dict[tuple[str, str], Sessions] = {}  # (host, kid) -> latest report
         self._offline: set[str] = set()  # hosts whose last status is "offline": their reports count 0
+        self._versions: dict[str, str | None] = {}  # host -> tk-agent version (None: before 0.7.3)
         # (host, kid) whose last live (not replayed) report shows an unlocked session: someone is really
         # at that PC, so a locked day may ask the parents (stale retained reports never ask)
         self._at_pc: set[tuple[str, str]] = set()
@@ -161,6 +162,7 @@ class BudgetService:
         self._bus.subscribe(f"{topics.PREFIX}/+/+/sessions", self._on_sessions)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/sessions", self._on_live_sessions, retained=False)
         self._bus.subscribe(f"{topics.PREFIX}/+/status", self._on_status)
+        self._bus.subscribe(topics.version("+"), self._on_version)
         self._bus.subscribe(f"{topics.PREFIX}/+/+/applied", self._on_applied)
         self._bus.subscribe(topics.cmd("+"), self._on_cmd, retained=False)  # a button press, never a replay
         self._bus.subscribe(f"{topics.PREFIX}/+/+/screenshot", self._on_shot_result, retained=False)
@@ -201,6 +203,8 @@ class BudgetService:
         if kid not in self._kids:
             self._kids.append(kid)
         self._announce_dashboard(kid)
+        topic, payload = discovery.agents_entity(kid)
+        self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         if self._store.get_setting(kid, BONUS_SINCE_KEY) is None:
             self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
         for topic, payload in discovery.entities(kid, self._lang):
@@ -706,6 +710,23 @@ class BudgetService:
         self._publish(kid, force=False)
 
     @_locked
+    def _on_version(self, topic: str, payload: str) -> None:
+        host = topics.parse_version_topic(topic)
+        if host is None:
+            return
+        self._versions[host] = payload.strip()[:32] or None
+        for kid in self._kids:
+            if host in self._agent_hosts(kid):
+                self._publish(kid, force=False)
+
+    def _agent_hosts(self, kid: str) -> list[str]:
+        """The PCs the kid used this week or has sessions on."""
+        return sorted(set(self._hosts_of(kid)) | set(self._ledger.week_by_host(kid, self._week())))
+
+    def _agents(self, kid: str) -> dict[str, str | None]:
+        return {h: self._versions.get(h) for h in self._agent_hosts(kid)}
+
+    @_locked
     def _on_status(self, topic: str, payload: str) -> None:
         # Retained replay order is random, so a stale sessions report may arrive after "offline":
         # reports are kept, but an offline host's count as 0 until it is online again.
@@ -1183,6 +1204,8 @@ class BudgetService:
             "sessions": sum(by_host.values()),
             "sessions_locked": sum(v.locked for v in live.values()),
             "sessions_by_host": by_host,
+            "agents": " · ".join(f"{h} {v or 'before 0.7.3'}" for h, v in self._agents(kid).items()) or "—",
+            "agents_by_host": self._agents(kid),
             "week": week,
             "day": day,
             "weekly_total_min": budget,

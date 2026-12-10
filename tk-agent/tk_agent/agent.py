@@ -47,6 +47,7 @@ from tk_protocol.clock import Clock
 from tk_protocol.payloads import (Action, Applied, Event, Remaining, Screenshot, ScreenshotResult, Settings,
                                   Sessions, Usage)
 
+from . import __version__
 from .config import Config
 from .meter import UsageMeter
 from .playing import find_playing, parse_activities
@@ -168,6 +169,7 @@ class Agent:
     def start(self) -> None:
         host = self.cfg.host_id
         self._bus.publish(topics.status(host), "online", retain=True)
+        self._bus.publish(topics.version(host), __version__, retain=True)
         self._bus.subscribe(topics.usage(host, "+"), self._on_own_usage)
         self._bus.subscribe(topics.remaining("+"), self._on_remaining)
         self._bus.subscribe(topics.settings("+"), self._on_settings)
@@ -181,6 +183,7 @@ class Agent:
     def _on_reconnect(self) -> None:
         """After a reconnect: the broker may have fired the last will, and missed sessions reports."""
         self._bus.publish(topics.status(self.cfg.host_id), "online", retain=True)
+        self._bus.publish(topics.version(self.cfg.host_id), __version__, retain=True)
         self._sess_sent.clear()  # the next tick republishes sessions
         self._acked = dict.fromkeys(self._acked, -1)  # ... and acks, in case one was lost
 

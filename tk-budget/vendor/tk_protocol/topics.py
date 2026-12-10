@@ -19,6 +19,19 @@ def status(host: str) -> str:
     return f"{PREFIX}/{host}/status"
 
 
+def version(host: str) -> str:
+    """The agent's version on that host (retained, published at start and reconnect)."""
+    return f"{PREFIX}/{host}/version"
+
+
+def parse_version_topic(topic: str) -> str | None:
+    """Return the host of a version topic, else None."""
+    parts = topic.split("/")
+    if len(parts) != 3 or parts[0] != PREFIX or parts[2] != "version" or not parts[1]:
+        return None
+    return parts[1]
+
+
 def event(host: str, kid: str) -> str:
     return f"{PREFIX}/{host}/{kid}/event"
 
