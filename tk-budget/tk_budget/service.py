@@ -723,8 +723,11 @@ class BudgetService:
                 self._publish(kid, force=False)
 
     def _agent_hosts(self, kid: str) -> list[str]:
-        """The PCs the kid used this week or has sessions on."""
-        return sorted(set(self._hosts_of(kid)) | set(self._ledger.week_by_host(kid, self._week())))
+        """The PCs the kid used this week or is logged in on now (every agent reports every timekpr
+        account, so PCs where the account only exists, and old PCs, are left out)."""
+        used = {h for h, s in self._ledger.week_by_host(kid, self._week()).items() if s > 0}
+        now = {h for (h, k), s in self._sessions.items() if k == kid and s.count > 0 and h not in self._offline}
+        return sorted(used | now)
 
     def _agents(self, kid: str) -> dict[str, str | None]:
         return {h: self._versions.get(h) for h in self._agent_hosts(kid)}

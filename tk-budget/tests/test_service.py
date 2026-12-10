@@ -1532,3 +1532,16 @@ def test_agent_versions_text_in_the_card_language(tmp_path):
     BudgetService(bus, store, FixedClock(MONDAY), lang="de").start()
     report(bus, "pc2", 60)
     assert json.loads(bus.retained[discovery.state_topic(KID)])["agents"] == "pc2 vor 0.7.3"
+
+
+def test_agent_versions_only_for_pcs_the_kid_uses(env):
+    """Every agent reports every timekpr account: only PCs with use this week or a session now count."""
+    bus, store, clock, svc = env
+    report(bus, "pc1", 60)                                    # used this week
+    report(bus, "pc2", 0)                                     # account exists there, never used
+    bus.publish(topics.sessions("pc3", KID), Sessions(0, 0).to_json(), retain=True)   # no session
+    bus.publish(topics.sessions("pc4", KID), Sessions(1, 0, state="active").to_json(), retain=True)
+    bus.publish(topics.sessions("pc5", KID), Sessions(1, 0, state="active").to_json(), retain=True)
+    bus.publish(topics.status("pc5"), "offline", retain=True)  # a session reported before it went offline
+    st = json.loads(bus.retained[discovery.state_topic(KID)])
+    assert list(st["agents_by_host"]) == ["pc1", "pc4"]

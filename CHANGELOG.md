@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.4
+
+The agent versions (tile in the card "Kids", sensor "Agent versions", parents' cards) now list only the PCs a kid used this week or is logged in on now. Every agent reports every timekpr account on its PC, so before, each account listed every PC it merely exists on, and old PCs whose last report was still kept on the broker showed as "before 0.7.3".
+
 ## Add-on 0.22.3
 
 **Kids overview on the parents' dashboard.** The dashboard "Screen time" now starts with a card "Kids" over the whole width. It has one tile per kid the add-on knows: a tap switches "On dashboard", and the tile shows the tk-agent version on each of the kid's PCs. Below it, every kid whose switch is on keeps a column of its own. The dashboard is now created as soon as any kid is known, even with every switch off, so a kid switched off weeks ago is found again where its card was. The dashboard now uses Home Assistant's sections view.
