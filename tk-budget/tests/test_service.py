@@ -1485,3 +1485,21 @@ def test_dashboard_option_only_sets_the_first_value(tmp_path):
     svc2 = BudgetService(InMemoryBus(), store, FixedClock(MONDAY), dashboard_kids=(KID,))
     svc2.start()  # a restart with the kid still in dashboard_kids
     assert svc2.dashboard_kids() == []
+
+
+def test_usage_beyond_the_time_passed_is_capped(env, caplog):
+    """A PC can report at most the time passed today / this week (plus clock skew): more is a
+    counting error, and kept by MAX it would lock the kid out until the day or week ends."""
+    bus, store, clock, svc = env
+    skew = BudgetService.CLOCK_SKEW_S
+    report(bus, "pc1", 400000, day_s=286200)  # Monday 10:00: 36000 s of day and week have passed
+    assert store.daily_totals(KID, "2026-11-16") == {"pc1": 36000 + skew}
+    assert remaining(bus).total_s == 0  # the week total is capped the same way
+    assert "pc1" in caplog.text and "286200" in caplog.text
+
+
+def test_usage_of_a_past_day_is_capped_at_one_day(env):
+    bus, store, clock, svc = env
+    clock.set(datetime(2026, 11, 17, 0, 5))
+    report(bus, "pc1", 90000, day="2026-11-16", day_s=90000)  # late report of Monday
+    assert store.daily_totals(KID, "2026-11-16") == {"pc1": 86400}

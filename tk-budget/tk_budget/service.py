@@ -113,6 +113,7 @@ class Snapshot:
 
 
 class BudgetService:
+    CLOCK_SKEW_S = 600  # a PC's clock may be ahead of the add-on's
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
                  features: Mapping[str, bool] | None = None, timer=_start_timer,
@@ -642,6 +643,7 @@ class BudgetService:
                     and self._store.get_setting(kid, "weekly_total_min") is not None):
                 self._store.set_setting(kid, discovery.LIMIT_KEY, "ON")  # kid limited before 0.3.0
             self._announce(kid)
+        u = self._capped_usage(host, kid, u)
         self._ledger.update(host, kid, u.week, u.total_s, u.day, u.total_day_s)
         self._store.save_usage(kid, host, u.week, u.total_s)
         self._store.record_daily(kid, u.day, host, u.total_day_s)
@@ -649,6 +651,29 @@ class BudgetService:
         self._store.save_play_usage(kid, host, u.week, u.play_s)
         self._store.record_play_daily(kid, u.day, host, u.play_day_s)
         self._publish(kid, force=False)
+
+    def _capped_usage(self, host: str, kid: str, u: Usage) -> Usage:
+        """`u` with each total at most the time passed in its day or week (plus clock skew): a PC can
+        not use more, and a counting error kept by MAX would lock the kid out until the day ends."""
+        now = self._clock.now()
+        try:
+            day_start = datetime.fromisoformat(u.day)
+        except ValueError:
+            return u
+        week_start = datetime.combine(now.date() - timedelta(days=now.weekday()), datetime.min.time())
+
+        def passed(start: datetime, length_s: int) -> int:
+            return min(length_s, max(0, int((now - start).total_seconds()) + self.CLOCK_SKEW_S))
+
+        day_max, week_max = passed(day_start, 86400), passed(week_start, 7 * 86400)
+        capped = Usage(week=u.week, total_s=min(u.total_s, week_max), day=u.day,
+                       total_day_s=min(u.total_day_s, day_max), play_s=min(u.play_s, week_max),
+                       play_day_s=min(u.play_day_s, day_max))
+        if capped != u:
+            log.warning("usage of %s on %s is more than the time passed (week %d s, day %s %d s): counting "
+                        "week %d s, day %d s", kid, host, u.total_s, u.day, u.total_day_s, capped.total_s,
+                        capped.total_day_s)
+        return capped
 
     @_locked
     def _on_live_sessions(self, topic: str, payload: str) -> None:

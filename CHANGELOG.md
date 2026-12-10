@@ -2,6 +2,15 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.1 and tk-agent 0.7.2
+
+**Usage can no longer run ahead of the clock.** "PC today" could show more minutes than the day had (seen after re-running `setup-kid-pc.sh`). The agent counts a drop of timekpr's time left as usage, and a drop from outside counted in full. Opening timekpr's limits, a timekpr restart or a read-back taken before timekpr applied a write can all cause such a drop. Since the add-on keeps the highest total each PC reports, the wrong minutes stayed until the day or week ended and could lock a limited kid out.
+
+- tk-agent 0.7.2 counts at most the time passed since its last look (plus 10 s), also across its own restarts. A bigger drop is logged as "time left fell … counting …".
+- The add-on takes from each PC at most the time passed of that day and week (plus 10 min for clock differences), and logs a capped report with the PC's name.
+
+Update the agent on every PC (run `setup-kid-pc.sh` again). The add-on fix alone already keeps a wrong report from locking a kid out.
+
 ## Add-on 0.22.0
 
 **Switch "On dashboard"** per kid, on the device "Screen time <kid> · Parents": it puts the kid's card on the add-on's dashboard "Screen time", and switched off the card (and the kid dashboard of `kid_dashboard`) goes, at once. New kids start with the switch off, so test accounts or siblings stay off the dashboard until you pick them. Kids in the option `dashboard_kids` (now "Start on dashboard") start with it on, so your dashboard stays as it is; after that only the switch counts. Agents need no update.

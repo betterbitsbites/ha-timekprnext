@@ -16,6 +16,7 @@ def week_left(bus):
 
 def test_learning_on_overrun_week_arrives_in_full(env):
     bus, store, clock, svc = env                     # weekly 600 min
+    clock.set(MONDAY.replace(hour=23))               # 650 min used today: the day must be that long
     report(bus, "pc1", 650 * 60)                     # 50 min over
     svc.grant_learning(KID, 30)
     assert remaining(bus).total_s == 30 * 60

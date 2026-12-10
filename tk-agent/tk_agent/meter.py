@@ -5,7 +5,9 @@ the meter keeps a baseline — the time left it last saw or wrote — and on eac
 `baseline − time_left_now` (never negative). The baseline and the cumulative week/day
 counters are persisted atomically after every change, so a crash or restart neither loses
 nor double-counts usage. A baseline from another day is discarded: timekpr resets time left
-at midnight, so the delta across midnight is not usage.
+at midnight, so the delta across midnight is not usage. A drop larger than the time passed since
+the baseline was taken (plus SLACK_S) is not usage either: timekpr's time left falls at most 1:1
+with the clock, so the rest came from outside (limits reset, a timekpr restart, a stale read-back).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import json
 import logging
 import os
 import tempfile
+from datetime import datetime
 
 from tk_protocol.clock import Clock, day_key, week_key
 
@@ -21,6 +24,8 @@ log = logging.getLogger(__name__)
 
 
 class UsageMeter:
+    SLACK_S = 10  # timekpr counts in steps of a few seconds
+
     def __init__(self, state_path: str, clock: Clock) -> None:
         self._path = state_path
         self._clock = clock
@@ -33,6 +38,7 @@ class UsageMeter:
         self._roll()
         self._s["baseline"] = int(seconds)
         self._s["baseline_day"] = self._s["day"]
+        self._s["baseline_at"] = self._clock.now().isoformat()
         self._save()
 
     def observe(self, time_left_s: int, count: bool = True, max_used: int | None = None) -> int:
@@ -46,10 +52,15 @@ class UsageMeter:
             used = max(0, base - int(time_left_s))
             if max_used is not None:
                 used = min(used, max(0, int(max_used)))
+            passed = self._passed_s()
+            if passed is not None and used > passed + self.SLACK_S:
+                log.warning("time left fell %d s in %d s: counting %d s", used, passed, passed + self.SLACK_S)
+                used = passed + self.SLACK_S
         self._s["week_total_s"] += used
         self._s["day_total_s"] += used
         self._s["baseline"] = int(time_left_s)
         self._s["baseline_day"] = self._s["day"]
+        self._s["baseline_at"] = self._clock.now().isoformat()
         self._save()
         return used
 
@@ -84,6 +95,16 @@ class UsageMeter:
 
     # --- internals ------------------------------------------------------------
 
+    def _passed_s(self) -> int | None:
+        """Seconds since the baseline was taken; None if unknown (state of an older agent)."""
+        at = self._s.get("baseline_at")
+        if not at:
+            return None
+        try:
+            return max(0, int((self._clock.now() - datetime.fromisoformat(at)).total_seconds()))
+        except (TypeError, ValueError):
+            return None
+
     def _roll(self) -> None:
         today = self._clock.now().date()
         if self._s["week"] != week_key(today):
@@ -111,7 +132,7 @@ class UsageMeter:
         if not isinstance(data, dict) or set(fresh) - set(data):
             log.error("meter state %s malformed; starting fresh", self._path)
             return fresh
-        return {k: data[k] for k in fresh}
+        return {**{k: data[k] for k in fresh}, "baseline_at": data.get("baseline_at")}
 
     def _save(self) -> None:
         d = os.path.dirname(os.path.abspath(self._path))
