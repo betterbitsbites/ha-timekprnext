@@ -763,8 +763,10 @@ wait_for_budget() {
     done <<< "$out"
     [[ "$all" == 1 && -n "$out" ]] && BUDGET_OK=1
     if [[ -z "$ROOT" ]]; then
-        info "last lines of the agent's log:"
-        journalctl -u tk-agent -n 10 --no-pager 2>/dev/null | sed 's/^/         /'
+        info "last lines of the agent's log (without timekpra's own lines):"
+        # every timekpra call logs a few "timekpra-su" lines into the agent's unit: they would hide the agent's own
+        journalctl -u tk-agent -n 500 --no-pager 2>/dev/null | grep -v ' timekpra-su\[' | tail -n 10 \
+            | sed 's/^/         /'
     fi
 }
 

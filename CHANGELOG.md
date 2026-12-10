@@ -13,6 +13,8 @@ When run again with RustDesk, `setup-kid-pc.sh` now:
 - Says which port to open (21118/tcp) if neither firewalld nor ufw is active.
 - On Debian and Ubuntu, updates the package lists before it installs the RustDesk package.
 
+The "last lines of the agent's log" in the connection test now leave out timekpr's own `timekpra-su` lines, which filled all ten lines before. To see which agent version runs on a PC: `journalctl -u tk-agent -g 'running for'`.
+
 ## Add-on 0.22.2 and tk-agent 0.7.3
 
 **Agent versions in Home Assistant.** The device "Screen time <kid> · Parents" has a sensor **Agent versions** (under Diagnostic). It lists each of the kid's PCs with its tk-agent version, e.g. `pc1 0.7.3 · pc2 before 0.7.3`. Agents publish their version from 0.7.3 on, so older ones show as "before 0.7.3". The agent's start line in the journal also names its version: `tk-agent 0.7.3 on pc1 running for all timekpr users`. Update the agent on every PC (run `setup-kid-pc.sh` again).
