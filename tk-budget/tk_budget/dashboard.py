@@ -29,6 +29,7 @@ BUTTON_UNIQUE_ID = "tk_budget_update_dashboard"
 BUTTON_DISCOVERY_TOPIC = "homeassistant/button/tk_budget/update_dashboard/config"
 PRESS_TOPIC = f"{topics.PREFIX}/_budget/dashboard/update"
 
+MAX_COLUMNS = 4  # kid columns side by side on a wide screen; the kids overview spans them all
 FIRST_S = 20  # first update after start: give HA time to register the discovered entities
 EVERY_S = 300  # then every 5 minutes
 
@@ -55,8 +56,28 @@ class SyncResult:
     changed: bool = False  # dashboard created or its config saved
 
 
+def kids_overview(registry: list[dict], everyone: Iterable[str], lang: str) -> dict | None:
+    """Section over the whole width: one tile per known kid that switches "On dashboard" and shows the
+    agent versions of the kid's PCs. None if HA has no such switch yet."""
+    tiles = []
+    for kid in everyone:
+        switch = cards.ids_from_registry(kid, registry).get("on_dashboard")
+        if switch:
+            tiles.append({"type": "tile", "entity": switch, "name": kid, "icon": "mdi:account-child",
+                          "state_content": ["state", "agents"], "tap_action": {"action": "toggle"}})
+    if not tiles:
+        return None
+    t = cards.T.get(lang, cards.T["en"])
+    return {"type": "grid", "column_span": MAX_COLUMNS, "cards": [
+        {"type": "heading", "heading": t["kids"], "icon": "mdi:account-multiple"},
+        {"type": "grid", "columns": min(len(tiles), MAX_COLUMNS), "square": False, "cards": tiles,
+         "grid_options": {"columns": "full"}}]}
+
+
 def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: str,
-                 title: str, features: Mapping[str, bool] | None = None) -> tuple[dict, SyncResult]:
+                 title: str, features: Mapping[str, bool] | None = None,
+                 everyone: Iterable[str] = ()) -> tuple[dict, SyncResult]:
+    """Sections view: on top the kids overview (all of `everyone`), then one column per kid in `kids`."""
     res = SyncResult()
     view_cards = []
     for kid in kids:
@@ -75,11 +96,15 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
                    and e.get("platform") == "mqtt" and not e.get("disabled_by")), None)
     hint = HINTS.get(lang, HINTS["en"]).format(min=EVERY_S // 60,
                                                button=HINT_BUTTON.get(lang, HINT_BUTTON["en"]) if button else "")
-    view_cards.append({"type": "markdown", "content": hint})
+    footer: list = [{"type": "markdown", "content": hint}]
     if button:
-        view_cards.append({"type": "tile", "entity": button, "vertical": False})
+        footer.append({"type": "tile", "entity": button, "vertical": False})
+    sections = [{"type": "grid", "cards": [{**c, "grid_options": {"columns": "full"}}]} for c in view_cards]
+    overview = kids_overview(registry, everyone, lang)
+    sections = ([overview] if overview else []) + sections + [
+        {"type": "grid", "column_span": MAX_COLUMNS, "cards": footer}]
     config = {"title": title, "views": [{"title": title, "path": "kids", "icon": "mdi:monitor-account",
-                                         "cards": view_cards}]}
+                                         "type": "sections", "max_columns": MAX_COLUMNS, "sections": sections}]}
     return config, res
 
 
@@ -109,15 +134,17 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
     listed = call("lovelace/dashboards/list")
     existing = {d.get("url_path"): d for d in listed}
     res = SyncResult()
+    removed = list(removed)
     for kid in removed:
         for d in listed:
             if d.get("url_path") == kid_url_path(kid):
                 call("lovelace/dashboards/delete", dashboard_id=d["id"])
                 res.changed = True
-    if not kids and URL_PATH not in existing:
+    if not kids and not removed and URL_PATH not in existing:
         return res
     registry = call("config/entity_registry/list")
-    config, built = build_config(registry, kids, style, lang, title, features)
+    everyone = sorted(set(kids) | set(removed))
+    config, built = build_config(registry, kids, style, lang, title, features, everyone)
     built.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config) or res.changed
     res = built
     if kid_dashboards:

@@ -35,6 +35,9 @@ cards:
       - type: template
         icon: mdi:gamepad-variant
         content: "{{ states('sensor.tk_kid_a_play_today') }} min Spiel"
+      - type: template
+        icon: mdi:tag-outline
+        content: "Agent {{ states('sensor.tk_kid_a_agents') }}"
   - type: custom:mushroom-template-card
     primary: |-
       {% set s = states('sensor.tk_kid_a_status') %}

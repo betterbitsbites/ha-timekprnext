@@ -32,7 +32,7 @@ T = {
         "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
-        "min_left": "min left",
+        "min_left": "min left", "kids": "Kids", "agent": "Agent", "old_agent": "before 0.7.3",
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
         "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
         "exp_title": "Experimental · {kid}", "no_link": "No remote link right now",
@@ -67,7 +67,7 @@ T = {
         "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
-        "min_left": "min übrig",
+        "min_left": "min übrig", "kids": "Kinder", "agent": "Agent", "old_agent": "vor 0.7.3",
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
         "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
         "exp_title": "Experimentell · {kid}", "no_link": "Gerade kein Aufschalt-Link",
@@ -102,6 +102,7 @@ def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
     """obj -> the entity id tk-budget asks HA for (`default_entity_id`), from the discovery payloads."""
     from . import discovery
     payloads = (discovery.entities(kid) + discovery.session_entities(kid) + discovery.screenshot_entities(kid, [])
+                + [discovery.dashboard_entity(kid), discovery.agents_entity(kid)]
                 + (discovery.combined_entities(kid) if phone else []))
     prefix = f"tk_{kid}_"
     return {p["unique_id"].removeprefix(prefix): p["default_entity_id"] for _, p in payloads}
@@ -272,8 +273,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
           f"{{% set de = {_where_states(t)} %}}\n"
           f"{{% if w | count == 0 %}}💤 {t['nowhere']}{{% endif %}}\n"
           "{% for p in w %}\n"
-          "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}\n"
-          "{% endfor %}")
+          "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}"
+          + (f" · {t['agent']} {{{{ state_attr('{e('agents')}', p.host) or '{t['old_agent']}' }}}}"
+             if e.has("agents") else "")
+          + "\n{% endfor %}")
     buttons = [("adjust_plus_15", "PC +15", "mdi:plus-circle-outline"),
                ("adjust_minus_15", "PC −15", "mdi:minus-circle-outline"),
                ("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
@@ -361,6 +364,9 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
                       "content": f"{{{{ states('{e('phone_today')}') }}}} {t['min_phone']}"})
     chips.append({"type": "template", "icon": "mdi:gamepad-variant",
                   "content": f"{{{{ states('{e('play_today')}') }}}} {t['min_play']}"})
+    if e.has("agents"):  # the tk-agent version on each of the kid's PCs
+        chips.append({"type": "template", "icon": "mdi:tag-outline",
+                      "content": f"{t['agent']} {{{{ states('{e('agents')}') }}}}"})
     status = {
         "type": "custom:mushroom-template-card",
         # ready-made texts from tk-budget (tk_budget.status)

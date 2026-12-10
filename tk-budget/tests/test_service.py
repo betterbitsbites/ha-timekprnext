@@ -1517,3 +1517,18 @@ def test_agent_versions_on_the_parents_device(env):
     st = json.loads(bus.retained[discovery.state_topic(KID)])
     assert st["agents"] == "pc1 0.7.3 · pc2 before 0.7.3"
     assert st["agents_by_host"] == {"pc1": "0.7.3", "pc2": None}
+
+
+def test_dashboard_switch_carries_the_agent_versions(env):
+    _, cfg = discovery.dashboard_entity(KID)
+    assert cfg["json_attributes_topic"] == discovery.state_topic(KID)
+    assert "value_json.agents" in cfg["json_attributes_template"]
+
+
+def test_agent_versions_text_in_the_card_language(tmp_path):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    BudgetService(bus, store, FixedClock(MONDAY), lang="de").start()
+    report(bus, "pc2", 60)
+    assert json.loads(bus.retained[discovery.state_topic(KID)])["agents"] == "pc2 vor 0.7.3"

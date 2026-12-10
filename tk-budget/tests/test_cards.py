@@ -510,3 +510,15 @@ def test_request_shows_only_while_there_is_one(style, lang):
     assert ids["request"] in hidden
     if style == "kid":
         assert ids["request_withdraw"] in hidden
+
+
+@pytest.mark.parametrize("style", cards.PARENT_STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_parents_cards_show_the_agent_version(style, lang):
+    ids, c = build(style, lang, False)
+    assert ids["agents"] in json.dumps(c)
+
+
+def test_kid_card_shows_no_agent_version():
+    ids, c = build("kid", "en", False)
+    assert ids["agents"] not in json.dumps(c)

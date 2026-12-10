@@ -42,7 +42,7 @@ cards:
       {% set de = {'active': 'aktiv', 'locked': 'gesperrt', 'away': 'weggeschaltet', 'none': 'angemeldet'} %}
       {% if w | count == 0 %}💤 nirgends angemeldet{% endif %}
       {% for p in w %}
-      🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}
+      🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %} · Agent {{ state_attr('sensor.tk_kid_a_agents', p.host) or 'vor 0.7.3' }}
       {% endfor %}
   - type: grid
     columns: 2

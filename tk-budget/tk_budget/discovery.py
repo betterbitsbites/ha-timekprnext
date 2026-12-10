@@ -167,7 +167,10 @@ def dashboard_entity(kid: str) -> tuple[str, dict]:
     """Switch "On dashboard" on the parents' device: new kids start off, the parents pick them."""
     p = _base(kid, "switch", DASHBOARD_KEY, "On dashboard", _parents_device(kid))
     p.update(state_topic=dashboard_topic(kid), command_topic=set_topic(kid, DASHBOARD_KEY),
-             payload_on="ON", payload_off="OFF", icon="mdi:view-dashboard")
+             payload_on="ON", payload_off="OFF", icon="mdi:view-dashboard",
+             # the kids overview on the parents' dashboard shows the agent versions next to the switch
+             json_attributes_topic=state_topic(kid),
+             json_attributes_template="{{ {'agents': value_json.agents} | tojson }}")
     return _topic("switch", kid, DASHBOARD_KEY), p
 
 

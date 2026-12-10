@@ -112,6 +112,9 @@ class Snapshot:
         return self.eff if self.limited else self.week_lim.remaining_s
 
 
+OLD_AGENT = {"en": "before 0.7.3", "de": "vor 0.7.3"}  # agents before 0.7.3 publish no version
+
+
 class BudgetService:
     CLOCK_SKEW_S = 600  # a PC's clock may be ahead of the add-on's
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
@@ -1204,7 +1207,7 @@ class BudgetService:
             "sessions": sum(by_host.values()),
             "sessions_locked": sum(v.locked for v in live.values()),
             "sessions_by_host": by_host,
-            "agents": " · ".join(f"{h} {v or 'before 0.7.3'}" for h, v in self._agents(kid).items()) or "—",
+            "agents": " · ".join(f"{h} {v or OLD_AGENT[self._lang]}" for h, v in self._agents(kid).items()) or "—",
             "agents_by_host": self._agents(kid),
             "week": week,
             "day": day,

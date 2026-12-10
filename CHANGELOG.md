@@ -2,11 +2,13 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## Add-on 0.22.3: setup-kid-pc.sh, RustDesk
+## Add-on 0.22.3
 
-The add-on and the agent have no changes; the add-on version only follows the release.
+**Kids overview on the parents' dashboard.** The dashboard "Screen time" now starts with a card "Kids" over the whole width. It has one tile per kid the add-on knows: a tap switches "On dashboard", and the tile shows the tk-agent version on each of the kid's PCs. Below it, every kid whose switch is on keeps a column of its own. The dashboard is now created as soon as any kid is known, even with every switch off, so a kid switched off weeks ago is found again where its card was. The dashboard now uses Home Assistant's sections view.
 
-When run again with RustDesk, `setup-kid-pc.sh` now:
+**Agent version on the parents' cards.** The built-in card shows it after each PC the kid is logged in on ("pc1 active · Agent 0.7.3"), the Mushroom card as a chip. Older agents show as "before 0.7.3". The kid's card has no version.
+
+**setup-kid-pc.sh, RustDesk.** The agent has no changes. When run again with RustDesk, `setup-kid-pc.sh` now:
 
 - Replaces a RustDesk older than 1.5.4 with the pinned release (1.5.5). Older versions show no screen without someone at the PC. Its settings and password stay.
 - Keeps "RustDesk password" open in the checklist after a fresh install without a password, with the command to set it.

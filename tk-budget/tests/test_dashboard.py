@@ -48,14 +48,19 @@ class FakeHa:
         raise AssertionError(type_)
 
 
+def view_cards(config):
+    """All cards of the parents' dashboard's view, section by section."""
+    return [c for s in config["views"][0]["sections"] for c in s["cards"]]
+
+
 def test_creates_dashboard_with_one_card_per_kid():
     ha = FakeHa(kids=("kid-a", "kid-b"))
     res = dashboard.sync(ha, ["kid-a", "kid-b"], style="mushroom", lang="de")
     assert res.added == ["kid-a", "kid-b"] and res.missing == []
     d = ha.dashboards[dashboard.URL_PATH]
     assert d["title"] == "Bildschirmzeit" and d["show_in_sidebar"] is True
-    view = ha.configs[dashboard.URL_PATH]["views"][0]
-    titles = [c["cards"][0]["title"] for c in view["cards"] if c["type"] == "vertical-stack"]
+    titles = [c["cards"][0]["title"] for c in view_cards(ha.configs[dashboard.URL_PATH])
+              if c["type"] == "vertical-stack"]
     assert titles == ["Bildschirmzeit kid-a", "Bildschirmzeit kid-b"]
 
 
@@ -72,7 +77,8 @@ def test_kid_without_entities_is_reported_and_skipped():
     ha = FakeHa(kids=("kid-a",))
     res = dashboard.sync(ha, ["kid-a", "kid-z"])
     assert res.added == ["kid-a"] and res.missing == ["kid-z"]
-    assert len(ha.configs[dashboard.URL_PATH]["views"][0]["cards"]) == 2  # kid-a + hint
+    sections = ha.configs[dashboard.URL_PATH]["views"][0]["sections"]
+    assert len(sections) == 3  # kids overview, kid-a, hint
 
 
 def test_uses_entity_ids_from_registry():
@@ -217,7 +223,7 @@ def test_button_card_on_dashboard_when_registered():
     ha.registry.append({"platform": "mqtt", "unique_id": dashboard.BUTTON_UNIQUE_ID,
                         "entity_id": "button.tk_budget_update_dashboard"})
     dashboard.sync(ha, ["kid-a"])
-    *_, hint, last = ha.configs[dashboard.URL_PATH]["views"][0]["cards"]
+    *_, hint, last = view_cards(ha.configs[dashboard.URL_PATH])
     assert last["entity"] == "button.tk_budget_update_dashboard"
     assert "Update dashboard" in hint["content"]
 
@@ -253,7 +259,7 @@ def test_keeper_logs_manual_run_even_if_unchanged(caplog):
 def test_hint_says_renewed_every_5_minutes(lang, words):
     ha = FakeHa()
     dashboard.sync(ha, ["kid-a"], lang=lang)
-    hint = ha.configs[dashboard.URL_PATH]["views"][0]["cards"][-1]
+    hint = view_cards(ha.configs[dashboard.URL_PATH])[-1]
     assert hint["type"] == "markdown" and words in hint["content"]
     assert "Update dashboard" not in hint["content"]  # no button registered yet
     assert dashboard.EVERY_S == 300
@@ -297,14 +303,16 @@ def test_dashboard_appends_experimental_card():
     ha = FakeHa(kids=("kid-a", "kid-b"))
     features = {"end_sessions": True}
     dashboard.sync(ha, ["kid-a", "kid-b"], lang="de", features=features, kid_dashboards=True)
-    view_cards = ha.configs[dashboard.URL_PATH]["views"][0]["cards"]
+    kid_sections = ha.configs[dashboard.URL_PATH]["views"][0]["sections"][1:-1]
     exp_a = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, "builtin", "de", features)
     exp_b = cards.experimental_card("kid-b", cards.default_ids("kid-b").get, "builtin", "de", features)
     main_a = cards.card("kid-a", cards.default_ids("kid-a").get, "builtin", "de")
     main_b = cards.card("kid-b", cards.default_ids("kid-b").get, "builtin", "de")
-    # one stack per kid: the experimental card stays in its kid's column (masonry moves single cards)
-    assert view_cards[:2] == [{"type": "vertical-stack", "cards": [main_a, exp_a]},
-                              {"type": "vertical-stack", "cards": [main_b, exp_b]}]
+    # one stack per kid, in its own column: the experimental card stays below its kid's card
+    full = {"columns": "full"}
+    assert [s["cards"] for s in kid_sections] == [
+        [{"type": "vertical-stack", "cards": [main_a, exp_a], "grid_options": full}],
+        [{"type": "vertical-stack", "cards": [main_b, exp_b], "grid_options": full}]]
     for kid in ("kid-a", "kid-b"):
         assert "Experimentell" not in json.dumps(ha.configs[f"{kid}-tk-budget"])
 
@@ -327,8 +335,7 @@ def test_sync_without_kids_empties_the_existing_dashboard():
     ha = FakeHa()
     dashboard.sync(ha, ["kid-a"])
     dashboard.sync(ha, [])
-    view = ha.configs[dashboard.URL_PATH]["views"][0]
-    assert [c for c in view["cards"] if c["type"] != "markdown"] == []
+    assert [c for c in view_cards(ha.configs[dashboard.URL_PATH]) if c["type"] != "markdown"] == []
 
 
 def test_sync_deletes_the_kid_dashboard_of_a_kid_switched_off():
@@ -349,7 +356,7 @@ def test_keeper_reads_the_kids_at_each_run():
     assert k.run_once().added == ["kid-a", "kid-b"]
     on[0] = []
     k.run_once()  # every switch off: the dashboard stays, without cards
-    assert [c for c in ha.configs[dashboard.URL_PATH]["views"][0]["cards"] if c["type"] != "markdown"] == []
+    assert [c for c in view_cards(ha.configs[dashboard.URL_PATH]) if c["type"] != "markdown"] == []
 
 
 def test_kid_dashboard_has_a_friendly_title_and_keeps_it_current():
@@ -357,3 +364,31 @@ def test_kid_dashboard_has_a_friendly_title_and_keeps_it_current():
     ha.dashboards["kid-a-tk-budget"] = {"url_path": "kid-a-tk-budget", "title": "kid_a-tk-budget"}
     dashboard.sync(ha, ["kid_a"], kid_dashboards=True, lang="de")
     assert ha.dashboards["kid-a-tk-budget"]["title"] == "Bildschirmzeit kid_a"
+
+
+def overview(config):
+    first = config["views"][0]["sections"][0]
+    return first if first["cards"][0].get("heading") in ("Kids", "Kinder") else None
+
+
+def test_kids_overview_on_top_over_the_whole_width():
+    ha = FakeHa(kids=("kid-a", "kid-b"))
+    dashboard.sync(ha, ["kid-a"], removed=["kid-b"], lang="de")
+    view = ha.configs[dashboard.URL_PATH]["views"][0]
+    assert view["type"] == "sections"
+    ov = overview(ha.configs[dashboard.URL_PATH])
+    assert ov["column_span"] == view["max_columns"]
+    tiles = ov["cards"][1]["cards"]
+    assert [x["entity"] for x in tiles] == ["switch.tk_kid_a_on_dashboard", "switch.tk_kid_b_on_dashboard"]
+    assert [x["name"] for x in tiles] == ["kid-a", "kid-b"]
+    assert all(x["tap_action"] == {"action": "toggle"} and "agents" in x["state_content"] for x in tiles)
+    # then one column per kid that is on
+    kid_sections = view["sections"][1:-1]
+    assert len(kid_sections) == 1 and kid_sections[0]["cards"][0]["type"] == "vertical-stack"
+
+
+def test_kids_overview_keeps_the_dashboard_when_every_kid_is_off():
+    ha = FakeHa(kids=("kid-a",))
+    dashboard.sync(ha, [], removed=["kid-a"])
+    ov = overview(ha.configs[dashboard.URL_PATH])
+    assert [x["entity"] for x in ov["cards"][1]["cards"]] == ["switch.tk_kid_a_on_dashboard"]
