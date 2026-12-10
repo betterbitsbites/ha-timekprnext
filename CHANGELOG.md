@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.0
+
+**Switch "On dashboard"** per kid, on the device "Screen time <kid> · Parents": it puts the kid's card on the add-on's dashboard "Screen time", and switched off the card (and the kid dashboard of `kid_dashboard`) goes, at once. New kids start with the switch off, so test accounts or siblings stay off the dashboard until you pick them. Kids in the option `dashboard_kids` (now "Start on dashboard") start with it on, so your dashboard stays as it is; after that only the switch counts. Agents need no update.
+
 ## Add-on 0.21.3 and tk-agent 0.7.1
 
 Screenshots now also work on Plasma where logind names the desktop `plasma` instead of `KDE` (seen on CachyOS with Plasma on Wayland, where the screenshot ended in "unsupported_desktop"). Where the login manager names no desktop at all, the agent now recognises it by the kid's compositor process (`kwin_wayland` or `kwin_x11` for Plasma, `sway`, `Hyprland`, ...). Update the agent on such PCs (run `setup-kid-pc.sh` again).

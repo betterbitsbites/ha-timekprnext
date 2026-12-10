@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.21.3"
+version: "0.22.0"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/betterbitsbites/ha-timekprnext
@@ -45,8 +45,9 @@ schema:
   # How dashboards reach this add-on's redirect links (HA host name or IP and the host-side port).
   # Sensor "Presence" then carries full links, so dashboard cards need no host name. Empty: path only.
   link_base_url: str?
-  # "Add to dashboard": kids (Linux user names) that get a card on the add-on's own dashboard
-  # "Screen time" (/screen-time). tk-budget creates it and keeps it current; edits there are overwritten.
+  # "Start on dashboard": kids (Linux user names) whose switch "On dashboard" starts on; new kids start
+  # off. The switch puts the kid's card on the add-on's own dashboard "Screen time" (/screen-time),
+  # which tk-budget creates and keeps current; edits there are overwritten.
   dashboard_kids:
     - str
   # builtin = Home Assistant's own cards; mushroom = needs Mushroom from HACS

@@ -172,23 +172,24 @@ def start_links(lookup, port: int) -> LinkServer | None:
     return srv
 
 
-def start_dashboard(opts: Mapping, env: Mapping[str, str], bus) -> threading.Thread | None:
-    """Keep the add-on's dashboard current in the background (option "Add to dashboard"),
-    plus the button "Update dashboard" to do it at once."""
-    kids = opts["dashboard_kids"]
+def start_dashboard(opts: Mapping, env: Mapping[str, str], bus, service) -> threading.Thread | None:
+    """Keep the add-on's dashboard current in the background for the kids whose switch "On dashboard"
+    is on (a switch change updates it at once), plus the button "Update dashboard" to do it at once."""
     token = env.get("SUPERVISOR_TOKEN")
-    if kids and not token:
+    if not token:
         log.error("dashboard disabled: SUPERVISOR_TOKEN is not set")
-    if not kids or not token:
         announce_button(bus, enabled=False, on_press=lambda: None)
         return None
-    keeper = DashboardKeeper(kids, opts["dashboard_style"], opts["dashboard_language"], opts["dashboard_title"],
-                             connect=lambda: HaWebSocket(token), kid_dashboards=opts.get("kid_dashboard", False),
-                             features=opts.get("experimental"))
+    keeper = DashboardKeeper(service.dashboard_kids, opts["dashboard_style"], opts["dashboard_language"],
+                             opts["dashboard_title"], connect=lambda: HaWebSocket(token),
+                             kid_dashboards=opts.get("kid_dashboard", False), features=opts.get("experimental"),
+                             removed=service.dashboard_kids_off)
     runner = DashboardRunner(keeper, dashboard.FIRST_S, dashboard.EVERY_S)
     announce_button(bus, enabled=True, on_press=runner.trigger)
+    service.set_dashboard_listener(runner.trigger)
     t = runner.start()
-    log.info("dashboard: %s cards (%s) for %s", opts["dashboard_style"], opts["dashboard_language"], ", ".join(kids))
+    log.info("dashboard: %s cards (%s); switch \"On dashboard\" on for %s", opts["dashboard_style"],
+             opts["dashboard_language"], ", ".join(service.dashboard_kids()) or "nobody yet")
     return t
 
 
@@ -219,11 +220,11 @@ def main() -> None:
     phone = opts["familylink"]
     service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
                             lang=opts["dashboard_language"], parents=opts["parents"],
-                            features=opts["experimental"])
+                            features=opts["experimental"], dashboard_kids=opts["dashboard_kids"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
-    start_dashboard(opts, os.environ, bus)
+    start_dashboard(opts, os.environ, bus, service)
     start_telegram(opts, os.environ, service)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")
     log.info("Family Link kids: %s", ", ".join(phone) or "none")

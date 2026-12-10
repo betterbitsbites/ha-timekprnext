@@ -1434,3 +1434,54 @@ def test_screenshot_of_a_locked_screen_is_asked_for(tmp_path):
                 retain=True)
     press(bus)
     assert len(takes(bus)) == 1  # the agent answers "locked"
+
+
+# --- switch "On dashboard" -------------------------------------------------------------------------
+
+def dash_env(tmp_path, dashboard_kids=(KID,)):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    svc = BudgetService(bus, store, FixedClock(MONDAY), dashboard_kids=dashboard_kids)
+    changes = []
+    svc.set_dashboard_listener(lambda: changes.append(1))
+    svc.start()
+    return bus, store, svc, changes
+
+
+def test_dashboard_switch_on_the_parents_device(tmp_path):
+    bus, _, svc, _ = dash_env(tmp_path)
+    cfg = json.loads(bus.retained[f"homeassistant/switch/tk_{KID}/{discovery.DASHBOARD_KEY}/config"])
+    assert cfg["name"] == "On dashboard" and cfg["device"]["identifiers"] == [f"tk_budget_{KID}_parents"]
+    assert cfg["state_topic"] == f"timekpr/{KID}/on_dashboard"
+    assert cfg["command_topic"] == f"timekpr/{KID}/set/on_dashboard"
+    assert bus.retained[f"timekpr/{KID}/on_dashboard"] == "ON"  # listed in dashboard_kids
+    assert svc.dashboard_kids() == [KID]
+
+
+def test_new_kid_starts_off_the_dashboard(tmp_path):
+    bus, _, svc, _ = dash_env(tmp_path)
+    report(bus, "pc1", 60, kid="kid-new")
+    assert bus.retained["timekpr/kid-new/on_dashboard"] == "OFF"
+    assert svc.dashboard_kids() == [KID]
+
+
+def test_dashboard_switch_turns_on_and_off_without_the_agents(tmp_path):
+    bus, store, svc, changes = dash_env(tmp_path, dashboard_kids=())
+    rev = store.get_setting(KID, "rev")
+    bus.publish(discovery.set_topic(KID, discovery.DASHBOARD_KEY), "ON")
+    assert bus.retained[f"timekpr/{KID}/on_dashboard"] == "ON" and svc.dashboard_kids() == [KID]
+    assert changes == [1]
+    bus.publish(discovery.set_topic(KID, discovery.DASHBOARD_KEY), "OFF")
+    assert svc.dashboard_kids() == [] and changes == [1, 1] and svc.dashboard_kids_off() == [KID]
+    bus.publish(discovery.set_topic(KID, discovery.DASHBOARD_KEY), "maybe")
+    assert svc.dashboard_kids() == [] and changes == [1, 1]
+    assert store.get_setting(KID, "rev") == rev  # nothing for the agents
+
+
+def test_dashboard_option_only_sets_the_first_value(tmp_path):
+    bus, store, svc, _ = dash_env(tmp_path)
+    bus.publish(discovery.set_topic(KID, discovery.DASHBOARD_KEY), "OFF")
+    svc2 = BudgetService(InMemoryBus(), store, FixedClock(MONDAY), dashboard_kids=(KID,))
+    svc2.start()  # a restart with the kid still in dashboard_kids
+    assert svc2.dashboard_kids() == []

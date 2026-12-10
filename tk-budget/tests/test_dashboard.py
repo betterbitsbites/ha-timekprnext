@@ -83,7 +83,7 @@ def test_uses_entity_ids_from_registry():
 def test_no_kids_touches_nothing():
     ha = FakeHa()
     res = dashboard.sync(ha, [])
-    assert ha.calls == [] and res.changed is False
+    assert ha.calls == ["lovelace/dashboards/list"] and res.changed is False  # only looks
 
 
 def test_title_follows_language_unless_set():
@@ -133,11 +133,6 @@ def test_keeper_logs_errors_once_and_recovers(caplog):
     res = k.run_once()
     assert res.added == ["kid-a"] and ha.closed == 1
     assert any("cards for kid-a" in r.message for r in caplog.records)
-
-
-def test_keeper_without_kids_does_not_connect():
-    k = dashboard.DashboardKeeper([], "builtin", "en", None, connect=lambda: pytest.fail("connected"))
-    assert k.run_once() is None
 
 
 class FakeSocket:
@@ -314,3 +309,40 @@ def test_dashboard_without_features_has_no_experimental_card():
     ha = FakeHa()
     dashboard.sync(ha, ["kid-a"], lang="en")
     assert "Experimental" not in json.dumps(ha.configs[dashboard.URL_PATH])
+
+
+# --- switch "On dashboard": kids come and go -----------------------------------------------------
+
+def test_sync_without_kids_creates_nothing():
+    ha = FakeHa()
+    dashboard.sync(ha, [])
+    assert "lovelace/dashboards/create" not in ha.calls and ha.configs == {}
+
+
+def test_sync_without_kids_empties_the_existing_dashboard():
+    ha = FakeHa()
+    dashboard.sync(ha, ["kid-a"])
+    dashboard.sync(ha, [])
+    view = ha.configs[dashboard.URL_PATH]["views"][0]
+    assert [c for c in view["cards"] if c["type"] != "markdown"] == []
+
+
+def test_sync_deletes_the_kid_dashboard_of_a_kid_switched_off():
+    ha = FakeHa(kids=("kid-a", "kid-b"))
+    dashboard.sync(ha, ["kid-a", "kid-b"], kid_dashboards=True)
+    assert dashboard.kid_url_path("kid-b") in ha.dashboards
+    res = dashboard.sync(ha, ["kid-a"], kid_dashboards=True, removed=["kid-b"])
+    assert dashboard.kid_url_path("kid-b") not in ha.dashboards and res.changed
+    assert dashboard.kid_url_path("kid-a") in ha.dashboards
+
+
+def test_keeper_reads_the_kids_at_each_run():
+    ha = Closing(kids=("kid-a", "kid-b"))
+    on = [["kid-a"]]
+    k = dashboard.DashboardKeeper(lambda: on[0], "builtin", "en", None, lambda: ha)
+    assert k.run_once().added == ["kid-a"]
+    on[0] = ["kid-a", "kid-b"]
+    assert k.run_once().added == ["kid-a", "kid-b"]
+    on[0] = []
+    k.run_once()  # every switch off: the dashboard stays, without cards
+    assert [c for c in ha.configs[dashboard.URL_PATH]["views"][0]["cards"] if c["type"] != "markdown"] == []

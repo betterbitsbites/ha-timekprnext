@@ -553,7 +553,7 @@ def test_start_agent_restarts_a_running_agent(tmp_path):
 def test_checklist_names_kids_and_options(tmp_path):
     p = call(tmp_path, "KIDS=(kid-a kid_b); MQTT_USER=tk-agent; summary")
     out = p.stdout
-    for s in ("Add to dashboard", "dashboard_kids", "kid-a", "kid_b", "Experimental", "Family Link", "Telegram",
+    for s in ("On dashboard", "Screen time kid-a · Parents", "kid-a", "kid_b", "Experimental", "Family Link", "Telegram",
               "https://github.com/betterbitsbites/ha-timekprnext#readme", "Screen time kid-a", "tk-agent"):
         assert s in out, s
 
@@ -593,7 +593,7 @@ def test_full_run_with_stubs(tmp_path):
     assert read_ini(conf_file(tmp_path))["broker"]["password"] == "mqttpw"
     assert "TIMEKPR_PLAYTIME_ENABLED = True" in (tmp_path / "root/etc/timekpr/timekpr.conf").read_text()
     assert (tmp_path / "root/usr/local/lib/tk-agent/tk_agent/main.py").is_file()
-    assert "Summary" in p.stdout and "dashboard_kids" in p.stdout
+    assert "Summary" in p.stdout and "On dashboard" in p.stdout
     assert "kidpw" not in p.stdout + p.stderr and "mqttpw" not in p.stdout + p.stderr
 
 

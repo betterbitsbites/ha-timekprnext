@@ -12,8 +12,8 @@ configuration:
     name: Link address
     description: How your devices reach this add-on's remote links, e.g. http://homeassistant.local:8199. Empty = path only.
   dashboard_kids:
-    name: Add to dashboard
-    description: 'Kids (Linux user names, e.g. kid-a) that get a card on the dashboard "Screen time", created and kept current by the add-on. Manual edits on that dashboard are overwritten. Empty = no dashboard.'
+    name: Start on dashboard
+    description: 'Each kid has a switch "On dashboard" (device "Screen time <kid> · Parents") that puts its card on the dashboard "Screen time", created and kept current by the add-on; manual edits there are overwritten. New kids start with the switch off; kids listed here (Linux user names, e.g. kid-a) start with it on. After that only the switch counts.'
   dashboard_style:
     name: Card style
     description: builtin = Home Assistant's own cards; mushroom = needs Mushroom (HACS).

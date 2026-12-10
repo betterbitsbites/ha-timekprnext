@@ -11,7 +11,7 @@ import json
 import logging
 import queue
 import threading
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -115,7 +115,10 @@ class Snapshot:
 class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
-                 features: Mapping[str, bool] | None = None, timer=_start_timer) -> None:
+                 features: Mapping[str, bool] | None = None, timer=_start_timer,
+                 dashboard_kids: Collection[str] = ()) -> None:
+        self._dashboard_first = frozenset(dashboard_kids)  # option: switch "On dashboard" starts on
+        self._dashboard_listener: Callable[[], None] = lambda: None
         self._timer = timer  # timer(seconds, fn): the screenshot's "no answer"
         self._shot_hosts: dict[str, list[str]] = {}  # kid -> hosts in the announced select
         self._shot_host: dict[str, str] = {}  # kid -> host picked in the select
@@ -171,9 +174,32 @@ class BudgetService:
         # the broker may have fired our last will meanwhile, making every HA entity unavailable
         self._bus.publish(discovery.STATUS_TOPIC, "online", retain=True)
 
+    def set_dashboard_listener(self, fn: Callable[[], None]) -> None:
+        """fn() runs after the switch "On dashboard" of a kid changed (the dashboard updates at once)."""
+        self._dashboard_listener = fn
+
+    @_locked
+    def dashboard_kids(self) -> list[str]:
+        """The kids whose switch "On dashboard" is on, in the order they became known."""
+        return [k for k in self._kids if self._store.get_setting(k, discovery.DASHBOARD_KEY) == "ON"]
+
+    @_locked
+    def dashboard_kids_off(self) -> list[str]:
+        """The kids whose switch "On dashboard" is off (their kid dashboard goes)."""
+        return [k for k in self._kids if self._store.get_setting(k, discovery.DASHBOARD_KEY) != "ON"]
+
+    def _announce_dashboard(self, kid: str) -> None:
+        if self._store.get_setting(kid, discovery.DASHBOARD_KEY) is None:  # the option only sets the start
+            self._store.set_setting(kid, discovery.DASHBOARD_KEY, "ON" if kid in self._dashboard_first else "OFF")
+        topic, payload = discovery.dashboard_entity(kid)
+        self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        self._bus.publish(discovery.dashboard_topic(kid), self._store.get_setting(kid, discovery.DASHBOARD_KEY),
+                          retain=True)
+
     def _announce(self, kid: str) -> None:
         if kid not in self._kids:
             self._kids.append(kid)
+        self._announce_dashboard(kid)
         if self._store.get_setting(kid, BONUS_SINCE_KEY) is None:
             self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
         for topic, payload in discovery.entities(kid, self._lang):
@@ -772,6 +798,14 @@ class BudgetService:
                 log.warning("ignoring %s %r", key, payload)
                 return
             self._store.set_setting(kid, key, str(max(0, min(discovery.MAX_FREE_MIN, minutes))))
+        elif key == discovery.DASHBOARD_KEY:
+            if payload not in ("ON", "OFF"):
+                log.warning("ignoring %s %r", key, payload)
+                return
+            self._store.set_setting(kid, key, payload)
+            self._bus.publish(discovery.dashboard_topic(kid), payload, retain=True)
+            self._dashboard_listener()
+            return  # the dashboard only: no rev bump, nothing for the agents
         elif key in discovery.WEEK_MODE_KEYS:
             if payload not in discovery.WEEK_MODES:
                 log.warning("ignoring %s %r", key, payload)

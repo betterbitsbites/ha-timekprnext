@@ -48,7 +48,7 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 4. **Arch-based PCs:** the script builds Timekpr-nExT from the AUR as the account that ran `sudo` (never as root), so start it with `sudo` from a normal account, not from a root shell.
 
-5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, add the kid to the add-on option `dashboard_kids` ("Add to dashboard"): the dashboard "Screen time" appears in the sidebar.
+5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, switch on **On dashboard** on the device "Screen time <kid-user> · Parents": the dashboard "Screen time" appears in the sidebar.
 
 6. **Optional, the kid's own access** (asking for more time from their phone): set `kid_dashboard: true` in the add-on options, give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
 
@@ -89,7 +89,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    | Google Family Link | `familylink` | Phone time per kid, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
    | Link port (inside the add-on) | `link_port` | Leave at 8099. To use another port, change the host side under **Network**. |
    | Link address | `link_base_url` | How your devices reach the remote-desktop links, default `http://homeassistant.local:8199`, see [Presence and remote links](#presence-and-remote-links). |
-   | Add to dashboard | `dashboard_kids` | Kids that get a card on the dashboard "Screen time", which the add-on creates and keeps current, see [Dashboard](#dashboard). Empty = no dashboard. |
+   | Start on dashboard | `dashboard_kids` | Kids whose switch **On dashboard** starts on (new kids start off); the switch puts the kid's card on the dashboard "Screen time", see [Dashboard](#dashboard). |
    | Card style | `dashboard_style` | `builtin` (Home Assistant's own cards) or `mushroom` (needs Mushroom from HACS). |
    | Card language | `dashboard_language` | `en` or `de`, for the cards and the texts tk-budget publishes (e.g. "50 min left today"). |
    | Dashboard title | `dashboard_title` | Empty = "Screen time" / "Bildschirmzeit". |
@@ -192,7 +192,7 @@ Worth knowing:
 
 ### Dashboard
 
-**Add to dashboard (recommended).** List kids (their Linux user names) in the add-on option `dashboard_kids` ("Add to dashboard"). tk-budget then creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per listed kid and keeps it current: new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
+**On dashboard (recommended).** Each kid has a switch **On dashboard** on the device "Screen time <kid-user> · Parents". New kids start with it off, so test accounts or siblings stay off the dashboard until you pick them; kids listed in the option `dashboard_kids` ("Start on dashboard") start with it on, after that only the switch counts. tk-budget creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per kid whose switch is on and keeps it current; a switch change updates it at once, and a kid switched off loses its card and its kid dashboard. With every switch off the dashboard stays, without cards. new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
 
 - `dashboard_style`: `builtin` (Home Assistant's own cards) or `mushroom` (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
 - `dashboard_language`: `en` or `de`
@@ -411,7 +411,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
 
-1. In the tk-budget options set `kid_dashboard: true` and list the kid in `dashboard_kids`. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title `<kid-user>-tk-budget`, underscores in the path become `-`) with only the kid's card.
+1. In the tk-budget options set `kid_dashboard: true` and switch on **On dashboard** for the kid. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title `<kid-user>-tk-budget`, underscores in the path become `-`) with only the kid's card.
 2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
 3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
 4. In Access Control create a role "Kid" based on **Read only**.

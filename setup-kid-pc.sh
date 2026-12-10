@@ -1086,7 +1086,7 @@ EOF
     for k in "${KIDS[@]}"; do
         cat <<EOF
   [ ] $k: device "Screen time $k" exists in HA (Settings → Devices)
-  [ ] $k: tk-budget → Configuration → "Add to dashboard" (dashboard_kids): add $k
+  [ ] $k: device "Screen time $k · Parents" → switch "On dashboard" on (the card appears on "Screen time")
   [ ] $k: on the dashboard "Screen time", turn on $k's limits and set the minutes (nothing is limited before)
 EOF
     done

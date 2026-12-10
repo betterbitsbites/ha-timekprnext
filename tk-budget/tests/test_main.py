@@ -155,7 +155,7 @@ def test_config_yaml_dashboard_options_and_translations():
                  "dashboard_style: list(builtin|mushroom)", "dashboard_language: list(en|de)",
                  "dashboard_title: str?"):
         assert line in text
-    assert "name: Add to dashboard" in (root / "translations" / "en.yaml").read_text()
+    assert "name: Start on dashboard" in (root / "translations" / "en.yaml").read_text()
     assert "dashboard_kids:" in (root / "translations" / "de.yaml").read_text()
     assert "websocket-client" in (root / "Dockerfile").read_text()
 
@@ -179,7 +179,7 @@ def test_config_yaml_bonus_options_and_version():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     text = (root / "config.yaml").read_text()
-    assert 'version: "0.21.3"' in text
+    assert 'version: "0.22.0"' in text
     for line in ("parents: []", "kid_dashboard: false", "telegram_config_entry_id: str?", "kid_dashboard: bool",
                  "telegram_id: int"):
         assert line in text, line
@@ -235,3 +235,37 @@ def test_config_yaml_experimental():
         tr = yaml.safe_load((root / "translations" / f"{lang}.yaml").read_text())["configuration"]["experimental"]
         assert tr["name"] and tr["description"]
         assert all(tr["fields"][k]["name"] and tr["fields"][k]["description"] for k in EXPERIMENTAL_KEYS)
+
+
+class DashService:
+    def __init__(self):
+        self.listener = None
+
+    def set_dashboard_listener(self, fn):
+        self.listener = fn
+
+    def dashboard_kids(self):
+        return []
+
+    def dashboard_kids_off(self):
+        return []
+
+
+def test_dashboard_runs_with_no_kid_on_and_follows_the_switch(monkeypatch):
+    from tk_budget import dashboard, main
+    from tk_protocol.bus import InMemoryBus
+    started = []
+    monkeypatch.setattr(dashboard.DashboardRunner, "start", lambda self: started.append(self) or "thread")
+    svc = DashService()
+    opts = {"dashboard_kids": [], "dashboard_style": "builtin", "dashboard_language": "en", "dashboard_title": None}
+    assert main.start_dashboard(opts, {"SUPERVISOR_TOKEN": "t"}, InMemoryBus(), svc) == "thread"
+    assert svc.listener == started[0].trigger
+
+
+def test_dashboard_needs_the_supervisor_token():
+    from tk_budget import main
+    from tk_protocol.bus import InMemoryBus
+    svc = DashService()
+    opts = {"dashboard_kids": ["kid-a"], "dashboard_style": "builtin", "dashboard_language": "en",
+            "dashboard_title": None}
+    assert main.start_dashboard(opts, {}, InMemoryBus(), svc) is None and svc.listener is None

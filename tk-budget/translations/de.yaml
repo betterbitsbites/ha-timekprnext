@@ -12,8 +12,8 @@ configuration:
     name: Link-Adresse
     description: Wie deine Geräte die Aufschalt-Links erreichen, z. B. http://homeassistant.local:8199. Leer = nur Pfad.
   dashboard_kids:
-    name: Zum Dashboard hinzufügen
-    description: 'Kinder (Linux-Benutzernamen, z. B. kid-a), die eine Karte im Dashboard „Bildschirmzeit“ bekommen. Das Add-on legt es an und hält es aktuell; Änderungen von Hand dort werden überschrieben. Leer = kein Dashboard.'
+    name: Anfangs im Dashboard
+    description: 'Jedes Kind hat einen Schalter „On dashboard“ (Gerät „Screen time <kid> · Parents“), der seine Karte ins Dashboard „Bildschirmzeit“ bringt. Das Add-on legt es an und hält es aktuell; Änderungen von Hand dort werden überschrieben. Neue Kinder starten mit Schalter aus, hier genannte Kinder (Linux-Benutzernamen, z. B. kid-a) mit Schalter an. Danach zählt nur der Schalter.'
   dashboard_style:
     name: Kartenstil
     description: builtin = Bordmittel von Home Assistant; mushroom = braucht Mushroom (HACS).

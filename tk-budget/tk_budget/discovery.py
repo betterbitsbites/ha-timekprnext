@@ -155,6 +155,22 @@ _SESSION_BUTTONS = (("end_inactive_sessions", "End inactive sessions", "end_inac
                     ("logout", "Log out everywhere", "logout", "mdi:logout"))
 
 
+DASHBOARD_KEY = "on_dashboard"  # setting and switch: the kid has a card on the add-on's dashboard
+
+
+def dashboard_topic(kid: str) -> str:
+    """Retained ON/OFF of the switch "On dashboard" (not part of the kid's state: agents never see it)."""
+    return f"{topics.PREFIX}/{kid}/{DASHBOARD_KEY}"
+
+
+def dashboard_entity(kid: str) -> tuple[str, dict]:
+    """Switch "On dashboard" on the parents' device: new kids start off, the parents pick them."""
+    p = _base(kid, "switch", DASHBOARD_KEY, "On dashboard", _parents_device(kid))
+    p.update(state_topic=dashboard_topic(kid), command_topic=set_topic(kid, DASHBOARD_KEY),
+             payload_on="ON", payload_off="OFF", icon="mdi:view-dashboard")
+    return _topic("switch", kid, DASHBOARD_KEY), p
+
+
 def session_entities(kid: str) -> list[tuple[str, dict]]:
     """Buttons that end the kid's sessions, on the parents' device (option experimental.end_sessions)."""
     out = []

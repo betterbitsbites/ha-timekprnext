@@ -98,18 +98,27 @@ def _old_kid_url_path(kid: str) -> str:
 
 def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
          title: str | None = None, kid_dashboards: bool = False,
-         features: Mapping[str, bool] | None = None) -> SyncResult:
-    """The parents' dashboard; with kid_dashboards also one template-free dashboard per kid (for ha-rbac)."""
+         features: Mapping[str, bool] | None = None, removed: Iterable[str] = ()) -> SyncResult:
+    """The parents' dashboard; with kid_dashboards also one template-free dashboard per kid (for ha-rbac).
+    Kids in `removed` (switch "On dashboard" off) lose their kid dashboard. Without kids an existing
+    parents' dashboard is kept with no cards, and none is created."""
     if style not in cards.PARENT_STYLES:
         raise ValueError(f"unknown card style {style!r}")
-    if not kids:
-        return SyncResult()
     title = title or TITLES.get(lang, TITLES["en"])
-    registry = call("config/entity_registry/list")
-    config, res = build_config(registry, kids, style, lang, title, features)
     listed = call("lovelace/dashboards/list")
     existing = {d.get("url_path") for d in listed}
-    res.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config)
+    res = SyncResult()
+    for kid in removed:
+        for d in listed:
+            if d.get("url_path") == kid_url_path(kid):
+                call("lovelace/dashboards/delete", dashboard_id=d["id"])
+                res.changed = True
+    if not kids and URL_PATH not in existing:
+        return res
+    registry = call("config/entity_registry/list")
+    config, built = build_config(registry, kids, style, lang, title, features)
+    built.changed = _keep(call, existing, URL_PATH, title, "mdi:monitor-account", config) or res.changed
+    res = built
     if kid_dashboards:
         for kid in res.added:
             card = cards.card(kid, cards.ids_from_registry(kid, registry).get, "kid", lang)
@@ -192,24 +201,27 @@ class HaWebSocket:
 class DashboardKeeper:
     """Runs sync() now and then; logs only when the outcome changes."""
 
-    def __init__(self, kids: list[str], style: str, lang: str, title: str | None,
+    def __init__(self, kids: list[str] | Callable[[], list[str]], style: str, lang: str, title: str | None,
                  connect: Callable[[], Any], kid_dashboards: bool = False,
-                 features: Mapping[str, bool] | None = None) -> None:
-        self._args = (kids, style, lang, title)
+                 features: Mapping[str, bool] | None = None,
+                 removed: Callable[[], list[str]] = lambda: []) -> None:
+        # kids: the kids with the switch "On dashboard" on, read at each run; removed: those switched off
+        self._kids = kids if callable(kids) else (lambda: list(kids))
+        self._removed = removed
+        self._args = (style, lang, title)
         self._kid_dashboards = kid_dashboards
         self._features = dict(features or {})
         self._connect = connect
         self._last: tuple | None = None
 
     def run_once(self, manual: bool = False) -> SyncResult | None:
-        kids, style, lang, title = self._args
-        if not kids:
-            return None
+        style, lang, title = self._args
+        kids = self._kids()
         try:
             ws = self._connect()
             try:
                 res = sync(ws, kids, style, lang, title, kid_dashboards=self._kid_dashboards,
-                           features=self._features)
+                           features=self._features, removed=self._removed())
             finally:
                 ws.close()
         except Exception as e:  # HA down, no permission, network: try again next time
