@@ -411,7 +411,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
 
-1. In the tk-budget options set `kid_dashboard: true` and switch on **On dashboard** for the kid. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title `<kid-user>-tk-budget`, underscores in the path become `-`) with only the kid's card.
+1. In the tk-budget options set `kid_dashboard: true` and switch on **On dashboard** for the kid. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title "Screen time <kid-user>" or "Bildschirmzeit <kid-user>", underscores in the path become `-`) with only the kid's card.
 2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
 3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
 4. In Access Control create a role "Kid" based on **Read only**.

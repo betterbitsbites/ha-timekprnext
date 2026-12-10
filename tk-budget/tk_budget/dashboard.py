@@ -87,8 +87,9 @@ def kid_url_path(kid: str) -> str:
     return f"{kid.replace('_', '-')}-tk-budget"
 
 
-def kid_title(kid: str) -> str:
-    return f"{kid}-tk-budget"
+def kid_title(kid: str, lang: str = "en") -> str:
+    """Sidebar name of the kid's dashboard: "Screen time kid-a" (the path stays /<kid>-tk-budget)."""
+    return cards.T.get(lang, cards.T["en"])["title"].format(kid=kid)
 
 
 def _old_kid_url_path(kid: str) -> str:
@@ -106,7 +107,7 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
         raise ValueError(f"unknown card style {style!r}")
     title = title or TITLES.get(lang, TITLES["en"])
     listed = call("lovelace/dashboards/list")
-    existing = {d.get("url_path") for d in listed}
+    existing = {d.get("url_path"): d for d in listed}
     res = SyncResult()
     for kid in removed:
         for d in listed:
@@ -122,7 +123,7 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
     if kid_dashboards:
         for kid in res.added:
             card = cards.card(kid, cards.ids_from_registry(kid, registry).get, "kid", lang)
-            title = kid_title(kid)
+            title = kid_title(kid, lang)
             kid_config = {"title": title, "views": [{"title": title, "path": "me", "icon": "mdi:account-child",
                                                      "cards": [card]}]}
             res.changed |= _keep(call, existing, kid_url_path(kid), title, "mdi:account-child", kid_config)
@@ -133,9 +134,13 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
     return res
 
 
-def _keep(call: Call, existing: set, url_path: str, title: str, icon: str, config: dict) -> bool:
-    """Create the storage dashboard if missing and save config if it differs; True if anything changed."""
+def _keep(call: Call, existing: Mapping[str, dict], url_path: str, title: str, icon: str, config: dict) -> bool:
+    """Create the storage dashboard if missing (else give it `title` in the sidebar) and save config if it
+    differs; True if anything changed."""
     changed = False
+    if url_path in existing and existing[url_path].get("title") != title:
+        call("lovelace/dashboards/update", dashboard_id=existing[url_path]["id"], title=title)
+        changed = True
     if url_path not in existing:
         call("lovelace/dashboards/create", url_path=url_path, title=title, icon=icon,
              show_in_sidebar=True, require_admin=False)

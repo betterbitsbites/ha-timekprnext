@@ -134,7 +134,7 @@ cards:
     chips:
       - type: template
         icon: mdi:plus
-        content: "15 min"
+        content: PC +15
         tap_action:
           action: perform-action
           perform_action: button.press
@@ -142,7 +142,7 @@ cards:
             entity_id: button.tk_kid_a_adjust_plus_15
       - type: template
         icon: mdi:minus
-        content: "15 min"
+        content: "PC −15"
         tap_action:
           action: perform-action
           perform_action: button.press
@@ -340,6 +340,10 @@ cards:
       - type: custom:mushroom-entity-card
         entity: sensor.tk_kid_a_request
         name: Request
+        visibility:
+          - condition: state
+            entity: sensor.tk_kid_a_request
+            state_not: "none"
       - type: custom:mushroom-number-card
         entity: number.tk_kid_a_direct_minutes
         name: Minutes

@@ -274,8 +274,8 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
           "{% for p in w %}\n"
           "🖥️ **{{ p.host }}** {{ de.get(p.state, p.state) }}{% if p.playing %} · 🎮 {{ p.playing }}{% endif %}\n"
           "{% endfor %}")
-    buttons = [("adjust_plus_15", "+15", "mdi:plus-circle-outline"),
-               ("adjust_minus_15", "−15", "mdi:minus-circle-outline"),
+    buttons = [("adjust_plus_15", "PC +15", "mdi:plus-circle-outline"),
+               ("adjust_minus_15", "PC −15", "mdi:minus-circle-outline"),
                ("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
                ("play_minus_15", f"{t['play']} −15", "mdi:gamepad-variant-outline")]
     settings: list = [_section(t["group_pc"]),
@@ -316,7 +316,7 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
          "entities": settings},
         {"type": "entities", "title": t["bonus"], "show_header_toggle": False, "entities": [
             {"entity": e("bonus"), "name": t["bonus"]},
-            {"entity": e("request"), "name": t["request"]},
+            _row_if(e("request"), _no_request(t), e("request"), t["request"], negate=True),
             {"entity": e("direct_minutes"), "name": t["minutes"]},
             {"entity": e("direct_reason"), "name": t["reason"]},
             {"type": "buttons", "entities": [
@@ -327,6 +327,12 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                 {"entity": e("bonus_revoke"), "name": t["revoke"], "icon": "mdi:undo-variant",
                  "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]}]},
         _bookings_md(e, t)]}
+
+
+def _no_request(t: dict) -> str:
+    """The state of the sensor "Request" while there is none (tk-budget's text in the card language)."""
+    from . import bonus
+    return bonus.text(t["lang"], "none")
 
 
 def _section(label: str) -> dict:
@@ -369,7 +375,7 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
                        "{% elif rest | int(0) < 15 %}amber{% else %}green{% endif %}"),
         "multiline_secondary": True,
         "tap_action": {"action": "more-info", "entity": rest}}
-    play_chips = [("adjust_plus_15", "mdi:plus", "15 min"), ("adjust_minus_15", "mdi:minus", "15 min"),
+    play_chips = [("adjust_plus_15", "mdi:plus", "PC +15"), ("adjust_minus_15", "mdi:minus", "PC −15"),
                   ("play_plus_15", "mdi:gamepad-variant", "+15"),
                   ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
     # settings in groups; every card fills its grid cell, so a switch is as tall as its number
@@ -416,7 +422,8 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "grid", "columns": 2, "square": False, "cards": [
             {"type": "custom:mushroom-entity-card", "entity": e("bonus"), "name": t["bonus"],
              "icon_color": "green"},
-            {"type": "custom:mushroom-entity-card", "entity": e("request"), "name": t["request"]},
+            {"type": "custom:mushroom-entity-card", "entity": e("request"), "name": t["request"],
+             "visibility": [_state(e("request"), _no_request(t), "state_not")]},
             _number(e("direct_minutes"), t["minutes"], "mdi:piggy-bank-outline"),
             {"type": "custom:mushroom-entity-card", "entity": e("direct_reason"), "name": t["reason"]},
             {"type": "custom:mushroom-entity-card", "entity": e("bonus_book"), "name": t["book"],
@@ -472,7 +479,8 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
          "state_content": "state", "visibility": [_state(e("limited_by"), t["unlimited"])]},
         {"type": "grid", "columns": 2, "square": False, "cards": grid},
         _tiles(e, t),
-        {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave"},
+        {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave",
+         "visibility": [_state(e("request"), _no_request(t), "state_not")]},
         {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
             {"entity": e("request_kind"), "name": t["kind"]},
             # unlocking the day needs neither hours nor a reason: hide both while it is picked
@@ -480,8 +488,9 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
             _row_if(e("request_kind"), unlock, e("request_reason"), t["reason"], negate=True),
             {"type": "button", "entity": e("request_send"), "name": t["send"], "icon": "mdi:send",
              "action_name": t["send"], "tap_action": _press(e("request_send"))},
-            {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",
-             "action_name": t["withdraw"], "tap_action": _press(e("request_withdraw"))}]}]}
+            {"type": "conditional", "conditions": [_state(e("request"), _no_request(t), "state_not")],
+             "row": {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",
+                     "action_name": t["withdraw"], "tap_action": _press(e("request_withdraw"))}}]}]}
 
 
 def _mode(entity: str, name: str, icon: str, t: dict) -> dict:

@@ -473,3 +473,40 @@ def test_builtin_settings_in_sections(lang):
     settings = next(x for x in c["cards"] if x.get("title") == t["settings"])
     labels = [r["label"] for r in settings["entities"] if r.get("type") == "section"]
     assert labels == [t["group_pc"], t["group_play"], t["group_unlock"], t["time_up_action"]]
+
+
+def _walk(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _walk(v)
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_adjust_buttons_say_pc(lang):
+    _, c = build("builtin", lang, False)
+    names = [x.get("name") for x in _walk(c) if x.get("type") == "button" and "icon_height" in x]
+    assert names[:2] == ["PC +15", "PC −15"]
+    _, m = build("mushroom", lang, False)
+    contents = [x.get("content") for x in _walk(m) if x.get("type") == "template" and "tap_action" in x]
+    assert contents[:2] == ["PC +15", "PC −15"]
+
+
+@pytest.mark.parametrize("style", cards.STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_request_shows_only_while_there_is_one(style, lang):
+    from tk_budget import bonus
+    ids, c = build(style, lang, False)
+    none = {"condition": "state", "entity": ids["request"], "state_not": bonus.text(lang, "none")}
+    hidden = set()
+    for x in _walk(c):
+        conds = x.get("visibility", []) + x.get("conditions", [])
+        if none in conds:
+            inner = x.get("row") or x.get("card") or x
+            hidden.add(inner.get("entity"))
+    assert ids["request"] in hidden
+    if style == "kid":
+        assert ids["request_withdraw"] in hidden

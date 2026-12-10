@@ -8,6 +8,8 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 **Clearer cards.** Every bar says what its number is ("Week · min left") and has its own icon (calendar, hourglass, gamepad) instead of the same percent sign. The built-in parents' card groups its settings like the Mushroom one: PC time, Playtime, Day unlock, When time is up. The kid's card says the PC time left once (the status line; the tile "Left today" is gone) and drops the unlabelled "used today" numbers from its header, which read like a second, different rest. The option text of "Remote connect links" now names RustDesk.
 
+The buttons for the total time read **PC +15** / **PC −15** (next to Play +15 / −15). The request row (and on the kid's card the button **Withdraw**) shows only while there is a request. The kid's own dashboard is called "Screen time <kid>" / "Bildschirmzeit <kid>" in the sidebar instead of `<kid>-tk-budget`; its address `/<kid>-tk-budget` stays, so ha-rbac roles keep working. The add-on options start with the dashboard, Telegram and Family Link options; database, link port and broker come last.
+
 ## Add-on 0.21.3 and tk-agent 0.7.1
 
 Screenshots now also work on Plasma where logind names the desktop `plasma` instead of `KDE` (seen on CachyOS with Plasma on Wayland, where the screenshot ended in "unsupported_desktop"). Where the login manager names no desktop at all, the agent now recognises it by the kid's compositor process (`kwin_wayland` or `kwin_x11` for Plasma, `sway`, `Hyprland`, ...). Update the agent on such PCs (run `setup-kid-pc.sh` again).

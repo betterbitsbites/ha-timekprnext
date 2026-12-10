@@ -128,7 +128,7 @@ cards:
     square: false
     cards:
       - type: button
-        name: "+15"
+        name: PC +15
         icon: mdi:plus-circle-outline
         icon_height: "28px"
         tap_action:
@@ -137,7 +137,7 @@ cards:
           target:
             entity_id: button.tk_kid_a_adjust_plus_15
       - type: button
-        name: "−15"
+        name: "PC −15"
         icon: mdi:minus-circle-outline
         icon_height: "28px"
         tap_action:
@@ -260,8 +260,14 @@ cards:
     entities:
       - entity: sensor.tk_kid_a_bonus
         name: Playtime reserve
-      - entity: sensor.tk_kid_a_request
-        name: Request
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.tk_kid_a_request
+            state_not: "none"
+        row:
+          entity: sensor.tk_kid_a_request
+          name: Request
       - entity: number.tk_kid_a_direct_minutes
         name: Minutes
       - entity: text.tk_kid_a_direct_reason

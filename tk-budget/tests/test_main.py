@@ -276,3 +276,13 @@ def test_remote_option_text_names_rustdesk():
     root = Path(__file__).resolve().parents[1]
     for lang in ("en", "de"):
         assert "RustDesk" in (root / "translations" / f"{lang}.yaml").read_text()
+
+
+def test_config_options_start_with_what_parents_change():
+    from pathlib import Path
+    import yaml
+    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text())
+    keys = list(cfg["schema"])
+    assert keys[:3] == ["dashboard_kids", "dashboard_style", "dashboard_language"]
+    assert keys[-6:] == ["db_path", "link_port", "broker_host", "broker_port", "broker_user", "broker_password"]
+    assert list(cfg["options"])[0] == "dashboard_kids"

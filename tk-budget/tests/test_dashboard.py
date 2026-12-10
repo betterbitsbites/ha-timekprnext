@@ -29,6 +29,10 @@ class FakeHa:
         if type_ == "lovelace/dashboards/create":
             self.dashboards[kw["url_path"]] = kw
             return kw
+        if type_ == "lovelace/dashboards/update":
+            url = kw.pop("dashboard_id").removeprefix("id-")
+            self.dashboards[url].update(kw)
+            return self.dashboards[url]
         if type_ == "lovelace/dashboards/delete":
             url = kw["dashboard_id"].removeprefix("id-")
             del self.dashboards[url]
@@ -263,7 +267,7 @@ def test_kid_dashboard_created_and_template_free():
     res = dashboard.sync(ha, ["kid_a", "kid-b"], lang="de", kid_dashboards=True)
     assert res.added == ["kid_a"] and res.missing == ["kid-b"]
     d = ha.dashboards["kid-a-tk-budget"]
-    assert d["title"] == "kid_a-tk-budget" and d["icon"] == "mdi:account-child" and d["require_admin"] is False
+    assert d["title"] == "Bildschirmzeit kid_a" and d["icon"] == "mdi:account-child" and d["require_admin"] is False
     assert "kid-b-tk-budget" not in ha.dashboards
     view_cards = ha.configs["kid-a-tk-budget"]["views"][0]["cards"]
     assert len(view_cards) == 1 and view_cards[0] == cards.card(
@@ -346,3 +350,10 @@ def test_keeper_reads_the_kids_at_each_run():
     on[0] = []
     k.run_once()  # every switch off: the dashboard stays, without cards
     assert [c for c in ha.configs[dashboard.URL_PATH]["views"][0]["cards"] if c["type"] != "markdown"] == []
+
+
+def test_kid_dashboard_has_a_friendly_title_and_keeps_it_current():
+    ha = FakeHa(kids=("kid_a",))
+    ha.dashboards["kid-a-tk-budget"] = {"url_path": "kid-a-tk-budget", "title": "kid_a-tk-budget"}
+    dashboard.sync(ha, ["kid_a"], kid_dashboards=True, lang="de")
+    assert ha.dashboards["kid-a-tk-budget"]["title"] == "Bildschirmzeit kid_a"
