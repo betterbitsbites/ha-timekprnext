@@ -36,7 +36,7 @@ def test_card_uses_only_existing_entities(style, lang, phone):
     ids, c = build(style, lang, phone)
     used = {m for s in strings(c) for m in ENTITY_RE.findall(s)} - {"button.press", "select.select_next"}
     assert used <= set(ids.values())
-    assert ("sensor.tk_kid_a_phone_today" in used) == (phone and style in ("mushroom", "kid"))
+    assert ("sensor.tk_kid_a_phone_today" in used) == (phone and style == "mushroom")
     assert ("sensor.tk_kid_a_combined_left_pct" in used) == phone
 
 
@@ -142,7 +142,7 @@ def test_kid_card_controls_only_kid_controls():
     rows = [r for x in c["cards"] if x.get("type") == "entities" for r in x["entities"]]
     assert {r.get("row", r)["entity"] for r in rows} <= allowed
     tiles = {x.get("entity") for x in strings_cards(c) if x.get("type") == "tile"}
-    assert {ids[o] for o in ("remaining_total", "remaining_play", "bonus", "learn_today", "request")} <= tiles
+    assert {ids[o] for o in ("remaining_play", "bonus", "learn_today", "request")} <= tiles
     assert all(x.get("tap_action", {"action": "more-info"})["action"] in ("more-info", "none")
                for x in strings_cards(c) if x.get("type") == "tile")
 
@@ -208,7 +208,7 @@ def test_example_files_are_current(style, lang):
 
 
 @pytest.mark.parametrize("lang", cards.LANGS)
-@pytest.mark.parametrize("obj", ["remaining_total", "remaining_play"])
+@pytest.mark.parametrize("obj", ["remaining_play"])
 @pytest.mark.parametrize("state", ["82", "0", "unknown", "unavailable"])
 def test_kid_card_limit_tiles_always_show_a_block(lang, obj, state):
     """With or without a limit on, each limit keeps exactly one visible tile in the grid."""
@@ -240,8 +240,7 @@ def test_kid_card_shows_usage_presence_and_bars(lang):
     head = c["cards"][0]
     assert head["type"] == "heading"
     badges = [b["entity"] for b in head["badges"]]
-    for obj in ("total_today", "phone_today", "play_today"):
-        assert ids[obj] in badges
+    assert badges == [ids["applying"], ids["playing"]]  # no unlabelled "used today" numbers
     nowhere = next(x for x in c["cards"] if x.get("heading") == t["nowhere"])
     assert nowhere["heading_style"] == "subtitle"
     assert nowhere["visibility"] == [{"condition": "state", "entity": ids["presence"], "state": "not logged in"}]
@@ -444,3 +443,33 @@ def test_experimental_card_without_session_entities_omits_buttons():
 def test_experimental_example_files_are_current(style, lang):
     c = cards.experimental_card("kid-a", cards.default_ids("kid-a").get, style, lang, ALL_ON)
     assert (EXAMPLES / f"experimental-{style}-{lang}.yaml").read_text() == cards.to_yaml(c)
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_kid_card_says_left_today_once(lang):
+    ids, c = build("kid", lang, True)
+    grid = next(x for x in c["cards"] if x.get("type") == "grid")
+    assert all(x.get("entity") != ids["remaining_total"] for x in grid["cards"])
+
+
+@pytest.mark.parametrize("style", cards.STYLES)
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_bars_say_what_they_count(style, lang):
+    ids, c = build(style, lang, True)
+    t = cards.T[lang]
+    tiles = [x["card"] for g in c["cards"] if g.get("type") == "grid"
+             for x in g["cards"] if x.get("type") == "conditional"]
+    icons = {"week_left_pct": "mdi:calendar-week", "today_left_pct": "mdi:timer-sand",
+             "combined_left_pct": "mdi:cellphone-link", "play_week_left_pct": "mdi:gamepad-variant",
+             "play_today_left_pct": "mdi:gamepad-variant-outline"}
+    assert [x["icon"] for x in tiles] == [icons[o] for o in icons]
+    assert all(x["name"].endswith(t["min_left"]) for x in tiles)
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_builtin_settings_in_sections(lang):
+    ids, c = build("builtin", lang, True)
+    t = cards.T[lang]
+    settings = next(x for x in c["cards"] if x.get("title") == t["settings"])
+    labels = [r["label"] for r in settings["entities"] if r.get("type") == "section"]
+    assert labels == [t["group_pc"], t["group_play"], t["group_unlock"], t["time_up_action"]]

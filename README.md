@@ -204,7 +204,7 @@ To rewrite the dashboard at once, press the button **Update dashboard** (`button
 
 **Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, the kid's own card `kid-en.yaml`, `kid-de.yaml`, and the card for the experimental features with every switch on, `experimental-builtin-en.yaml` etc. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
-What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on (weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions).
+What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on, each named with what its number counts ("Week · min left", icon per limit; weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions; the built-in card groups them the same way). The kid's card says the PC time left once, in its status line, and has no unlabelled "used today" numbers in its header.
 
 ### Limits
 
@@ -374,7 +374,7 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 
 | Switch | Key | What it does |
 |---|---|---|
-| Remote connect links | `remote_connect` | A link per PC to open the kid's desktop (RDP/VNC), see [Presence and remote links](#presence-and-remote-links). |
+| Remote connect links | `remote_connect` | A link per PC to open the kid's desktop (RustDesk while it runs there, else RDP/VNC), see [Presence and remote links](#presence-and-remote-links). |
 | End sessions | `end_sessions` | Buttons "End inactive sessions" and "Log out everywhere", see [Sessions](#sessions). |
 | Screenshot on demand | `screenshot` | One picture of the kid's screen per button press, see [Screenshots](#screenshots). Needs tk-agent 0.6.0 on the PC. |
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |

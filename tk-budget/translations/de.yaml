@@ -38,7 +38,7 @@ configuration:
     fields:
       remote_connect:
         name: Aufschalt-Links
-        description: Links, um den Desktop des Kindes aus der Ferne zu öffnen (RDP/VNC, auf dem PC in /etc/tk-agent.conf eingerichtet).
+        description: 'Links, um den Desktop des Kindes aus der Ferne zu öffnen: RustDesk, solange es auf dem PC läuft, sonst RDP (Wayland) oder VNC (X11). Einrichten mit setup-kid-pc.sh --remote.'
       end_sessions:
         name: Sitzungen beenden
         description: Knöpfe „Inaktive beenden“ und „Überall abmelden“. Abmelden verwirft ungespeicherte Arbeit.

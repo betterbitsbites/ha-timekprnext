@@ -269,3 +269,10 @@ def test_dashboard_needs_the_supervisor_token():
     opts = {"dashboard_kids": ["kid-a"], "dashboard_style": "builtin", "dashboard_language": "en",
             "dashboard_title": None}
     assert main.start_dashboard(opts, {}, InMemoryBus(), svc) is None and svc.listener is None
+
+
+def test_remote_option_text_names_rustdesk():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for lang in ("en", "de"):
+        assert "RustDesk" in (root / "translations" / f"{lang}.yaml").read_text()

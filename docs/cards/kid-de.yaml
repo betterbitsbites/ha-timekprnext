@@ -19,15 +19,6 @@ cards:
           - condition: state
             entity: sensor.tk_kid_a_playing
             state_not: "none"
-      - type: entity
-        entity: sensor.tk_kid_a_total_today
-        icon: mdi:monitor
-      - type: entity
-        entity: sensor.tk_kid_a_phone_today
-        icon: mdi:cellphone
-      - type: entity
-        entity: sensor.tk_kid_a_play_today
-        icon: mdi:gamepad-variant
   - type: heading
     heading: nirgends angemeldet
     heading_style: subtitle
@@ -68,23 +59,6 @@ cards:
     square: false
     cards:
       - type: tile
-        entity: sensor.tk_kid_a_remaining_total
-        name: "Heute übrig"
-        icon: mdi:timer-sand
-        visibility:
-          - condition: state
-            entity: sensor.tk_kid_a_remaining_total
-            state_not: unknown
-      - type: tile
-        entity: sensor.tk_kid_a_remaining_total
-        name: "Heute übrig · unbegrenzt"
-        icon: mdi:timer-sand
-        hide_state: true
-        visibility:
-          - condition: state
-            entity: sensor.tk_kid_a_remaining_total
-            state: unknown
-      - type: tile
         entity: sensor.tk_kid_a_remaining_play
         name: "Playtime übrig"
         icon: mdi:gamepad-variant
@@ -121,7 +95,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_week_left_pct
-          name: Woche
+          name: "Woche · min übrig"
+          icon: mdi:calendar-week
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -135,7 +110,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_today_left_pct
-          name: Heute
+          name: "Heute · min übrig"
+          icon: mdi:timer-sand
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -149,7 +125,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_combined_left_pct
-          name: PC + Handy
+          name: "PC + Handy · min übrig"
+          icon: mdi:cellphone-link
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -163,7 +140,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_week_left_pct
-          name: Playtime Woche
+          name: "Playtime Woche · min übrig"
+          icon: mdi:gamepad-variant
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -177,7 +155,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_today_left_pct
-          name: Playtime heute
+          name: "Playtime heute · min übrig"
+          icon: mdi:gamepad-variant-outline
           state_content: remaining_min
           features:
             - type: bar-gauge

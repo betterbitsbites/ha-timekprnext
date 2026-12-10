@@ -56,7 +56,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_week_left_pct
-          name: Week
+          name: "Week · min left"
+          icon: mdi:calendar-week
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -70,7 +71,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_today_left_pct
-          name: Today
+          name: "Today · min left"
+          icon: mdi:timer-sand
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -84,7 +86,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_combined_left_pct
-          name: PC + phone
+          name: "PC + phone · min left"
+          icon: mdi:cellphone-link
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -98,7 +101,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_week_left_pct
-          name: Play week
+          name: "Play week · min left"
+          icon: mdi:gamepad-variant
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -112,7 +116,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_today_left_pct
-          name: Play today
+          name: "Play today · min left"
+          icon: mdi:gamepad-variant-outline
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -163,6 +168,8 @@ cards:
     state_color: true
     show_header_toggle: false
     entities:
+      - type: section
+        label: PC time
       - entity: select.tk_kid_a_week_mode
         name: Weekly limit
       - type: conditional
@@ -193,6 +200,8 @@ cards:
         row:
           entity: number.tk_kid_a_daily_combined_limit
           name: Minutes per day (PC + phone)
+      - type: section
+        label: Playtime
       - entity: select.tk_kid_a_play_week_mode
         name: Weekly play
       - type: conditional
@@ -213,6 +222,8 @@ cards:
         row:
           entity: number.tk_kid_a_daily_play_limit
           name: Play minutes per day
+      - type: section
+        label: Day unlock
       - entity: switch.tk_kid_a_day_unlock
         name: Day unlock needed
       - type: conditional
@@ -239,6 +250,8 @@ cards:
             perform_action: button.press
             target:
               entity_id: button.tk_kid_a_unlock_day
+      - type: section
+        label: When time is up
       - entity: select.tk_kid_a_time_up_action
         name: When time is up
   - type: entities

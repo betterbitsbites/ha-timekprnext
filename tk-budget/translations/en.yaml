@@ -38,7 +38,7 @@ configuration:
     fields:
       remote_connect:
         name: Remote connect links
-        description: Links to open the kid's desktop remotely (RDP/VNC, set up on the PC in /etc/tk-agent.conf).
+        description: 'Links to open the kid''s desktop remotely: RustDesk while it runs on the PC, else RDP (Wayland) or VNC (X11). Set up with setup-kid-pc.sh --remote.'
       end_sessions:
         name: End sessions
         description: Buttons "End inactive" and "Log out everywhere". Logging out loses unsaved work.

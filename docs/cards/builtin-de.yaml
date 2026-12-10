@@ -56,7 +56,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_week_left_pct
-          name: Woche
+          name: "Woche · min übrig"
+          icon: mdi:calendar-week
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -70,7 +71,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_today_left_pct
-          name: Heute
+          name: "Heute · min übrig"
+          icon: mdi:timer-sand
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -84,7 +86,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_combined_left_pct
-          name: PC + Handy
+          name: "PC + Handy · min übrig"
+          icon: mdi:cellphone-link
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -98,7 +101,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_week_left_pct
-          name: Playtime Woche
+          name: "Playtime Woche · min übrig"
+          icon: mdi:gamepad-variant
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -112,7 +116,8 @@ cards:
         card:
           type: tile
           entity: sensor.tk_kid_a_play_today_left_pct
-          name: Playtime heute
+          name: "Playtime heute · min übrig"
+          icon: mdi:gamepad-variant-outline
           state_content: remaining_min
           features:
             - type: bar-gauge
@@ -163,6 +168,8 @@ cards:
     state_color: true
     show_header_toggle: false
     entities:
+      - type: section
+        label: PC-Zeit
       - entity: select.tk_kid_a_week_mode
         name: Wochenlimit
       - type: conditional
@@ -193,6 +200,8 @@ cards:
         row:
           entity: number.tk_kid_a_daily_combined_limit
           name: Minuten pro Tag (PC + Handy)
+      - type: section
+        label: Playtime
       - entity: select.tk_kid_a_play_week_mode
         name: Playtime Woche
       - type: conditional
@@ -213,6 +222,8 @@ cards:
         row:
           entity: number.tk_kid_a_daily_play_limit
           name: Playtime-Minuten pro Tag
+      - type: section
+        label: Tagesfreigabe
       - entity: switch.tk_kid_a_day_unlock
         name: "Tagesfreigabe nötig"
       - type: conditional
@@ -239,6 +250,8 @@ cards:
             perform_action: button.press
             target:
               entity_id: button.tk_kid_a_unlock_day
+      - type: section
+        label: Bei Zeitende
       - entity: select.tk_kid_a_time_up_action
         name: Bei Zeitende
   - type: entities

@@ -32,6 +32,7 @@ T = {
         "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
+        "min_left": "min left",
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
         "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
         "exp_title": "Experimental · {kid}", "no_link": "No remote link right now",
@@ -66,6 +67,7 @@ T = {
         "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
+        "min_left": "min übrig",
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
         "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
         "exp_title": "Experimentell · {kid}", "no_link": "Gerade kein Aufschalt-Link",
@@ -213,17 +215,20 @@ def _state(entity: str, state: str, key: str = "state") -> dict:
 
 def _tiles(e: _Ids, t: dict) -> dict:
     """Bars for the limits that are on (weekly ones also hidden while paused for this week)."""
-    rows = [("week_left_pct", t["week"], _state(e("week_mode"), "on")),
-            ("today_left_pct", t["today"], _state(e("daily_limit_active"), "on"))]
+    rows = [("week_left_pct", t["week"], "mdi:calendar-week", _state(e("week_mode"), "on")),
+            ("today_left_pct", t["today"], "mdi:timer-sand", _state(e("daily_limit_active"), "on"))]
     if e.has("combined_left_pct"):
-        rows.append(("combined_left_pct", t["combined"], _state(e("combined_limit_active"), "on")))
-    rows += [("play_week_left_pct", t["play_week"], _state(e("play_week_mode"), "on")),
-             ("play_today_left_pct", t["play_today"], _state(e("daily_play_active"), "on"))]
+        rows.append(("combined_left_pct", t["combined"], "mdi:cellphone-link",
+                     _state(e("combined_limit_active"), "on")))
+    rows += [("play_week_left_pct", t["play_week"], "mdi:gamepad-variant", _state(e("play_week_mode"), "on")),
+             ("play_today_left_pct", t["play_today"], "mdi:gamepad-variant-outline",
+              _state(e("daily_play_active"), "on"))]
+    # the tile shows the attribute remaining_min without a unit: the name says what the number is
     return {"type": "grid", "columns": 2, "square": False, "cards": [
         {"type": "conditional", "conditions": [cond],
-         "card": {"type": "tile", "entity": e(obj), "name": name, "state_content": "remaining_min",
-                  "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
-        for obj, name, cond in rows]}
+         "card": {"type": "tile", "entity": e(obj), "name": f"{name} · {t['min_left']}", "icon": icon,
+                  "state_content": "remaining_min", "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
+        for obj, name, icon, cond in rows]}
 
 
 def _bookings_md(e: _Ids, t: dict) -> dict:
@@ -273,7 +278,8 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                ("adjust_minus_15", "−15", "mdi:minus-circle-outline"),
                ("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
                ("play_minus_15", f"{t['play']} −15", "mdi:gamepad-variant-outline")]
-    settings: list = [{"entity": e("week_mode"), "name": t["weekly_limit"]},
+    settings: list = [_section(t["group_pc"]),
+                      {"entity": e("week_mode"), "name": t["weekly_limit"]},
                       _row_if(e("week_mode"), "off", e("weekly_total_budget"), t["min_per_week"], negate=True),
                       {"entity": e("daily_limit_active"), "name": t["daily_limit"]},
                       _row_if(e("daily_limit_active"), "on", e("daily_total_limit"), t["min_per_day"])]
@@ -281,16 +287,19 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
         settings += [{"entity": e("combined_limit_active"), "name": t["combined"]},
                      _row_if(e("combined_limit_active"), "on", e("daily_combined_limit"),
                              t["min_per_day_combined"])]
-    settings += [{"entity": e("play_week_mode"), "name": t["weekly_play"]},
+    settings += [_section(t["group_play"]),
+                 {"entity": e("play_week_mode"), "name": t["weekly_play"]},
                  _row_if(e("play_week_mode"), "off", e("weekly_play_budget"), t["play_min_week"], negate=True),
                  {"entity": e("daily_play_active"), "name": t["daily_play"]},
                  _row_if(e("daily_play_active"), "on", e("daily_play_limit"), t["play_min_day"]),
+                 _section(t["group_unlock"]),
                  {"entity": e("day_unlock"), "name": t["day_unlock_needed"]},
                  _row_if(e("day_unlock"), "on", e("day_unlock_free_min"), t["free_min"]),
                  {"type": "conditional", "conditions": [_state(e("day_locked"), "on")],
                   "row": {"type": "button", "entity": e("unlock_day"), "name": t["unlock_day"],
                           "icon": "mdi:lock-open-variant", "action_name": t["unlock_day"],
                           "tap_action": _press(e("unlock_day"))}},
+                 _section(t["time_up_action"]),
                  {"entity": e("time_up_action"), "name": t["time_up_action"]}]
     return {"type": "vertical-stack", "cards": [
         {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account", "badges": [
@@ -318,6 +327,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                 {"entity": e("bonus_revoke"), "name": t["revoke"], "icon": "mdi:undo-variant",
                  "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]}]},
         _bookings_md(e, t)]}
+
+
+def _section(label: str) -> dict:
+    return {"type": "section", "label": label}
 
 
 def _row_if(cond_entity: str, state: str, entity: str, name: str, negate: bool = False) -> dict:
@@ -425,8 +438,8 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
     the only controls are discovery.KID_CONTROLS."""
     from . import discovery
     unlock = discovery.REQUEST_KIND_LABELS[t["lang"]]["unlock"]
-    tiles = [("remaining_total", t["left_today_short"], "mdi:timer-sand", True),
-             ("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
+    # PC time left is in the status line below; a tile would say it a second time
+    tiles = [("remaining_play", t["play_left"], "mdi:gamepad-variant", True),
              ("bonus", t["bonus"], "mdi:piggy-bank", False),
              ("learn_today", t["learn_today"], "mdi:monitor", False)]
     grid = []
@@ -439,15 +452,11 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
                     "icon": icon, "hide_state": True, "visibility": [_state(e(obj), "unknown")]}
         grid.append(tile)
     presence = e("presence")
-    used = [("total_today", "mdi:monitor")]
-    if e.has("phone_today"):
-        used.append(("phone_today", "mdi:cellphone"))
-    used.append(("play_today", "mdi:gamepad-variant"))
+    # no used-today numbers here: unlabelled next to "min left" they read like a second, other rest
     badges = [{"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
                "visibility": [_state(e("applying"), "on")]},
               {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square",
                "visibility": [_state(e("playing"), "none", "state_not")]}]
-    badges += [{"type": "entity", "entity": e(obj), "icon": icon} for obj, icon in used]
     return {"type": "vertical-stack", "cards": [
         {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account",
          "badges": badges},
