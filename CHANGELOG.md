@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.3: setup-kid-pc.sh, RustDesk
+
+The add-on and the agent have no changes; the add-on version only follows the release.
+
+When run again with RustDesk, `setup-kid-pc.sh` now:
+
+- Replaces a RustDesk older than 1.5.4 with the pinned release (1.5.5). Older versions show no screen without someone at the PC. Its settings and password stay.
+- Keeps "RustDesk password" open in the checklist after a fresh install without a password, with the command to set it.
+- Says which port to open (21118/tcp) if neither firewalld nor ufw is active.
+- On Debian and Ubuntu, updates the package lists before it installs the RustDesk package.
+
 ## Add-on 0.22.2 and tk-agent 0.7.3
 
 **Agent versions in Home Assistant.** The device "Screen time <kid> · Parents" has a sensor **Agent versions** (under Diagnostic). It lists each of the kid's PCs with its tk-agent version, e.g. `pc1 0.7.3 · pc2 before 0.7.3`. Agents publish their version from 0.7.3 on, so older ones show as "before 0.7.3". The agent's start line in the journal also names its version: `tk-agent 0.7.3 on pc1 running for all timekpr users`. Update the agent on every PC (run `setup-kid-pc.sh` again).

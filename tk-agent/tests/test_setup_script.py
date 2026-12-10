@@ -756,13 +756,14 @@ PKG_SHA = hashlib.sha256(PKG_BYTES.encode()).hexdigest()
 
 
 def rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", family="debian", direct="Y", sha=PKG_SHA,
-       unit=True, password_says="Done!", **kw):
+       unit=True, password_says="Done!", version="1.5.5", **kw):
     for name in ("apt-get", "dnf", "pacman", "systemctl", "modprobe", "sleep"):
         stub(tmp_path, name)
     stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
     stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; '
                                f'[[ "$1" == --password ]] && echo "{password_says}"; '
-                               f'[[ "$1" == --get-id ]] && echo 123456789; true')
+                               f'[[ "$1" == --get-id ]] && echo 123456789; '
+                               f'[[ "$1" == --version ]] && echo {version}; true')
     if unit:
         (tmp_path / "root/etc/systemd/system").mkdir(parents=True, exist_ok=True)
         (tmp_path / "root/etc/systemd/system/rustdesk.service").write_text("[Service]\n")
@@ -889,6 +890,46 @@ def test_rustdesk_rerun_keeps_package_and_password(tmp_path):
     assert not [c for c in log if "--password" in c]
     assert not [c for c in log if c.startswith(("curl", "apt-get install"))]
     assert "rustdesk --option allow-drm-capture Y" in log
+
+
+def installed_rustdesk(tmp_path):
+    (tmp_path / "root/usr/share/rustdesk").mkdir(parents=True)
+    (tmp_path / "root/usr/share/rustdesk/rustdesk").touch()
+
+
+def test_rustdesk_rerun_updates_a_version_before_drm_capture(tmp_path):
+    """Before 1.5.4 RustDesk has no DRM capture: the pinned release replaces it."""
+    installed_rustdesk(tmp_path)
+    p = rd(tmp_path, version="1.5.3", stdin="\n")
+    assert "apt-get install -y ./rustdesk-1.5.5-x86_64.deb" in calls(tmp_path)
+    assert "RustDesk 1.5.3 is installed" in p.stdout and "rd=1" in p.stdout
+
+
+@pytest.mark.parametrize("version", ["1.5.4", "1.6.0", ""])
+def test_rustdesk_rerun_keeps_1_5_4_or_later_and_an_unknown_version(tmp_path, version):
+    installed_rustdesk(tmp_path)
+    rd(tmp_path, version=version, stdin="\n")
+    assert not [c for c in calls(tmp_path) if c.startswith(("curl", "apt-get install"))]
+
+
+def test_rustdesk_without_password_stays_open_in_the_checklist(tmp_path):
+    p = rd(tmp_path, code="YES=1; REMOTE=yes; RUSTDESK=yes; set_up_remote; KIDS=(kid-a); summary")
+    summ = p.stdout.split("Summary")[1]
+    assert "[ ] RustDesk password: sudo rustdesk --password '<new-password>'" in summ
+    p = rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote; KIDS=(kid-a); summary",
+           env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "[ ] RustDesk password" not in p.stdout
+
+
+def test_rustdesk_without_known_firewall_names_the_port(tmp_path):
+    p = rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    assert "neither firewalld nor ufw is active" in p.stdout and "21118/tcp" in p.stdout
+
+
+def test_rustdesk_debian_updates_the_package_lists_first(tmp_path):
+    rd(tmp_path, env={"TK_RUSTDESK_PASSWORD": "rdpw1234"})
+    log = calls(tmp_path)
+    assert log.index("apt-get update -q") < log.index("apt-get install -y ./rustdesk-1.5.5-x86_64.deb")
 
 
 def test_rustdesk_password_warns_and_shows_the_change_command(tmp_path):

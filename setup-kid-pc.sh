@@ -31,6 +31,7 @@ REMOTE_DONE=0
 REMOTE_KRDP=0
 RUSTDESK=ask
 RUSTDESK_DONE=0
+RUSTDESK_NO_PW=0  # RustDesk set up without a password: stays open in the checklist
 RUSTDESK_ID=""
 BROKER=""
 PORT=""
@@ -875,6 +876,9 @@ RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045
 RUSTDESK_PORT=21118
 RUSTDESK_PW_CMD="sudo rustdesk --password '<new-password>'"
 
+# version_lt A B: true if version A is older than B
+version_lt() { [[ "$1" != "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]]; }
+
 pkg_tool() { case "$FAMILY" in debian) echo apt-get ;; fedora) echo dnf ;; arch) echo pacman ;; esac; }
 rustdesk_file() { local v="RUSTDESK_FILE_$FAMILY"; printf '%s' "${!v:-}"; }
 rustdesk_url() {
@@ -917,7 +921,7 @@ install_rustdesk() {
     else
         info "checksum ok; installing $file with $(pkg_tool) (it also fetches the libraries RustDesk needs)"
         if ! ( cd "$dir" && case "$FAMILY" in
-                   debian) apt-get install -y "./$file" ;;
+                   debian) apt-get update -q; apt-get install -y "./$file" ;;
                    fedora) dnf install -y "./$file" ;;
                    arch) pacman -U --noconfirm "./$file" ;;
                esac ); then
@@ -947,6 +951,8 @@ open_rustdesk_port() {
             && ok "firewalld: port $RUSTDESK_PORT/tcp opened for RustDesk"
     elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
         ufw allow $RUSTDESK_PORT/tcp >/dev/null && ok "ufw: port $RUSTDESK_PORT/tcp opened for RustDesk"
+    else
+        info "neither firewalld nor ufw is active: if this PC has another firewall, open port $RUSTDESK_PORT/tcp in it"
     fi
 }
 
@@ -958,7 +964,15 @@ set_up_rustdesk() {
     fi
     if [[ -e "$ROOT/usr/share/rustdesk/rustdesk" ]]; then
         installed=1
-        skip "RustDesk is installed (kept as it is)"
+        local have
+        have="$(rustdesk --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)"
+        if [[ -n "$have" ]] && version_lt "$have" 1.5.4; then
+            info "RustDesk $have is installed: before 1.5.4 it shows no screen without someone at the PC;"
+            info "updating to $RUSTDESK_VERSION (its settings and password stay)"
+            install_rustdesk || return 1
+        else
+            skip "RustDesk ${have:+$have }is installed (kept as it is)"
+        fi
     else
         info "installing RustDesk $RUSTDESK_VERSION from its release on GitHub"
         install_rustdesk || return 1
@@ -1019,9 +1033,11 @@ set_up_rustdesk() {
             ok "RustDesk: password set"
         else
             fail "RustDesk: the password was not taken (${said:-no answer}); run: $RUSTDESK_PW_CMD"
+            [[ "$installed" == 0 ]] && RUSTDESK_NO_PW=1
         fi
     elif [[ "$installed" == 0 ]]; then
         fail "RustDesk: no password (give one in TK_RUSTDESK_PASSWORD, or run: $RUSTDESK_PW_CMD)"
+        RUSTDESK_NO_PW=1
     fi
     open_rustdesk_port
     # the ID is for connections through RustDesk's servers; the card's link uses the host name
@@ -1096,6 +1112,9 @@ EOF
       the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here;
       change it with: $RUSTDESK_PW_CMD); RustDesk ID ${RUSTDESK_ID:-unknown (sudo rustdesk --get-id)}
 EOF
+        if [[ "$RUSTDESK_NO_PW" == 1 ]]; then
+            printf '  [ ] RustDesk password: %s (on this PC; without it nobody can connect)\n' "$RUSTDESK_PW_CMD"
+        fi
     elif [[ "$REMOTE_DONE" == 1 ]]; then
         cat <<EOF
   [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
