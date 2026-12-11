@@ -1007,6 +1007,14 @@ def test_agent_unit_reaches_the_kids_session():
     assert "ProtectHome=" not in unit and "PrivateTmp=" not in unit
 
 
+def test_agent_unit_not_ordered_after_timekpr():
+    """Some timekpr units are ordered after multi-user.target; ours is before it (WantedBy), so
+    After=timekpr.service made a cycle and systemd dropped a job (seen: the agent stopped, never
+    started again). The agent copes with timekpr not running yet: it retries each tick."""
+    unit = (REPO / "tk-agent/packaging/tk-agent.service").read_text()
+    assert "timekpr.service" not in unit
+
+
 # --- last choice of kids as the default ---------------------------------------------------------------
 
 def kids_file(tmp_path):

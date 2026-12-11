@@ -2,6 +2,14 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## Add-on 0.22.5 and tk-agent 0.7.4
+
+**The agent no longer depends on the order in which timekpr starts.** Its systemd unit was ordered after `timekpr.service`. On PCs where timekpr's own unit is ordered after `multi-user.target`, this formed a cycle with the agent's place before `multi-user.target`, and systemd broke it by dropping a job.
+
+On one PC this stopped the agent, and it did not start again. Changes from Home Assistant then no longer reached the PC: after switching the limits off, timekpr kept counting down the last limit and would have locked the kid when it ran out. The agent copes with timekpr not running yet (it retries every tick), so the unit is no longer ordered after timekpr.
+
+Update the agent on every PC (run `setup-kid-pc.sh` again). Until then, on a PC where `journalctl -u tk-agent` ends with "Stopped": `sudo systemctl start tk-agent`.
+
 ## Add-on 0.22.4
 
 The agent versions (tile in the card "Kids", sensor "Agent versions", parents' cards) now list only the PCs a kid used this week or is logged in on now. Every agent reports every timekpr account on its PC, so before, each account listed every PC it merely exists on, and old PCs whose last report was still kept on the broker showed as "before 0.7.3".

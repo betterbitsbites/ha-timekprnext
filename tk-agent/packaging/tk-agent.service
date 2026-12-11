@@ -1,7 +1,9 @@
 [Unit]
 Description=Shared screen-time budget agent for Timekpr-nExT
 Wants=network-online.target
-After=network-online.target timekpr.service
+# Not ordered after timekpr: some timekpr units are ordered after multi-user.target, which made a
+# cycle (the agent is before it) and systemd dropped a job. The agent retries timekpr each tick.
+After=network-online.target
 
 [Service]
 Type=simple

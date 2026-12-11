@@ -1545,3 +1545,24 @@ def test_agent_versions_only_for_pcs_the_kid_uses(env):
     bus.publish(topics.status("pc5"), "offline", retain=True)  # a session reported before it went offline
     st = json.loads(bus.retained[discovery.state_topic(KID)])
     assert list(st["agents_by_host"]) == ["pc1", "pc4"]
+
+
+def test_daily_limit_off_falls_back_to_the_week(env):
+    bus, *_ = env
+    set_daily(bus, 60)
+    report(bus, "pc1", 1800, day_s=1800)
+    assert remaining(bus).total_s == 1800
+    rev = remaining(bus).rev
+    set_daily(bus, None, on="OFF")
+    r = remaining(bus)
+    assert r.total_s == 36000 - 1800 and r.limited is True and r.rev > rev
+
+
+def test_daily_limit_off_frees_a_daily_only_kid(env):
+    bus, *_ = env
+    bus.publish(discovery.set_topic(KID, "limit_active"), "OFF")
+    set_daily(bus, 30)
+    rev = remaining(bus).rev
+    set_daily(bus, None, on="OFF")
+    r = remaining(bus)
+    assert r.limited is False and r.rev > rev
