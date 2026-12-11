@@ -2,6 +2,18 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.6 (add-on and tk-agent)
+
+**One version for add-on and agent.** From now on the add-on, tk-agent and the release tag share one version number. The agent jumps from 0.7.4 to 0.22.6 and gets the new number with every release, even if it did not change.
+
+**Update the agents from the parents' dashboard (experimental, off by default).** With the new option **Update agents remotely** (`experimental.remote_update`), the card "Kids" gets a button **Update agents** and a line **Agent update** with the state per PC.
+
+- A press asks every PC that is on and runs another agent version to install this add-on's release from GitHub. After a few minutes the PCs report the new version.
+- Agents installed with `makepkg` are left alone.
+- Details: README, "Remote agent update".
+
+Agents before 0.22.6 do not know the request: run `setup-kid-pc.sh` once more on every PC, after that updates work from the dashboard.
+
 ## Add-on 0.22.5 and tk-agent 0.7.4
 
 **The agent no longer depends on the order in which timekpr starts.** Its systemd unit was ordered after `timekpr.service`. On PCs where timekpr's own unit is ordered after `multi-user.target`, this formed a cycle with the agent's place before `multi-user.target`, and systemd broke it by dropping a job.

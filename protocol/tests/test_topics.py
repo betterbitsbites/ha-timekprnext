@@ -60,3 +60,11 @@ def test_version_topic():
     assert topics.parse_version_topic("timekpr/pc1/status") is None
     assert topics.parse_version_topic("timekpr//version") is None
     assert topics.parse_version_topic("timekpr/pc1/kid-a/version") is None
+
+
+def test_agent_update_topics():
+    assert topics.agent_update("pc1") == "timekpr/pc1/update"
+    assert topics.agent_update_result("pc1") == "timekpr/pc1/update/result"
+    assert topics.parse_agent_update_result_topic("timekpr/pc1/update/result") == "pc1"
+    assert topics.parse_agent_update_result_topic("timekpr/pc1/kid-a/result") is None
+    assert topics.parse_agent_update_result_topic("timekpr//update/result") is None

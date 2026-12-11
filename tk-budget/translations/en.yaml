@@ -48,6 +48,9 @@ configuration:
       screenshot_notify_kid:
         name: Tell the kid about a screenshot
         description: The kid gets a desktop notification after each screenshot. Off = no notification.
+      remote_update:
+        name: Update agents remotely
+        description: 'Button "Update agents" in the card "Kids": every PC that is on and runs another agent version downloads this add-on version''s release from GitHub and installs it (as root). Needs tk-agent 0.22.6 or later and internet on the PC; agents installed with makepkg are left alone.'
   broker_host:
     name: MQTT broker host
     description: Leave empty to use the Mosquitto add-on.

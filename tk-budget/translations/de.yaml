@@ -48,6 +48,9 @@ configuration:
       screenshot_notify_kid:
         name: Kind über Bildschirmfoto informieren
         description: Das Kind bekommt nach jedem Bildschirmfoto eine Desktop-Benachrichtigung. Aus = keine Benachrichtigung.
+      remote_update:
+        name: Agents aus der Ferne aktualisieren
+        description: 'Knopf „Agents aktualisieren“ in der Karte „Kinder“: Jeder eingeschaltete PC mit anderer Agent-Version lädt das Release dieser Add-on-Version von GitHub und installiert es (als root). Braucht tk-agent 0.22.6 oder neuer und Internet auf dem PC; mit makepkg installierte Agents werden nicht angefasst.'
   broker_host:
     name: MQTT-Broker
     description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.

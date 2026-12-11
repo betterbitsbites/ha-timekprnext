@@ -1443,3 +1443,110 @@ def test_version_matches_the_packaging():
     root = Path(__file__).resolve().parents[1]
     assert re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(), re.M)[1] == tk_agent.__version__
     assert re.search(r"^pkgver=(\S+)", (root / "packaging" / "PKGBUILD").read_text(), re.M)[1] == tk_agent.__version__
+
+
+# --- remote update -----------------------------------------------------------------------------------
+
+class FakeUpdater:
+    def __init__(self, packaged=False, fail=None):
+        self.is_packaged, self.fail, self.prepared, self.launched = packaged, fail, [], []
+
+    def packaged(self):
+        return self.is_packaged
+
+    def prepare(self, tag):
+        if self.fail == "prepare":
+            raise ValueError("HTTP Error 404: Not Found")
+        self.prepared.append(tag)
+        return f"/x/{tag}/install.sh"
+
+    def launch(self, path):
+        if self.fail == "launch":
+            raise RuntimeError("systemd-run failed: boom")
+        self.launched.append(path)
+
+
+@pytest.fixture
+def upd_env(env):
+    agent, bus, tk, clock = env
+    up, jobs = FakeUpdater(), []
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, updater=up, spawn=jobs.append)
+    agent.start()
+    return agent, bus, up, jobs
+
+
+def ask_update(bus, tag="v0.99.0", version="0.99.1", raw=None):
+    from tk_protocol.payloads import AgentUpdate
+    bus.publish(topics.agent_update(HOST), raw or AgentUpdate(tag=tag, version=version).to_json())
+
+
+def update_results(bus):
+    from tk_protocol.payloads import AgentUpdateResult
+    return [AgentUpdateResult.from_json(p) for t, p, r in bus.published
+            if t == topics.agent_update_result(HOST) and not r]
+
+
+def run_jobs(jobs):
+    while jobs:
+        jobs.pop(0)()
+
+
+def test_update_downloads_and_launches(upd_env):
+    agent, bus, up, jobs = upd_env
+    ask_update(bus)
+    run_jobs(jobs)
+    assert up.prepared == ["v0.99.0"] and up.launched == ["/x/v0.99.0/install.sh"]
+    assert [(r.tag, r.state) for r in update_results(bus)] == [("v0.99.0", "started")]
+
+
+def test_update_skips_own_version(upd_env):
+    from tk_agent import __version__
+    agent, bus, up, jobs = upd_env
+    ask_update(bus, version=__version__)
+    run_jobs(jobs)
+    assert up.prepared == []
+    assert [r.state for r in update_results(bus)] == ["skipped"]
+
+
+def test_update_refused_for_the_pacman_package(upd_env):
+    agent, bus, up, jobs = upd_env
+    up.is_packaged = True
+    ask_update(bus)
+    run_jobs(jobs)
+    assert up.prepared == []
+    (r,) = update_results(bus)
+    assert r.state == "skipped" and "makepkg" in r.detail
+
+
+@pytest.mark.parametrize("step", ["prepare", "launch"])
+def test_update_failure_is_reported(upd_env, step):
+    agent, bus, up, jobs = upd_env
+    up.fail = step
+    ask_update(bus)
+    run_jobs(jobs)
+    (r,) = update_results(bus)
+    assert r.state == "failed" and r.detail
+
+
+def test_update_one_at_a_time(upd_env):
+    agent, bus, up, jobs = upd_env
+    ask_update(bus)
+    ask_update(bus)
+    assert len(jobs) == 1
+    run_jobs(jobs)
+    ask_update(bus)  # a failed or finished attempt frees the next one
+    assert len(jobs) == 1
+
+
+def test_update_ignores_malformed_requests(upd_env):
+    agent, bus, up, jobs = upd_env
+    ask_update(bus, raw='{"tag": "main", "version": "1.0.0"}')
+    ask_update(bus, raw="not json")
+    assert jobs == [] and update_results(bus) == []
+
+
+def test_no_update_subscription_without_updater(env):
+    agent, bus, tk, clock = env
+    agent.start()
+    ask_update(bus)
+    assert update_results(bus) == []

@@ -44,8 +44,8 @@ from typing import Callable, Protocol, TypeVar
 from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
-from tk_protocol.payloads import (Action, Applied, Event, Remaining, Screenshot, ScreenshotResult, Settings,
-                                  Sessions, Usage)
+from tk_protocol.payloads import (Action, AgentUpdate, AgentUpdateResult, Applied, Event, Remaining, Screenshot,
+                                  ScreenshotResult, Settings, Sessions, Usage)
 
 from . import __version__
 from .config import Config
@@ -80,6 +80,12 @@ class TimekpraLike(Protocol):
 
 class ProcsLike(Protocol):
     def processes(self, user: str) -> list[tuple[str, str]]: ...
+
+
+class UpdaterLike(Protocol):
+    def packaged(self) -> bool: ...
+    def prepare(self, tag: str) -> str: ...
+    def launch(self, install_sh: str) -> None: ...
 
 
 class CapturerLike(Protocol):
@@ -128,8 +134,10 @@ class Agent:
                  sessions: SessionsLike | None = None, procs: ProcsLike | None = None,
                  capturer: CapturerLike | None = None,
                  spawn: Callable[[Callable[[], None]], None] | None = None,
-                 rustdesk: Callable[[], bool] | None = None) -> None:
+                 rustdesk: Callable[[], bool] | None = None, updater: UpdaterLike | None = None) -> None:
         self.cfg = cfg
+        self._updater = updater  # remote update on request (add-on option experimental.remote_update)
+        self._updating = False  # one update at a time
         self._rustdesk = rustdesk or (lambda: False)  # RustDesk answers here: links switch to it
         self._capturer = capturer  # screenshots on request (needs sessions too)
         self._spawn = spawn or (lambda job: threading.Thread(target=job, daemon=True).start())
@@ -177,6 +185,8 @@ class Agent:
             self._bus.subscribe(topics.action("+"), self._on_action, retained=False)
             if self._capturer is not None:
                 self._bus.subscribe(topics.screenshot_take(host, "+"), self._on_screenshot, retained=False)
+        if self._updater is not None:
+            self._bus.subscribe(topics.agent_update(host), self._on_update, retained=False)
         self._bus.on_connect(self._on_reconnect)
 
     @_locked
@@ -584,6 +594,40 @@ class Agent:
                 self._capturer.notify(user, session, req.notify)
             except Exception as e:
                 log.warning("cannot tell %s about the screenshot: %s", user, e)
+
+    def _on_update(self, topic: str, payload: str) -> None:
+        try:
+            req = AgentUpdate.from_json(payload)
+        except (ValueError, TypeError) as e:
+            log.warning("ignoring malformed update request: %s", e)
+            return
+        if req.version == __version__:
+            self._update_result(req.tag, "skipped", f"already running {__version__}")
+            return
+        if self._updater.packaged():
+            self._update_result(req.tag, "skipped", "installed as a package: update it with makepkg")
+            return
+        if self._updating:
+            log.info("update to %s ignored: one is running", req.tag)
+            return
+        self._updating = True
+        self._spawn(lambda: self._update(req))
+
+    def _update(self, req: AgentUpdate) -> None:
+        """Worker thread: download the release and start its install.sh outside this service."""
+        try:
+            log.info("updating to %s (agent %s) on request", req.tag, req.version)
+            self._updater.launch(self._updater.prepare(req.tag))
+            self._update_result(req.tag, "started", f"installing agent {req.version}")
+        except Exception as e:
+            log.warning("update to %s failed: %s", req.tag, e)
+            self._update_result(req.tag, "failed", str(e)[:200])
+        finally:
+            self._updating = False
+
+    def _update_result(self, tag: str, state: str, detail: str) -> None:
+        res = AgentUpdateResult(tag=tag, state=state, detail=detail)  # type: ignore[arg-type]
+        self._bus.publish(topics.agent_update_result(self.cfg.host_id), res.to_json(), retain=False)
 
     # --- snapshot persistence ---------------------------------------------------
 

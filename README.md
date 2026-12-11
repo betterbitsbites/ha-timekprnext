@@ -378,6 +378,7 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 | End sessions | `end_sessions` | Buttons "End inactive sessions" and "Log out everywhere", see [Sessions](#sessions). |
 | Screenshot on demand | `screenshot` | One picture of the kid's screen per button press, see [Screenshots](#screenshots). Needs tk-agent 0.6.0 on the PC. |
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
+| Update agents remotely | `remote_update` | Button "Update agents" in the card "Kids" on the parents' dashboard, see [Remote agent update](#remote-agent-update). Needs tk-agent 0.22.6 on the PC. |
 
 The buttons and the screenshot belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
 
@@ -397,6 +398,15 @@ Pick the PC under **Screenshot of** and press **Take screenshot** on the card "E
 | GNOME on Wayland | no (GNOME only allows it with a confirmation dialog) | — |
 
 The agent runs the tool as the kid in the kid's session, never as root on the kid's display. Update the agent on each PC (`setup-kid-pc.sh` or `install.sh` again); `install.sh` adds ImageMagick, `notify-send` and the desktop's capture tool.
+
+#### Remote agent update
+
+Add-on and agent share one version, which is also the release tag (since 0.22.6). With **Update agents remotely** on, the card "Kids" on top of the parents' dashboard gets a button **Update agents** and a line **Agent update** with the state per PC.
+
+- **What a press does:** after a confirmation, every PC that is on and whose agent runs another version than the add-on is asked to install release `v<add-on version>`. The agent downloads that release's source archive from GitHub over HTTPS and runs its `install.sh` (as root, outside the agent's own service), which keeps `/etc/tk-agent.conf` and restarts the agent. Within a minute or two the PC reports the new version.
+- **States per PC:** `0.22.6 → 0.22.7` (older, not asked yet), asked, installing, up to date, failed (with the reason, e.g. no internet), skipped (e.g. installed with `makepkg`: update those with `makepkg -si`).
+- **Not reached:** PCs that are off (press again later), and agents before 0.22.6, which do not understand the request; run `setup-kid-pc.sh` there once. Agents before 0.7.3 show "before 0.7.3: run setup-kid-pc.sh".
+- **Trust:** the code comes from this repository's release on GitHub, as with `setup-kid-pc.sh`; the PC needs internet. Only clients with the MQTT credentials can ask for an update, and only to a release tag.
 
 ### Apply feedback (hourglass)
 

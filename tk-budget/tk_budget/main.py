@@ -19,6 +19,7 @@ from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
 from . import cards, dashboard, discovery
+from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .links import LinkServer
@@ -62,7 +63,7 @@ def load_options(path: str) -> dict:
 
 
 EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screenshot": False,
-                         "screenshot_notify_kid": True}
+                         "screenshot_notify_kid": True, "remote_update": False}
 
 
 def _load_experimental(raw: object) -> dict[str, bool]:
@@ -224,6 +225,7 @@ def main() -> None:
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
+    AgentUpdates(bus, opts["dashboard_language"]).start(enabled=opts["experimental"]["remote_update"])
     start_dashboard(opts, os.environ, bus, service)
     start_telegram(opts, os.environ, service)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")

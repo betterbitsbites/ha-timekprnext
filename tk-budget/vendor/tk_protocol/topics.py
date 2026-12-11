@@ -32,6 +32,24 @@ def parse_version_topic(topic: str) -> str | None:
     return parts[1]
 
 
+def agent_update(host: str) -> str:
+    """The add-on asks the agent on that host to update itself (never retained)."""
+    return f"{PREFIX}/{host}/update"
+
+
+def agent_update_result(host: str) -> str:
+    """The agent's answer to an update request (never retained)."""
+    return f"{PREFIX}/{host}/update/result"
+
+
+def parse_agent_update_result_topic(topic: str) -> str | None:
+    """Return the host of an update result topic, else None."""
+    parts = topic.split("/")
+    if len(parts) != 4 or parts[0] != PREFIX or parts[2:] != ["update", "result"] or not parts[1]:
+        return None
+    return parts[1]
+
+
 def event(host: str, kid: str) -> str:
     return f"{PREFIX}/{host}/{kid}/event"
 

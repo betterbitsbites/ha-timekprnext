@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 import typing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -14,6 +15,9 @@ if TYPE_CHECKING:  # typing.Self is Python 3.11+; Ubuntu 22.04 ships 3.10
 EventType = Literal["time_low", "time_up", "login", "logout"]
 CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout", "screenshot"]
 ActionOp = Literal["end_inactive", "logout"]
+UpdateState = Literal["started", "failed", "skipped"]
+_TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
+_VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 ScreenshotReason = Literal["", "no_session", "locked", "unsupported_desktop", "tool_missing", "failed"]
 
 
@@ -170,3 +174,26 @@ class ScreenshotResult(_Payload):
     ok: bool
     reason: ScreenshotReason = ""
     image: str = ""
+
+
+@dataclass(frozen=True)
+class AgentUpdate(_Payload):
+    """Install release `tag` (the add-on's, e.g. `v0.22.6`), which ships agent `version`."""
+
+    tag: str
+    version: str
+
+    def __post_init__(self) -> None:
+        if not _TAG_RE.fullmatch(self.tag):
+            raise ValueError(f"tag must look like v1.2.3, not {self.tag!r}")
+        if not _VERSION_RE.fullmatch(self.version):
+            raise ValueError(f"version must look like 1.2.3, not {self.version!r}")
+
+
+@dataclass(frozen=True)
+class AgentUpdateResult(_Payload):
+    """The agent's answer to an AgentUpdate: started (installing now), failed or skipped, and why."""
+
+    tag: str
+    state: UpdateState
+    detail: str = ""

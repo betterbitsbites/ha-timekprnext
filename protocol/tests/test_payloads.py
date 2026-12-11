@@ -157,3 +157,17 @@ def test_screenshot_payloads():
     with pytest.raises(ValueError):
         ScreenshotResult.from_json('{"ts": "x", "ok": false, "reason": "bogus"}')
     assert Cmd.from_json(Cmd(op="screenshot").to_json()) == Cmd(op="screenshot")
+
+
+def test_agent_update_payloads():
+    from tk_protocol.payloads import AgentUpdate, AgentUpdateResult
+    u = AgentUpdate(tag="v0.22.6", version="0.7.5")
+    assert AgentUpdate.from_json(u.to_json()) == u
+    for bad in ('{"tag": "main", "version": "0.7.5"}', '{"tag": "v1.2.3; rm -rf /", "version": "0.7.5"}',
+                '{"tag": "v1.2.3", "version": "../x"}'):
+        with pytest.raises(ValueError):
+            AgentUpdate.from_json(bad)
+    r = AgentUpdateResult(tag="v0.22.6", state="started", detail="installing")
+    assert AgentUpdateResult.from_json(r.to_json()) == r
+    with pytest.raises(ValueError):
+        AgentUpdateResult.from_json('{"tag": "v0.22.6", "state": "bogus"}')

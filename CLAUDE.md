@@ -15,7 +15,7 @@ Home Assistant control of Timekpr-nExT parental controls on Linux clients (Ubunt
 
 - The human partner writes German; answer in German. Code, comments, docs and commit messages are English.
 - Use the superpowers skills for new features (brainstorming → spec → plan → execution). TDD, small commits. Run tests per package (`protocol`, `tk-budget`, `tk-agent`).
-- Every add-on change bumps `tk-budget/config.yaml` (and the version test in `tk-budget/tests/test_main.py`) and gets a `CHANGELOG.md` entry; agent changes bump `tk-agent/pyproject.toml` and `PKGBUILD`.
+- Add-on and agent share one version, which is also the release tag (since 0.22.6). Every release bumps it everywhere: `tk-budget/config.yaml`, `tk-budget/tk_budget/__init__.py`, the version test in `tk-budget/tests/test_main.py`, `tk-agent/pyproject.toml`, `tk-agent/tk_agent/__init__.py` and `PKGBUILD`; tests check they agree. Each release gets a `CHANGELOG.md` entry.
 - "merge" from the human partner means: fast-forward `main` to the work branch (`git push origin HEAD:main` after checking `origin/main` is an ancestor). Never force-push. Releases are tagged with the add-on version (`v0.18.1`, ...).
 
 ## Rules

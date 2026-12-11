@@ -56,7 +56,23 @@ class SyncResult:
     changed: bool = False  # dashboard created or its config saved
 
 
-def kids_overview(registry: list[dict], everyone: Iterable[str], lang: str) -> dict | None:
+def _update_row(registry: list[dict], lang: str) -> dict | None:
+    """Button "Update agents" (asks first) and the sensor with its answers, if HA has both."""
+    by_uid = {e.get("unique_id"): e["entity_id"] for e in registry
+              if e.get("platform") == "mqtt" and not e.get("disabled_by")}
+    button, sensor = by_uid.get("tk_budget_update_agents"), by_uid.get("tk_budget_agent_update")
+    if not button or not sensor:
+        return None
+    t = cards.T.get(lang, cards.T["en"])
+    return {"type": "grid", "columns": 2, "square": False, "grid_options": {"columns": "full"}, "cards": [
+        {"type": "tile", "entity": button, "name": t["update_agents"], "icon": "mdi:update",
+         "tap_action": {"action": "perform-action", "perform_action": "button.press",
+                        "target": {"entity_id": button}, "confirmation": {"text": t["update_agents_ask"]}}},
+        {"type": "tile", "entity": sensor, "name": t["agent_update"], "vertical": False}]}
+
+
+def kids_overview(registry: list[dict], everyone: Iterable[str], lang: str,
+                  features: Mapping[str, bool] | None = None) -> dict | None:
     """Section over the whole width: one tile per known kid that switches "On dashboard" and shows the
     agent versions of the kid's PCs. None if HA has no such switch yet."""
     tiles = []
@@ -68,10 +84,14 @@ def kids_overview(registry: list[dict], everyone: Iterable[str], lang: str) -> d
     if not tiles:
         return None
     t = cards.T.get(lang, cards.T["en"])
-    return {"type": "grid", "column_span": MAX_COLUMNS, "cards": [
+    section = {"type": "grid", "column_span": MAX_COLUMNS, "cards": [
         {"type": "heading", "heading": t["kids"], "icon": "mdi:account-multiple"},
         {"type": "grid", "columns": min(len(tiles), MAX_COLUMNS), "square": False, "cards": tiles,
          "grid_options": {"columns": "full"}}]}
+    row = _update_row(registry, lang) if (features or {}).get("remote_update") else None
+    if row:
+        section["cards"].append(row)
+    return section
 
 
 def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: str,
@@ -100,7 +120,7 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
     if button:
         footer.append({"type": "tile", "entity": button, "vertical": False})
     sections = [{"type": "grid", "cards": [{**c, "grid_options": {"columns": "full"}}]} for c in view_cards]
-    overview = kids_overview(registry, everyone, lang)
+    overview = kids_overview(registry, everyone, lang, features)
     sections = ([overview] if overview else []) + sections + [
         {"type": "grid", "column_span": MAX_COLUMNS, "cards": footer}]
     config = {"title": title, "views": [{"title": title, "path": "kids", "icon": "mdi:monitor-account",

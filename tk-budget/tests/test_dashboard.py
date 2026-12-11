@@ -392,3 +392,31 @@ def test_kids_overview_keeps_the_dashboard_when_every_kid_is_off():
     dashboard.sync(ha, [], removed=["kid-a"])
     ov = overview(ha.configs[dashboard.URL_PATH])
     assert [x["entity"] for x in ov["cards"][1]["cards"]] == ["switch.tk_kid_a_on_dashboard"]
+
+
+def with_update_entities(ha):
+    ha.registry += [{"platform": "mqtt", "unique_id": "tk_budget_update_agents", "entity_id": "button.tk_budget_update_agents"},
+                    {"platform": "mqtt", "unique_id": "tk_budget_agent_update", "entity_id": "sensor.tk_budget_agent_update"}]
+    return ha
+
+
+def test_kids_overview_has_the_agent_update_row_when_on():
+    ha = with_update_entities(FakeHa(kids=("kid-a",)))
+    dashboard.sync(ha, ["kid-a"], lang="de", features={"remote_update": True})
+    ov = overview(ha.configs[dashboard.URL_PATH])
+    row = ov["cards"][2]
+    button, sensor = row["cards"]
+    assert button["entity"] == "button.tk_budget_update_agents"
+    assert button["tap_action"]["action"] == "perform-action" and button["tap_action"]["perform_action"] == "button.press"
+    assert button["tap_action"]["target"] == {"entity_id": "button.tk_budget_update_agents"}
+    assert "confirmation" in button["tap_action"]
+    assert sensor["entity"] == "sensor.tk_budget_agent_update"
+
+
+def test_kids_overview_without_the_update_row_when_off_or_missing():
+    ha = with_update_entities(FakeHa(kids=("kid-a",)))
+    dashboard.sync(ha, ["kid-a"], features={"remote_update": False})
+    assert len(overview(ha.configs[dashboard.URL_PATH])["cards"]) == 2
+    ha = FakeHa(kids=("kid-a",))
+    dashboard.sync(ha, ["kid-a"], features={"remote_update": True})
+    assert len(overview(ha.configs[dashboard.URL_PATH])["cards"]) == 2
