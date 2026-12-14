@@ -19,7 +19,7 @@ Parents see which window a kid has in front: the window title (e.g. "Krunker.io 
   - **Elsewhere** (GNOME on Wayland, wlroots): nothing; the sensor shows no window.
   - Titles are cut to 200 characters, and control characters are removed.
 - **Add-on.**
-  - A sensor "Active window" per kid on the parents' device. Its state is the title of the first PC (by name) where the kid's session reports one. Its attributes are `app`, `host` and `by_host` (title and app per PC).
+  - A sensor "Active window" per kid on the parents' device. Its state is the title of the first PC (by name) where the kid's session reports one, or `none`. Its attributes are `app`, `host` and `by_host` (title and app per PC).
   - The experimental card gets a row with it.
   - Each `where` entry of "Presence" gets `window` and `window_app`.
 

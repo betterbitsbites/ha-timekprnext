@@ -2,6 +2,14 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.12 (add-on and tk-agent)
+
+**Active window (experimental).** New switch **Active window** (`window_title`) in the add-on option section **Experimental**, off by default. Switched on, each kid gets a sensor **Active window** on the parents' device: the title of the window the kid has in front (e.g. `Krunker.io – Mozilla Firefox`), with the program and the PC as attributes. The card "Experimental · <kid>" shows it.
+
+- Read about every 45 s while the kid's session is active and unlocked: on KDE Plasma (Wayland and X11) through KWin, on other X11 desktops through `xprop`; not on GNOME with Wayland or wlroots.
+- Titles can show private things: only switch it on if the kids know.
+- Needs the new agent ("Update agents" or `setup-kid-pc.sh`); `install.sh` adds `xprop` on X11 desktops without Plasma.
+
 ## 0.22.11 (add-on and tk-agent)
 
 **Which games count as PlayTime is set in Home Assistant.** Each kid gets a switch **Play: <group>** per play group. The agents set the masks of the groups that are on in timekpr, and remove those of groups that are off. Masks you entered in timekpr yourself are kept.

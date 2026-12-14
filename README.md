@@ -465,6 +465,7 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 | End sessions | `end_sessions` | Buttons "End inactive sessions" and "Log out everywhere", see [Sessions](#sessions). |
 | Screenshot on demand | `screenshot` | One picture of the kid's screen per button press, see [Screenshots](#screenshots). Needs tk-agent 0.6.0 on the PC. |
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
+| Active window | `window_title` | Sensor "Active window": title and program of the window the kid has in front, see [Active window](#active-window). Needs tk-agent 0.22.12 on the PC. |
 | Update agents remotely | `remote_update` | Button "Update agents" in the card "Kids" on the parents' dashboard, see [Remote agent update](#remote-agent-update). Needs tk-agent 0.22.6 on the PC. |
 
 The buttons and the screenshot belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
@@ -485,6 +486,21 @@ Pick the PC under **Screenshot of** and press **Take screenshot** on the card "E
 | GNOME on Wayland | no (GNOME only allows it with a confirmation dialog) | — |
 
 The agent runs the tool as the kid in the kid's session, never as root on the kid's display. Update the agent on each PC (`setup-kid-pc.sh` or `install.sh` again); `install.sh` adds ImageMagick, `notify-send` and the desktop's capture tool.
+
+#### Active window
+
+The sensor **Active window** (`sensor.tk_<kid>_active_window`, on the parents' device) shows the title of the window the kid has in front, e.g. `Krunker.io – Mozilla Firefox`, or `none`. Its attributes say which program (`app`, e.g. `firefox`), on which PC (`host`), and the window on every PC the kid uses (`by_host`). The card "Experimental · <kid>" shows it with the time of the last change.
+
+- **When it is read:** about every 45 s, only while the kid's session is active and unlocked. With several PCs in use, the sensor shows the first PC by name that reports a window.
+- **What it is for:** seeing what a kid does, e.g. a browser game, which PlayTime does not count. Titles can show private things (chat names, searches, document names): only switch it on if the kids know.
+- **Nothing is kept by the add-on:** the title travels with the sessions report; Home Assistant's history records the sensor like any other (exclude it in the `recorder` settings if you do not want that).
+- **The title is what the kid's desktop says:** a program can name its window anything.
+
+| Desktop | Active window | How |
+|---|---|---|
+| KDE Plasma (Wayland and X11) | yes | a small KWin script over the session bus; its answer comes back through the journal |
+| other X11 desktops (Openbox, Xfce, ...) | yes, not verified | `xprop` (installed by `install.sh`) |
+| GNOME on Wayland, wlroots (Sway, Hyprland) | no | — |
 
 #### Remote agent update
 

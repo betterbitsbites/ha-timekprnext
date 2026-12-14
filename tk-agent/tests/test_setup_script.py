@@ -983,6 +983,10 @@ def test_summary_repeats_failures_and_exit_code(tmp_path):
     ("debian", "ID=debian\n", None, "apt-get install -y python3 python3-paho-mqtt imagemagick libnotify-bin"),
     ("fedora", "ID=fedora\n", "plasmashell", "dnf install -y python3 python3-paho-mqtt ImageMagick libnotify spectacle"),
     ("arch", "ID=arch\n", "sway", "pacman -S --needed --noconfirm python python-paho-mqtt imagemagick libnotify grim"),
+    # X11 without Plasma: xprop reads the active window (Plasma reads it through KWin)
+    ("arch", "ID=arch\n", "Xorg", "pacman -S --needed --noconfirm python python-paho-mqtt imagemagick libnotify xorg-xprop"),
+    ("debian", "ID=debian\n", "Xorg", "apt-get install -y python3 python3-paho-mqtt imagemagick libnotify-bin x11-utils"),
+    ("fedora", "ID=fedora\n", "Xorg", "dnf install -y python3 python3-paho-mqtt ImageMagick libnotify xprop"),
 ])
 def test_install_sh_adds_screenshot_tools(tmp_path, fam, os_rel, desktop, want):
     for pm in ("apt-get", "dnf"):

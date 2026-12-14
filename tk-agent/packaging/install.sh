@@ -44,14 +44,16 @@ timekpr_hint() {
 }
 
 # screenshots on request: ImageMagick (scaling, X11 capture) and notify-send everywhere; the capture
-# tool of the desktops that are installed (spectacle for Plasma, grim for wlroots compositors)
+# tool of the desktops that are installed (spectacle for Plasma, grim for wlroots compositors); xprop
+# for the active window on X11 without Plasma (Plasma is read through KWin)
 shot_pkgs() {
     case "$1" in
-        arch) p="imagemagick libnotify" spec=spectacle ;;
-        debian) p="imagemagick libnotify-bin" spec=kde-spectacle ;;
-        fedora) p="ImageMagick libnotify" spec=spectacle ;;
+        arch) p="imagemagick libnotify" spec=spectacle xprop=xorg-xprop ;;
+        debian) p="imagemagick libnotify-bin" spec=kde-spectacle xprop=x11-utils ;;
+        fedora) p="ImageMagick libnotify" spec=spectacle xprop=xprop ;;
     esac
-    command -v plasmashell >/dev/null 2>&1 && p="$p $spec"
+    if command -v plasmashell >/dev/null 2>&1; then p="$p $spec"
+    elif command -v Xorg >/dev/null 2>&1; then p="$p $xprop"; fi
     if command -v sway >/dev/null 2>&1 || command -v Hyprland >/dev/null 2>&1; then p="$p grim"; fi
     echo "$p"
 }

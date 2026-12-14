@@ -1,14 +1,15 @@
 # Builds tk-agent from this repository checkout (hence $startdir, no sources):
 #   cd tk-agent/packaging && makepkg -si
 pkgname=tk-agent
-pkgver=0.22.11
+pkgver=0.22.12
 pkgrel=1
 pkgdesc="Home Assistant shared screen-time budget agent for Timekpr-nExT"
 arch=('any')
 url="https://github.com/betterbitsbites/ha-timekprnext"
 license=('LicenseRef-unspecified')  # no license chosen for the repo yet
 depends=('python' 'python-paho-mqtt' 'timekpr-next' 'imagemagick' 'libnotify')
-optdepends=('spectacle: screenshots on Plasma' 'grim: screenshots on wlroots desktops')
+optdepends=('spectacle: screenshots on Plasma' 'grim: screenshots on wlroots desktops'
+            'xorg-xprop: active window on X11 desktops other than Plasma')
 backup=('etc/tk-agent.conf')
 source=()
 
