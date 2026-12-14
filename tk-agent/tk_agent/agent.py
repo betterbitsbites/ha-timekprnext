@@ -50,6 +50,7 @@ from tk_protocol.payloads import (Action, AgentUpdate, AgentUpdateResult, Applie
 from . import __version__
 from .config import Config
 from .meter import UsageMeter
+from .activities import merge_activities
 from .playing import find_playing, parse_activities
 from .sessions import GRAPHICAL, Session, connect_url, inactive, primary
 from .timekpra import LOCKOUT_TYPES
@@ -79,6 +80,7 @@ class TimekpraLike(Protocol):
     def play_rt(self, user: str) -> tuple[int, int] | None: ...
     def set_play_left_s(self, user: str, seconds: int) -> None: ...
     def play_activities(self, user: str) -> str: ...
+    def set_play_activities(self, user: str, value: str) -> None: ...
 
 
 class ProcsLike(Protocol):
@@ -175,6 +177,9 @@ class Agent:
         # last message per kid not on this PC (yet): replayed when the user appears
         self._pending: dict[tuple[str, str], tuple[str, str]] = {}
         self._settings_rev: dict[str, int] = {}  # rev of the last accepted settings (in memory)
+        # (wanted, known) PlayTime activities from HA; None: HA does not manage them
+        self._acts_wanted: dict[str, tuple[str, str] | None] = {}
+        self._acts_done: dict[str, tuple[str, str] | None] = {}  # what was last made true in timekpr
         self._acked: dict[str, int] = {}  # last rev published as Applied (in memory)
         self.wake = threading.Event()  # set by handlers when remaining/settings changed
 
@@ -251,6 +256,7 @@ class Agent:
         self._action_wanted[user] = self._action_applied[user] = None
         self._low_sent[user] = self._up_sent[user] = False
         self._settings_rev[user] = 0
+        self._acts_wanted[user] = self._acts_done[user] = None
         self._acked[user] = -1
         for kind, handler in (("usage", self._on_own_usage), ("remaining", self._on_remaining),
                               ("settings", self._on_settings)):
@@ -271,6 +277,7 @@ class Agent:
     def _tick_user(self, user: str) -> bool:
         """One tick for `user`; returns whether the user is logged in (timekpr has real-time info)."""
         kid = user
+        self._apply_activities(user)
         meter, pmeter = self._meters[user], self._play_meters[user]
         left = self._tk.time_left_s(user)
         play_left = None
@@ -302,6 +309,22 @@ class Agent:
         if play_left is not None:
             self._enforce_play(user, snap, play_left, cap)
         return True
+
+    def _apply_activities(self, user: str) -> None:
+        """Make timekpr's PlayTime activities what HA wants, once per change (also while logged out)."""
+        wanted = self._acts_wanted[user]
+        if wanted is None or wanted == self._acts_done[user]:
+            return
+        try:
+            current = self._tk.play_activities(user)
+            merged = merge_activities(current, *wanted)
+            if merged != current:
+                self._tk.set_play_activities(user, merged)
+                log.info("%s: PlayTime activities set from HA: %s", user, merged or "(none)")
+        except Exception as e:  # retried on the next tick
+            log.warning("%s: cannot set the PlayTime activities: %s", user, e)
+            return
+        self._acts_done[user] = wanted
 
     def _enforce_total(self, user: str, kid: str, snap: _Snapshot, left: int, u: Usage) -> int:
         """Enforce the total part; returns the total time left expected in timekpr after this tick."""
@@ -523,9 +546,12 @@ class Agent:
         if s.time_up_action not in LOCKOUT_TYPES:
             log.warning("ignoring unsupported time_up_action %r", s.time_up_action)
             return
-        if s.time_up_action != self._action_wanted[user] or s.rev != self._settings_rev[user]:
+        acts = (s.play_activities, s.play_known) if s.play_known else None
+        if (s.time_up_action != self._action_wanted[user] or s.rev != self._settings_rev[user]
+                or acts != self._acts_wanted[user]):
             self._action_wanted[user] = s.time_up_action
             self._settings_rev[user] = s.rev
+            self._acts_wanted[user] = acts
             self.wake.set()
 
     @_locked

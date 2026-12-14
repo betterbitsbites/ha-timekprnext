@@ -48,6 +48,14 @@ def test_set_time_left_builds_expected_command():
     assert run.calls == [["--settimeleft", "tkprobe", "=", "3600"], ["--settimeleft", "tkprobe", "=", "0"]]
 
 
+def test_set_play_activities():
+    run = FakeRunner()
+    Timekpra(run).set_play_activities("tkprobe", ".*/sober[Roblox];foo")
+    Timekpra(run).set_play_activities("tkprobe", "")
+    assert run.calls == [["--setplaytimeactivities", "tkprobe", ".*/sober[Roblox];foo"],
+                         ["--setplaytimeactivities", "tkprobe", ""]]
+
+
 def test_set_lockout_type():
     run = FakeRunner()
     Timekpra(run).set_lockout_type("tkprobe", "lock")

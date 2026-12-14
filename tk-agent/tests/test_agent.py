@@ -37,6 +37,8 @@ class FakeTimekpra:
         self.playing = False  # a PlayTime activity runs (ACTUAL_ACTIVE_PLAYTIME_ACTIVITY_COUNT > 0)
         self.activities = ""  # PLAYTIME_ACTIVITIES of --getuserinfo
         self.activities_calls = 0
+        self.activity_writes: list[tuple[str, str]] = []
+        self.fail_activity_writes = 0  # next n set_play_activities() calls raise
         self.rt_calls = 0  # play_rt() calls (one --getuserinfort each)
         self.writes: list[tuple[str, int]] = []
         self.lockouts: list[tuple[str, str]] = []
@@ -90,6 +92,13 @@ class FakeTimekpra:
     def play_activities(self, user: str) -> str:
         self.activities_calls += 1
         return self.activities
+
+    def set_play_activities(self, user: str, value: str) -> None:
+        if self.fail_activity_writes:
+            self.fail_activity_writes -= 1
+            raise RuntimeError("timekpra --setplaytimeactivities failed")
+        self.activity_writes.append((user, value))
+        self.activities = value
 
     def set_play_left_s(self, user: str, seconds: int) -> None:
         self.play_writes.append((user, seconds))
@@ -354,6 +363,53 @@ def test_time_low_event_once_and_rearmed(env):
     send_remaining(bus, 200)
     agent.tick()
     assert events(bus).count("time_low") == 2
+
+
+def play_settings(bus, wanted, known, rev=1):
+    s = Settings(time_up_action="lock", rev=rev, play_activities=wanted, play_known=known)
+    bus.publish(topics.settings(KID), s.to_json(), retain=True)
+
+
+def test_play_activities_from_ha_merged_once(env):
+    agent, bus, tk, _ = env
+    agent.start()
+    tk.activities = ".*mygame.*[Mine];.*java.*[Minecraft]"
+    play_settings(bus, ".*/sober[Roblox]", ".*java.*;.*/sober")
+    agent.tick()
+    agent.tick()
+    assert tk.activity_writes == [(USER, ".*mygame.*[Mine];.*/sober[Roblox]")]
+    play_settings(bus, ".*java.*[Minecraft];.*/sober[Roblox]", ".*java.*;.*/sober", rev=2)
+    agent.tick()
+    assert tk.activity_writes[-1] == (USER, ".*mygame.*[Mine];.*java.*[Minecraft];.*/sober[Roblox]")
+
+
+def test_play_activities_already_right_are_not_written(env):
+    agent, bus, tk, _ = env
+    agent.start()
+    tk.activities = ".*/sober[Roblox]"
+    play_settings(bus, ".*/sober[Roblox]", ".*/sober")
+    agent.tick()
+    assert tk.activity_writes == []
+
+
+def test_play_activities_untouched_without_known(env):
+    agent, bus, tk, _ = env
+    agent.start()
+    tk.activities = ".*java.*[Minecraft]"
+    bus.publish(topics.settings(KID), Settings(time_up_action="lock").to_json(), retain=True)  # old add-on
+    agent.tick()
+    assert tk.activity_writes == [] and tk.activities_calls == 0
+
+
+def test_play_activities_write_retried_after_a_failure(env):
+    agent, bus, tk, _ = env
+    agent.start()
+    tk.fail_activity_writes = 1
+    play_settings(bus, ".*/sober[Roblox]", ".*/sober")
+    agent.tick()
+    assert tk.activity_writes == []
+    agent.tick()
+    assert tk.activity_writes == [(USER, ".*/sober[Roblox]")]
 
 
 def test_lockout_type_applied_on_settings_change(env):

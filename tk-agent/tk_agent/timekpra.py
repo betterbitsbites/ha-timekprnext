@@ -97,6 +97,10 @@ class Timekpra:
     def set_play_left_s(self, user: str, seconds: int) -> None:
         self._run(["--setplaytimeleft", _user(user), "=", str(max(0, int(seconds)))])
 
+    def set_play_activities(self, user: str, value: str) -> None:
+        """Replace the user's PlayTime activities (`mask[name];...`, empty = none)."""
+        self._run(["--setplaytimeactivities", _user(user), value])
+
     def set_lockout_type(self, user: str, value: str) -> None:
         if value not in LOCKOUT_TYPES:
             raise ValueError(f"unsupported lockout type {value!r}")
