@@ -4,21 +4,22 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 ## 0.22.11 (add-on and tk-agent)
 
-**More games count as PlayTime (setup script).** `setup-kid-pc.sh` now asks about game groups and adds their process masks to the kid's PlayTime activities. Before, it asked about Minecraft only.
+**Which games count as PlayTime is set in Home Assistant.** Each kid gets a switch **Play: <group>** per play group. The agents set the masks of the groups that are on in timekpr, and remove those of groups that are off. Masks you entered in timekpr yourself are kept.
 
 | Group | Counts as play | Default |
 |---|---|---|
-| `minecraft` | Minecraft and its launchers; every Java program counts | yes |
-| `steam` | every Steam game, also through Proton (not the Steam client) | yes |
-| `wine` | every Windows program through Wine (Lutris, Heroic, Bottles), also non-games | no |
-| `emulators` | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | yes |
-| `roblox` | Roblox through Sober | yes |
-| `gamescope` | everything started in gamescope | yes |
+| Minecraft | Minecraft and its launchers; every Java program counts | on |
+| Steam | every Steam game, also through Proton (not the Steam client) | on |
+| Wine | every Windows program through Wine (Lutris, Heroic, Bottles), also non-games | off |
+| Emulators | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | on |
+| Roblox | Roblox through Sober | on |
+| gamescope | everything started in gamescope | on |
 
-- New options: `--games steam,emulators` (these and no others) and `--no-games`. `--minecraft` and `--no-minecraft` keep working.
-- Existing masks are kept; running the script again adds only the missing ones.
+- **Edit or add groups** in the add-on option **Play groups** (`play_groups`): name, masks separated by `;`, default switch state.
+- **Existing PCs:** after the update the kids' activities follow the switches. A PC that had only the Minecraft masks of the setup script gets Steam, Emulators, Roblox and gamescope too.
+- **Setup script:** `setup-kid-pc.sh` no longer asks about Minecraft. `--minecraft`, `--no-minecraft`, `--games` and `--no-games` are ignored, with a note.
 
-Run `setup-kid-pc.sh` again on each PC to add them. Add-on and agent have no changes; their version only follows the release.
+Update the add-on, then the agents (button "Update agents", or `setup-kid-pc.sh`). Older agents leave the activities alone.
 
 ## 0.22.10 (add-on and tk-agent)
 
