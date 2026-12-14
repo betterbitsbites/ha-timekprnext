@@ -234,6 +234,28 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 - **What is played:** the sensor "Playing" names the PlayTime activities running now on any PC (`none` if none), e.g. `Factorio, java`; its attribute `playing_by_host` has them per PC, and each `where` entry of "Presence" has `playing`. The name is the activity's description in timekpr (`mask[description]`) if it has one, else the program name. The agent looks only while timekpr counts a running activity, and matches the masks like timekpr does: against the real executable path, or, if no executable matches, against the command line (timekpr's "enhanced activity monitor"). Masks like `.*java.*` or `.*wine.*` match every Java or Wine program, not only games.
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 
+### Game lock: switches off when time is up (optional)
+
+timekpr counts play only for the processes it knows. Browser games, unlisted games and games on phones or consoles are not counted. If you block games in your network with Home Assistant entities, tk-budget can switch them for you. Examples: a rule of the pfSense integration, or a group assignment of the Pi-hole integration.
+
+- **Off** when the kid's play time or total time is used up (and while the day is not unlocked, see [Day unlock](#day-unlock-optional)).
+- **On** again when both are available: a new day or week, "+15 min", a bonus.
+- **Only on these transitions.** If you switch an entity by hand, it stays until the next transition. After an add-on start, the current state is applied once.
+- If Home Assistant is not reachable, the add-on retries every 30 seconds.
+- The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
+
+Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**, one entry per entity (*kid* = the Linux user name, *entity* = the entity id). In YAML:
+
+```yaml
+game_lock:
+  - kid: <kid-user>
+    entity: switch.<pfsense_rule_games>
+  - kid: <kid-user>
+    entity: switch.<pihole_group_kid>
+```
+
+Any entity that `homeassistant.turn_on` / `turn_off` can switch works. "On" must mean "games allowed": for a pfSense block rule, use the rule that allows instead, or invert it with a template switch.
+
 ### Phone time from Google Family Link (optional)
 
 1. Install the HACS integration "Google Family Link" (github.com/noiwid/HAFamilyLink) and its authentication add-on, and make sure it provides a daily screen-time sensor for the child.

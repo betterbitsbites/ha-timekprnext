@@ -5,6 +5,9 @@ configuration:
   familylink:
     name: Google Family Link
     description: 'Optional, Handyzeit aus der Google-Family-Link-Integration. Ein Eintrag pro Kind: kid = Linux-Benutzername (wie im Gerät „Screen time <kind>“), entity = der Family-Link-Sensor des Kindes mit der heutigen Bildschirmzeit (Einstellungen → Entitäten, Suche „daily_screen_time“).'
+  game_lock:
+    name: Spiele-Sperre
+    description: 'Optional, HA-Entitäten (z. B. Schalter der pfSense- oder Pi-hole-Integration), die ausgehen, wenn die Spielzeit oder die Gesamtzeit eines Kindes aufgebraucht ist, und wieder angehen, wenn Zeit da ist. Ein Eintrag pro Entität: kid = Linux-Benutzername, entity = die Entitäts-ID. Geschaltet wird nur bei diesen Wechseln, ein Umschalten von Hand bleibt bis zum nächsten.'
   link_port:
     name: Link-Port (im Add-on)
     description: Auf 8099 lassen; den Port auf dem Host unter Netzwerk ändern.

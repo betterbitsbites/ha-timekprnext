@@ -2,6 +2,18 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.9 (add-on and tk-agent)
+
+**Game lock: switch network blocks when time is up (add-on).** The new option **Game lock** (`game_lock`) lists Home Assistant entities per kid, for example a pfSense rule or a Pi-hole group assignment.
+
+- They go off when the kid's play time or total time is used up, and on again when time is available.
+- They are switched only on these transitions, so a manual switch stays until the next one.
+- A new binary sensor **Game lock** per kid shows the state.
+
+This also covers browser games and games timekpr does not know, as far as the network block reaches. See "Game lock" in the README.
+
+Restart the add-on after setting the option. The agent has no changes; its version only follows the release.
+
 ## 0.22.8 (add-on and tk-agent)
 
 **PlayTime stuck at 0 on the PC although the dashboard showed time left (agent).** timekpr applies `--setplaytimeleft` to its balance only and recalculates PlayTime left a few seconds later, in its poll loop. The agent read the value back right after writing, so it saw the previous value.

@@ -9,7 +9,7 @@ Home Assistant control of Timekpr-nExT parental controls on Linux clients (Ubunt
 - Background notes (private repo): `betterbitsbites/ha-timekprnext--notes` (`TIMEKPR-NOTES.md`, `CURRENT-SETUP.md`).
 - Generated files, never edit by hand: `docs/cards/` (`scripts/gen-cards.py`), `docs/images/*.svg` (`scripts/gen-readme-images.py`), `docs/images/screenshots/` (`scripts/readme-screenshots.py`), `tk-budget/vendor/tk_protocol` (`scripts/sync-protocol.sh`).
 - Agent packaging: `tk-agent/packaging/install.sh` (any distribution) and `PKGBUILD` (Arch).
-- Not built yet, described in the first design: play-lock actions (pfSense/Pi-hole) and statistics views.
+- Not built yet, described in the first design: statistics views.
 - Ideas for later, not designed yet: `docs/ideas.md`.
 
 ## How to work here

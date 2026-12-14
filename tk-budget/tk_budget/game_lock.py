@@ -50,6 +50,10 @@ class GameLockWorker:
                 ws.close()
         except Exception as e:
             log.warning("game lock %s for %s failed, retrying in %ss: %s", service, kid, self._retry_s, e)
+            with self._cond:  # to the back, so one kid's bad entity does not hold up the others
+                if self._pending.get(kid) == locked:
+                    del self._pending[kid]
+                    self._pending[kid] = locked
             return False
         with self._cond:
             if self._pending.get(kid) == locked:  # a newer state that came meanwhile stays pending

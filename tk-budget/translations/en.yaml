@@ -5,6 +5,9 @@ configuration:
   familylink:
     name: Google Family Link
     description: 'Optional, phone time from the Google Family Link integration. Add one entry per kid: kid = the Linux user name (as in the device "Screen time <kid>"), entity = the kid''s Family Link sensor with today''s screen time (Settings → Entities, search "daily_screen_time").'
+  game_lock:
+    name: Game lock
+    description: 'Optional, HA entities (switches of the pfSense or Pi-hole integration, for example) that go off when a kid''s play time or total time is used up, and on again when time is available. One entry per entity: kid = the Linux user name, entity = the entity id. Changed only on these transitions, so a manual switch stays until the next one.'
   link_port:
     name: Link port (inside the add-on)
     description: Leave at 8099; change the host-side port under Network instead.

@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.22.8"
+version: "0.22.9"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/betterbitsbites/ha-timekprnext
@@ -29,6 +29,7 @@ options:
   kid_dashboard: false
   parents: []
   familylink: []
+  game_lock: []
   link_base_url: http://homeassistant.local:8199
   experimental:
     remote_connect: false
@@ -60,6 +61,11 @@ schema:
   telegram_config_entry_id: str?
   # Kids with a Google Family Link sensor (phone time), e.g. kid: kid-a, entity: sensor.<child>_daily_screen_time
   familylink:
+    - kid: str
+      entity: str
+  # HA entities switched off when a kid's play or total time is up, on again when time is back
+  # (e.g. kid: kid-a, entity: switch.<pfsense_rule_or_pihole_group>). Several entries per kid.
+  game_lock:
     - kid: str
       entity: str
   # How dashboards reach this add-on's redirect links (HA host name or IP and the host-side port).

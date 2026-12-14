@@ -22,6 +22,7 @@ from . import cards, dashboard, discovery
 from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
+from .game_lock import GameLockWorker
 from .links import LinkServer
 from .service import BudgetService
 from .store import Store
@@ -49,6 +50,7 @@ def load_options(path: str) -> dict:
         "broker_password": _blank_to_none(opts.get("broker_password")),
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
         "familylink": _load_familylink(opts.get("familylink")),
+        "game_lock": _load_game_lock(opts.get("game_lock")),
         "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
         "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
@@ -134,6 +136,19 @@ def _load_familylink(raw: object) -> dict[str, str]:
     return out
 
 
+def _load_game_lock(raw: object) -> dict[str, list[str]]:
+    """kid -> HA entities switched off when its time is up; invalid entries are skipped with a warning."""
+    out: dict[str, list[str]] = {}
+    for item in raw if isinstance(raw, list) else []:
+        kid = str(item.get("kid") or "").strip() if isinstance(item, dict) else ""
+        entity = _blank_to_none(item.get("entity")) if isinstance(item, dict) else None
+        if not discovery.valid_kid(kid) or not entity:
+            log.warning("ignoring game_lock entry %r", item)
+            continue
+        out.setdefault(kid, []).append(entity)
+    return out
+
+
 def _urllib_fetch(url: str, headers: dict) -> str:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -210,6 +225,22 @@ def start_telegram(opts: Mapping, env: Mapping[str, str], service) -> TelegramWo
     return worker
 
 
+def start_game_lock(opts: Mapping, env: Mapping[str, str], service) -> GameLockWorker | None:
+    """Switch the kids' configured HA entities off when their time is up, on when it is back."""
+    entities = opts["game_lock"]
+    if not entities:
+        return None
+    token = env.get("SUPERVISOR_TOKEN")
+    if not token:
+        log.error("game lock disabled: SUPERVISOR_TOKEN is not set")
+        return None
+    worker = GameLockWorker(lambda: HaWebSocket(token), entities)
+    worker.start()
+    service.set_game_lock_listener(worker.set)
+    log.info("game lock: %s", "; ".join(f"{k}: {', '.join(v)}" for k, v in entities.items()))
+    return worker
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     opts = load_options(OPTIONS_PATH)
@@ -228,6 +259,7 @@ def main() -> None:
     AgentUpdates(bus, opts["dashboard_language"]).start(enabled=opts["experimental"]["remote_update"])
     start_dashboard(opts, os.environ, bus, service)
     start_telegram(opts, os.environ, service)
+    start_game_lock(opts, os.environ, service)
     log.info("tk-budget running; known kids: %s", ", ".join(store.kids()) or "none yet")
     log.info("Family Link kids: %s", ", ".join(phone) or "none")
     while True:
