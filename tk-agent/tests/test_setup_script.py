@@ -399,6 +399,60 @@ def test_global_playtime_keeps_the_first_backup(tmp_path):
     assert (f.parent / "timekpr.conf.bak").read_text() == "ORIGINAL"
 
 
+def test_final_notification_every_10_min(tmp_path):
+    f = tk_conf(tmp_path, TK_CONF.replace("TIMEKPR_LOGLEVEL = 2\n",
+                                          "TIMEKPR_LOGLEVEL = 2\nTIMEKPR_FINAL_NOTIFICATION_TIME = 60\n"))
+    stub(tmp_path, "systemctl")
+    p = call(tmp_path, "quiet_final_notification")
+    assert p.returncode == 0, p.stderr
+    assert "TIMEKPR_FINAL_NOTIFICATION_TIME = 600\n" in f.read_text()
+    assert "TIMEKPR_FINAL_NOTIFICATION_TIME = 60\n" not in f.read_text()
+    assert "systemctl restart timekpr" in calls(tmp_path) and "[ OK ]" in p.stdout
+
+
+def test_final_notification_added_to_general_when_missing(tmp_path):
+    f = tk_conf(tmp_path)
+    stub(tmp_path, "systemctl")
+    call(tmp_path, "quiet_final_notification")
+    lines = f.read_text().splitlines()
+    assert lines[lines.index("[GENERAL]") + 1] == "TIMEKPR_FINAL_NOTIFICATION_TIME = 600"
+
+
+def test_final_notification_already_set_is_skipped(tmp_path):
+    text = TK_CONF.replace("TIMEKPR_LOGLEVEL = 2\n", "TIMEKPR_LOGLEVEL = 2\nTIMEKPR_FINAL_NOTIFICATION_TIME = 600\n")
+    f = tk_conf(tmp_path, text)
+    stub(tmp_path, "systemctl")
+    p = call(tmp_path, "quiet_final_notification")
+    assert "[SKIP]" in p.stdout and f.read_text() == text and calls(tmp_path) == []
+
+
+def plasma_stubs(tmp_path, home):
+    stub(tmp_path, "getent", f'[[ "$1" == passwd ]] && echo "$2:x:1001:1001::{home}:/bin/bash"')
+    stub(tmp_path, "runuser", 'shift 3; "$@"')
+    stub(tmp_path, "kwriteconfig6")
+
+
+def test_plasma_history_off_for_timekpr(tmp_path):
+    home = "/home/kid-a"
+    (tmp_path / "root" / "home/kid-a").mkdir(parents=True)
+    plasma_stubs(tmp_path, home)
+    p = call(tmp_path, "plasma_history_off kid-a")
+    assert p.returncode == 0, p.stderr
+    rc = f"{tmp_path / 'root'}{home}/.config/plasmanotifyrc"
+    writes = [c for c in calls(tmp_path) if c.startswith("kwriteconfig6")]
+    assert writes == [
+        f"kwriteconfig6 --file {rc} --group Applications --group @other --key ShowInHistory false",
+        f"kwriteconfig6 --file {rc} --group Applications --group timekpr-client --key ShowInHistory false"]
+    assert "runuser -u kid-a -- kwriteconfig6" in " ".join(calls(tmp_path))
+    assert "[ OK ]" in p.stdout
+
+
+def test_plasma_history_skipped_without_plasma(tmp_path):
+    stub(tmp_path, "getent", 'echo "$2:x:1001:1001::/home/kid-a:/bin/bash"')
+    p = call(tmp_path, "plasma_history_off kid-a")
+    assert p.returncode == 0 and not any(c.startswith(("runuser", "kwriteconfig6")) for c in calls(tmp_path))
+
+
 def activities_stub(tmp_path, current):
     stub(tmp_path, "timekpra", f'[[ "$1" == --getuserinfo ]] && printf "LOCKOUT_TYPE: lock\\nPLAYTIME_ACTIVITIES: %s\\n" \'{current}\'; true')
 

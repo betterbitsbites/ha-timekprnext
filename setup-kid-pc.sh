@@ -462,31 +462,69 @@ open_limits() {
         && timekpra_c --setplaytimelimits "$k" "$day" >/dev/null
 }
 
-# timekpr counts PlayTime only with its global switch on, and timekpra has no option for it: the one
-# place where this project edits timekpr's configuration file (one line, after a backup).
-enable_playtime_globally() {
-    local f="$ROOT/etc/timekpr/timekpr.conf"
-    if [[ ! -f "$f" ]]; then
-        fail "$f is missing: is Timekpr-nExT installed?"
-        return 1
-    fi
-    if grep -Eq '^[[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=[[:space:]]*True[[:space:]]*$' "$f"; then
-        skip "PlayTime is switched on globally in timekpr"
-        return 0
-    fi
+# timekpr_conf_set SECTION KEY VALUE: one line of timekpr's configuration file (backup first).
+# Returns 0 if changed, 2 if it was already so, 1 if the file is missing. The only two settings this
+# project edits there (timekpra has no option for them): PlayTime's global switch and the interval of
+# the "time is up" notification.
+timekpr_conf_set() {
+    local f="$ROOT/etc/timekpr/timekpr.conf" s="$1" key="$2" v="$3"
+    [[ -f "$f" ]] || return 1
+    grep -Eq "^[[:space:]]*$key[[:space:]]*=[[:space:]]*$v[[:space:]]*\$" "$f" && return 2
     [[ -e "$f.bak" ]] || cp -p "$f" "$f.bak"
-    if grep -Eq '^[[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=' "$f"; then
-        sed -i -E 's/^([[:space:]]*TIMEKPR_PLAYTIME_ENABLED[[:space:]]*=).*/\1 True/' "$f"
-    elif grep -q '^\[PLAYTIME\]' "$f"; then
-        sed -i '/^\[PLAYTIME\]/a TIMEKPR_PLAYTIME_ENABLED = True' "$f"
+    if grep -Eq "^[[:space:]]*$key[[:space:]]*=" "$f"; then
+        sed -i -E "s/^([[:space:]]*$key[[:space:]]*=).*/\\1 $v/" "$f"
+    elif grep -q "^\\[$s\\]" "$f"; then
+        sed -i "/^\\[$s\\]/a $key = $v" "$f"
     else
-        printf '\n[PLAYTIME]\nTIMEKPR_PLAYTIME_ENABLED = True\n' >> "$f"
+        printf '\n[%s]\n%s = %s\n' "$s" "$key" "$v" >> "$f"
     fi
+}
+
+# timekpr_conf_apply SECTION KEY VALUE DONE-TEXT: set it and restart timekpr if it changed.
+timekpr_conf_apply() {
+    local f="$ROOT/etc/timekpr/timekpr.conf" rc=0
+    timekpr_conf_set "$1" "$2" "$3" || rc=$?
+    case "$rc" in
+        1) fail "$f is missing: is Timekpr-nExT installed?"; return 1 ;;
+        2) skip "$4"; return 0 ;;
+    esac
     if systemctl restart timekpr; then
-        ok "PlayTime switched on globally in timekpr ($f, backup $f.bak)"
+        ok "$4 ($f, backup $f.bak)"
     else
-        fail "PlayTime switched on in $f, but timekpr did not restart (systemctl restart timekpr)"
+        fail "$4 in $f, but timekpr did not restart (systemctl restart timekpr)"
     fi
+}
+
+# timekpr counts PlayTime only with its global switch on.
+enable_playtime_globally() {
+    timekpr_conf_apply PLAYTIME TIMEKPR_PLAYTIME_ENABLED True "PlayTime is switched on globally in timekpr"
+}
+
+# With the time-up action "lock" the session stays, and timekpr repeats its critical "0 seconds left"
+# notification every TIMEKPR_FINAL_NOTIFICATION_TIME seconds (60 by default): every 10 min instead.
+# It is also the lead time of timekpr's one "time is almost up" warning.
+quiet_final_notification() {
+    timekpr_conf_apply GENERAL TIMEKPR_FINAL_NOTIFICATION_TIME 600 \
+        "timekpr repeats its \"time is up\" notification every 10 min, not every minute"
+}
+
+# Plasma keeps every notification in its history, also timekpr's repeated "time is up" ones. timekpr
+# sends them without a desktop entry, so Plasma files them under "Other applications" (@other); the
+# timekpr-client entry covers Plasma resolving them to the autostart entry. Popups still show.
+plasma_history_off() {
+    local k="$1" home rc g
+    command -v kwriteconfig6 >/dev/null 2>&1 || return 0  # no Plasma 6
+    home="$(getent passwd "$k" | cut -d: -f6)"
+    [[ -n "$home" && -d "$ROOT$home" ]] || return 0
+    rc="$ROOT$home/.config/plasmanotifyrc"
+    for g in @other timekpr-client; do
+        if ! runuser -u "$k" -- kwriteconfig6 --file "$rc" --group Applications --group "$g" \
+                --key ShowInHistory false; then
+            fail "$k: could not keep timekpr's notifications out of Plasma's history ($rc)"
+            return 0
+        fi
+    done
+    ok "$k: timekpr's notifications no longer pile up in Plasma's notification history"
 }
 
 # add_minecraft KID: append the Minecraft masks the kid does not have yet; existing ones are kept.
@@ -561,8 +599,10 @@ set_up_timekpr() {
             continue
         fi
         add_minecraft "$k"
+        plasma_history_off "$k"
     done
     enable_playtime_globally
+    quiet_final_notification
 }
 
 # --- tk-agent -----------------------------------------------------------------------------------------
