@@ -123,6 +123,8 @@ class BudgetService:
                  dashboard_kids: Collection[str] = ()) -> None:
         self._dashboard_first = frozenset(dashboard_kids)  # option: switch "On dashboard" starts on
         self._dashboard_listener: Callable[[], None] = lambda: None
+        self._game_lock_listener: Callable[[str, bool], None] = lambda kid, locked: None
+        self._game_lock: dict[str, bool] = {}  # kid -> last published lock state
         self._timer = timer  # timer(seconds, fn): the screenshot's "no answer"
         self._shot_hosts: dict[str, list[str]] = {}  # kid -> hosts in the announced select
         self._shot_host: dict[str, str] = {}  # kid -> host picked in the select
@@ -183,6 +185,14 @@ class BudgetService:
     def set_dashboard_listener(self, fn: Callable[[], None]) -> None:
         """fn() runs after the switch "On dashboard" of a kid changed (the dashboard updates at once)."""
         self._dashboard_listener = fn
+
+    @_locked
+    def set_game_lock_listener(self, fn: Callable[[str, bool], None]) -> None:
+        """fn(kid, locked) runs on each change of a kid's game lock, and now for every known state
+        (the reconcile after a start). It runs under the service lock, so it must only queue."""
+        self._game_lock_listener = fn
+        for kid, locked in list(self._game_lock.items()):
+            fn(kid, locked)
 
     @_locked
     def dashboard_kids(self) -> list[str]:
@@ -1188,6 +1198,10 @@ class BudgetService:
                                                                          s.play_week_paused, s.play_day_on)
         play_week_min, play_day_min, play_today_s = s.play_week_min, s.play_day_min, s.play_today_s
         play_s = s.play_rem if play_limited else 0
+        game_lock = (limited and eff <= 0) or (play_limited and play_s <= 0)
+        if self._game_lock.get(kid) != game_lock:
+            self._game_lock[kid] = game_lock
+            self._game_lock_listener(kid, game_lock)
         rev = self._rev(kid)
         rem_json = Remaining(week=week, total_s=eff if limited else 0, limited=limited,
                              play_s=play_s, play_limited=play_limited, rev=rev).to_json()
@@ -1205,6 +1219,7 @@ class BudgetService:
             "day_unlock": self._store.get_setting(kid, discovery.DAY_UNLOCK_KEY) == "ON",
             "day_unlock_free_min": self._free_min(kid),
             "day_locked": s.locked,
+            "game_lock": game_lock,
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             "sessions": sum(by_host.values()),

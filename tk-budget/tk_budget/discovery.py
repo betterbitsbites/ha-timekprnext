@@ -294,6 +294,11 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              value_template="{{ 'ON' if value_json.day_locked else 'OFF' }}")
     out.append((_topic("binary_sensor", kid, "day_locked"), p))
 
+    p = _base(kid, "binary_sensor", "game_lock", "Game lock", _parents_device(kid))
+    p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:controller-off",
+             value_template="{{ 'ON' if value_json.game_lock else 'OFF' }}")
+    out.append((_topic("binary_sensor", kid, "game_lock"), p))
+
     for obj, name, key, icon in (("remaining_week", "Remaining this week", "week", "mdi:timer-sand"),
                                  ("remaining_today", "Remaining today", "day", "mdi:timer-sand")):
         p = _base(kid, "sensor", obj, name)
