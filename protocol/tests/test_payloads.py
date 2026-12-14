@@ -117,6 +117,15 @@ def test_required_str_still_non_empty():
         Event.from_json('{"type":"login","ts":""}')
 
 
+def test_settings_play_activities():
+    old = Settings.from_json('{"time_up_action":"lock","rev":2}')       # from an add-on before 0.22.11
+    assert (old.play_activities, old.play_known) == ("", "")
+    s = Settings(time_up_action="lock", play_activities=".*/sober[Roblox]", play_known=".*/sober;.*java.*")
+    assert Settings.from_json(s.to_json()) == s
+    s = Settings(time_up_action="lock", play_activities="", play_known=".*java.*")  # every group off
+    assert Settings.from_json(s.to_json()) == s
+
+
 def test_rev_fields():
     assert Remaining.from_json('{"week":"2026-W47","total_s":1}').rev == 0
     assert Settings.from_json('{"time_up_action":"lock"}').rev == 0

@@ -105,8 +105,14 @@ class Remaining(_Payload):
 
 @dataclass(frozen=True)
 class Settings(_Payload):
+    """Per-kid settings for the agents. play_activities: the PlayTime activities HA wants (timekpr's
+    `mask[name];...`); play_known: every mask HA manages for this kid (`;`-separated). An empty
+    play_known means HA does not manage the activities (add-ons before 0.22.11)."""
+
     time_up_action: str
     rev: int = 0
+    play_activities: str = ""
+    play_known: str = ""
 
     def __post_init__(self) -> None:
         _non_negative(rev=self.rev)

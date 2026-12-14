@@ -1,33 +1,40 @@
-# Game masks: count common games as PlayTime (design)
+# Game masks: count common games as PlayTime, set from Home Assistant (design)
 
-Approved 2026-12-14 ("go on" after the proposal with Wine off by default).
+Approved 2026-12-14: approach A ("A, bau es"), plus "Gut wäre es, wenn man die Muster unter configuration anpassen/erweitern könnte". This replaces an unreleased first version in which `setup-kid-pc.sh` asked about game groups.
 
 ## Intent
 
-timekpr counts PlayTime only for processes that match a kid's activity masks. Until now, `setup-kid-pc.sh` offered Minecraft only, so Steam games, Windows games and emulators ran as normal PC time. This adds masks for whole launchers and runtimes, not single games.
+timekpr counts PlayTime only for processes that match a kid's activity masks. Until now, `setup-kid-pc.sh` offered Minecraft only, so Steam games, Windows games and emulators ran as normal PC time. Parents want to choose per kid in Home Assistant which kinds of games count, and to adjust or extend the masks themselves.
 
 ## Decisions
 
-- **Exe path only.** timekpr matches a mask against `/proc/<pid>/exe` only, anchored as `^mask$` and also as `/mask` at the end of the path. The command line is matched only with `TIMEKPR_PLAYTIME_ENHANCED_ACTIVITY_MONITOR_ENABLED`. That stays off: it is a global change, and masks like `.*java.*` would then match file names in any command line. So every mask is written for an exe path.
-- **Groups and defaults:**
+- **Add-on option `play_groups`.** A list of `{name, masks, default}`: masks separated by `;`, and `default` = the switch state for a kid that has none stored yet. Pre-filled with six groups:
 
-  | Group | Default | Mask |
+  | Group | Default | Masks |
   |---|---|---|
-  | minecraft | y | unchanged, 15 masks |
-  | steam | y | `.*/ubuntu12_32/reaper`. Steam starts every game, also Proton, under its reaper, which ends with the game; the client does not match. |
-  | wine | n | `.*/wine(64)?(-preloader)?`. Every Windows program; wineserver is left out because it lingers. |
-  | emulators | y | one alternation of common emulator binaries |
-  | roblox | y | `.*/sober` |
-  | gamescope | y | `.*/gamescope` |
+  | Minecraft | on | the 15 tested masks |
+  | Steam | on | `.*/ubuntu12_32/reaper` (every Steam game, also Proton; not the client) |
+  | Wine | off | `.*/wine(64)?(-preloader)?` (every Windows program; not wineserver) |
+  | Emulators | on | one alternation of common emulator binaries |
+  | Roblox | on | `.*/sober` |
+  | gamescope | on | `.*/gamescope` |
 
-- **Asking.**
-  - Each group is asked once for all kids, with `ask_yn`.
-  - `--yes` adds only groups given by option.
-  - `--games LIST` means these and no others; `--no-games` means none; `--minecraft`/`--no-minecraft` keep working.
-- **Merging.** Masks a kid already has are kept, and only missing ones are added. The group name is the description, shown by the sensor "Playing".
-- **Tests.** `tk-agent/tests/test_game_masks.py` checks the masks against real exe paths, including ones that must not match: the Steam client, wineserver, KDE's dolphin.
+  Parents edit, remove or add groups there.
+  - A group name is letters, digits, space, `_` and `-`; it becomes the timekpr description, shown by the sensor "Playing".
+  - Masks that contain `[`, `]` or `;`, or are no valid regex, are skipped with a warning.
+- **Exe path only.** timekpr matches a mask against `/proc/<pid>/exe`, anchored `^mask$` (and `/mask` at the end of the path). It matches the command line only with its enhanced activity monitor, which stays off, so the masks are written for exe paths.
+- **Switches.** One switch "Play: <group>" per kid and group on the kid's device. It is stored per kid, and toggling it applies at once, with apply feedback like the other settings.
+- **Transport.** `Settings` gains `play_activities` (the wanted entries, timekpr format `mask[name];…`) and `play_known` (every mask the add-on has ever sent for this kid, `;`-separated).
+  - An empty `play_known` means HA does not manage masks; old add-ons and agents ignore the fields.
+- **Agent merge.** Each tick the agent compares the kid's activities with the merge of:
+  - the current entries whose mask is neither known nor wanted (the parents' own timekpr masks), kept in order;
+  - then the wanted entries.
+
+  If the merge differs, it writes it with `timekpra --setplaytimeactivities`. Masks added by older setup scripts (e.g. `.*java.*[Minecraft]`) are in `play_known` once the add-on sends them, so switching Minecraft off removes them.
+- **Setup script.** It no longer asks about games. `--minecraft`, `--no-minecraft`, `--games` and `--no-games` are accepted and ignored, with a note.
 
 ## Non-goals
 
-- Native Linux games outside Steam, and browser games: these are covered by the game lock and later by window titles.
 - Turning on timekpr's enhanced activity monitor.
+- Dashboard cards for the switches; they are on the kid's device.
+- Native Linux games outside Steam, and browser games: these are covered by the game lock and later by window titles.
