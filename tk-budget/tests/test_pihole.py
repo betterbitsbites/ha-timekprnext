@@ -95,7 +95,7 @@ def test_wrong_password_and_missing_sudo():
     with pytest.raises(PiHoleError, match="password"):
         PiHole("http://pi.hole", "wrong", request=fake).set_group("pc1", "block-games", True)
     fake.put_status = 403
-    with pytest.raises(PiHoleError, match="app_sudo"):
+    with pytest.raises(PiHoleError, match=r"refused the change of '192.168.1.96' \(status 403\)"):
         ph(fake).set_group("pc1", "block-games", True)
 
 

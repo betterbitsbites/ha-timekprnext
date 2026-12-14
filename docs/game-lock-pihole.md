@@ -13,7 +13,8 @@ The add-on talks to Pi-hole's REST API itself (since 0.22.13): you set up Pi-hol
 2. **Block list:** add a block list with game domains and assign it **only** to that group (Pi-hole → Lists). One option is the UT1 category "games" (CC BY-SA 4.0), for example from the mirror `olbat/ut1-blacklists` (`blacklists/games/domains`).
 3. **Client:** add the kid's PC as a client (Pi-hole → Clients) and keep its usual groups (e.g. `Default`). Best by IP address, with a fixed address for the PC (a DHCP reservation in your router): Pi-hole sees the address a query comes from. A host name entry also works, but Pi-hole first has to look up the name for each address.
 4. **App password:** create one (Pi-hole → Settings → Web interface / API → "Configure app password").
-5. **Group changes over the API:** they need `webserver.api.app_sudo` to be on (Settings → All settings → Webserver and API). Without it, Pi-hole answers 403.
+
+The app password is enough to change a client's groups; `webserver.api.app_sudo` (changing Pi-hole's own settings) can stay off.
 
 ## 2. Add-on options
 
@@ -49,7 +50,7 @@ Save; the add-on restarts and applies the current state once. After that it chan
 | `client '…' not in Pi-hole (known: …)` | Use one of the known names, or add the PC in Pi-hole → Clients. The add-on never creates clients. |
 | `group '…' not in Pi-hole (known: …)` | Check the group's name in Pi-hole → Groups. |
 | `Pi-hole refused the password` | Use an app password (step 1). |
-| `Pi-hole refused the change (403)` | Turn on `webserver.api.app_sudo` (step 1). |
+| `Pi-hole refused the change of '…' (status …)` | Check that the app password is the current one and that the client entry still exists in Pi-hole. |
 | `Pi-hole not reachable at …` | Check the address; Pi-hole's own https certificate is accepted (`pihole_verify_tls` off). |
 
 Pi-hole caches answers for a short time, and so do the PC and the browser, so a block can take a minute to show.
@@ -195,7 +196,6 @@ script:
                       title: "Pi-hole"
                       message: >-
                         Updating '{{ client }}' failed (status {{ put.status if put is defined else 'n/a' }}).
-                        If 403: enable webserver.api.app_sudo in Pi-hole.
       - action: rest_command.pihole_clients_logout
         data: { sid: "{{ sid }}" }
         continue_on_error: true

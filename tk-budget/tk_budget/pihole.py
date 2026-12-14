@@ -111,9 +111,6 @@ class PiHole:
                 continue
             ident = urllib.parse.quote(str(c["client"]), safe="")
             status, _ = self._call("PUT", f"/clients/{ident}", sid, {"comment": c.get("comment"), "groups": new})
-            if status == 403:
-                raise PiHoleError("Pi-hole refused the change (403): enable webserver.api.app_sudo "
-                                  "(Settings → All settings → Webserver and API) for the app password")
             if status not in (200, 201):
                 raise PiHoleError(f"Pi-hole refused the change of '{c['client']}' (status {status})")
         return [str(c["client"]) for c in found]
