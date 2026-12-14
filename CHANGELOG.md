@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.8 (add-on and tk-agent)
+
+**PlayTime stuck at 0 on the PC although the dashboard showed time left (agent).** timekpr applies `--setplaytimeleft` to its balance only and recalculates PlayTime left a few seconds later, in its poll loop. The agent read the value back right after writing, so it saw the previous value.
+
+- It then took PlayTime for "off in timekpr" and left it alone for 15 minutes. Meanwhile timekpr kept the old value, e.g. 0 while the dashboard showed 66 min left, and ended the kid's games.
+- The log said "PlayTime seems off in timekpr … read back" with the value of the write before.
+
+The agent now checks a PlayTime write on its next tick, at least 5 seconds later. It does not write again or count play in between, and measures play from the written value.
+
+Update the agents (button "Update agents", or `setup-kid-pc.sh`). The add-on has no changes; its version only follows the release.
+
 ## 0.22.7 (add-on and tk-agent)
 
 **Fewer "time is up" notifications on the kid's PC.** With the time-up action "lock", timekpr showed its critical notification "You have 0 hours 0 minutes 0 seconds left" every minute while the time was up. KDE Plasma keeps critical notifications open until they are clicked away one by one, so they piled up.

@@ -29,6 +29,9 @@ class FakeTimekpra:
         self.left = left
         self.play_left = 86400  # PlayTime left; timekpr shows it capped by the total time left
         self.play_writes: list[tuple[str, int]] = []
+        # like timekpr: --setplaytimeleft changes only the balance; play left is recalculated in its
+        # poll loop (every 3 s), so a read right after a write still shows the old value
+        self.play_pending: tuple[int, datetime] | None = None
         self.play_enabled = True  # False: PlayTime off in timekpr, play left reads 0, writes ignored
         self.play_consumed = 0
         self.playing = False  # a PlayTime activity runs (ACTUAL_ACTIVE_PLAYTIME_ACTIVITY_COUNT > 0)
@@ -66,7 +69,13 @@ class FakeTimekpra:
     def set_lockout_type(self, user: str, value: str) -> None:
         self.lockouts.append((user, value))
 
+    def _settle_play(self, force: bool = False) -> None:
+        if self.play_pending is not None and (force or self.clock.now() - self.play_pending[1] >= timedelta(seconds=3)):
+            self.play_left = self.play_pending[0]
+            self.play_pending = None
+
     def play_left_s(self, user: str) -> int | None:
+        self._settle_play()
         if user in self.logged_out:
             return None
         if not self.play_enabled:
@@ -85,10 +94,11 @@ class FakeTimekpra:
     def set_play_left_s(self, user: str, seconds: int) -> None:
         self.play_writes.append((user, seconds))
         if user not in self.logged_out and self.play_enabled:
-            self.play_left = seconds
+            self.play_pending = (seconds, self.clock.now())
 
     def run(self, seconds: int, playing: bool = True) -> None:
         """User active for `seconds` (playing: a PlayTime activity runs); the clock advances too."""
+        self._settle_play(force=seconds >= 3)
         used = min(seconds, self.time_left_s(USER))
         self.playing = playing  # the game is still running when the agent reads next
         if playing and self.play_enabled:
@@ -812,10 +822,12 @@ def test_play_off_guard_cleared_by_play_limited_change(env):
     agent.start()
     send_play(bus, 1800)
     agent.tick()
+    tk.run(45, playing=False)
     agent.tick()
     assert tk.play_writes == [(USER, 1800)]
     send_play(bus, 0, play_limited=False)
     agent.tick()  # release
+    tk.run(45, playing=False)
     send_play(bus, 1800)
     agent.tick()
     assert tk.play_writes == [(USER, 1800), (USER, 86400), (USER, 1800)]
@@ -828,9 +840,11 @@ def test_play_unenforceable_retried_next_day(env, caplog):
     send_play(bus, 1800, week="2026-W47")
     with caplog.at_level("WARNING"):
         agent.tick()
+        clock.set(clock.now() + timedelta(seconds=45))
         agent.tick()
         clock.set(datetime(2026, 11, 17, 10, 0))
         agent.tick()
+        clock.set(clock.now() + timedelta(seconds=45))
         agent.tick()
     assert tk.play_writes == [(USER, 1800), (USER, 1800)]
     assert len(play_warnings(caplog)) == 2
@@ -1550,3 +1564,47 @@ def test_no_update_subscription_without_updater(env):
     agent.start()
     ask_update(bus)
     assert update_results(bus) == []
+
+
+# --- PlayTime writes show only after timekpr's next poll ---------------------------------------------
+
+def test_play_write_is_checked_after_timekpr_recalculated(env, caplog):
+    """Seen on a PC: the read right after --setplaytimeleft showed the previous value, so the agent
+    took PlayTime for off, left it alone for 15 min, and timekpr kept the old 0."""
+    agent, bus, tk, _ = env
+    tk.play_left = 0
+    agent.start()
+    send_play(bus, 3963)
+    with caplog.at_level("INFO"):
+        agent.tick()
+        tk.run(45, playing=False)
+        agent.tick()
+    assert tk.play_writes == [(USER, 3963)]
+    assert tk.play_left_s(USER) == 3963
+    assert not [r for r in caplog.records if "PlayTime" in r.getMessage() and "off" in r.getMessage()]
+    assert usage(bus).play_s == 0
+
+
+def test_play_no_second_write_while_timekpr_recalculates(env):
+    agent, bus, tk, _ = env
+    tk.play_left = 0
+    agent.start()
+    send_play(bus, 3963)
+    agent.tick()
+    agent.tick()  # a wake-up right after the write still reads the old 0
+    assert tk.play_writes == [(USER, 3963)]
+
+
+def test_play_lowered_value_is_no_play(env):
+    agent, bus, tk, _ = env
+    agent.start()
+    send_play(bus, 3600)
+    agent.tick()
+    tk.run(45, playing=False)
+    agent.tick()
+    send_play(bus, 600)  # a parent took play time away
+    agent.tick()
+    tk.run(45, playing=True)  # playing, but the drop from 3600 to 600 is the write, not play
+    agent.tick()
+    assert tk.play_writes == [(USER, 3600), (USER, 600)]
+    assert usage(bus).play_s <= 45

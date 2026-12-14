@@ -63,6 +63,9 @@ ACTION_MAX_AGE_S = 120
 # a screenshot request the add-on stopped waiting for (15 s): not taken, the kid is not told
 SHOT_MAX_AGE_S = 15
 PLAY_OFF_RETRY = timedelta(minutes=15)
+# timekpr applies --setplaytimeleft to the balance only and recalculates play left in its poll loop
+# (every 3 s): a play write is checked, and play measured again, only this long after it
+PLAY_SETTLE_S = 5
 _ID_RE = re.compile(r"^[a-z0-9_-]+$")
 _T = TypeVar("_T")
 
@@ -161,6 +164,8 @@ class Agent:
         # (day, when) a play write did not stick; None = fine. Warned once per episode (day / play_limited).
         self._play_off: dict[str, tuple[str, datetime] | None] = {}
         self._play_off_warned: set[str] = set()
+        # last play write per user, checked once timekpr recalculated: (target, expected or None, when)
+        self._play_check: dict[str, tuple[int, int | None, datetime] | None] = {}
         self._play_warned: set[str] = set()  # play_left_s failed (warned once)
         self._snap: dict[str, _Snapshot | None] = {}
         self._action_wanted: dict[str, str | None] = {}
@@ -241,6 +246,7 @@ class Agent:
         self._meters[user] = self._meter_factory(user)
         self._play_meters[user] = self._meter_factory(f"{user}.play")
         self._play_off[user] = None
+        self._play_check[user] = None
         self._snap[user] = self._load_snapshot(user)
         self._action_wanted[user] = self._action_applied[user] = None
         self._low_sent[user] = self._up_sent[user] = False
@@ -278,7 +284,8 @@ class Agent:
                 # cut or PlayTime switched off drops play left at once; that drop is no play.
                 play_left, activities = rt
                 self._activities[user] = activities
-                pmeter.observe(play_left, count=activities > 0, max_used=used)
+                if not self._play_settling(user):  # right after a write timekpr still shows the old value
+                    pmeter.observe(play_left, count=activities > 0, max_used=used)
         week, day = meter.current_week(), meter.current_day()
         pweek, pday = pmeter.current_week(), pmeter.current_day()
         u = Usage(week=week, total_s=meter.week_total_s(week), day=day, total_day_s=meter.day_total_s(day),
@@ -326,13 +333,30 @@ class Agent:
         pmeter = self._play_meters[user]
         if not snap.play_limited:
             if not snap.play_released:
-                self._tk.set_play_left_s(user, MAX_TIME_LEFT_S)  # play limit lifted: once, even if PlayTime is off
-                self._play_wrote(user)
+                # play limit lifted: once, even if PlayTime is off; timekpr shows it capped by the total
+                self._write_play(user, MAX_TIME_LEFT_S, min(MAX_TIME_LEFT_S, cap), check=False)
                 snap.play_released = True
                 self._save_snapshot(user, snap)
             return
         today = pmeter.current_day()
         now = self._clock.now()
+        if self._play_settling(user):
+            return  # the last write is not visible yet: neither check nor write again
+        check = self._play_check[user]
+        if check is not None:
+            self._play_check[user] = None
+            target, expected, at = check
+            if expected is not None and not self._play_stuck(expected, play_left, now - at):
+                self._play_off[user] = (today, now)
+                if user in self._play_off_warned:
+                    log.info("PlayTime still off in timekpr for %s (read back %d s)", user, play_left)
+                else:
+                    self._play_off_warned.add(user)
+                    log.warning("PlayTime seems off in timekpr for %s: wrote %d s play left, read back %d s; "
+                                "not enforcing play, retrying every %d min", user, target, play_left,
+                                int(PLAY_OFF_RETRY.total_seconds() // 60))
+                pmeter.wrote(play_left)  # measure from what timekpr really shows
+                return
         off = self._play_off[user]
         if off is not None:
             if off[0] == today and now - off[1] < PLAY_OFF_RETRY:
@@ -346,17 +370,23 @@ class Agent:
         target = min(max(0, snap.play_s - max(0, since)), MAX_TIME_LEFT_S)
         expected = min(target, cap)
         if abs(expected - play_left) >= WRITE_TOLERANCE_S or (target == 0 and play_left > 0):
-            self._tk.set_play_left_s(user, target)
-            back = self._play_wrote(user)
-            if back is not None and abs(back - expected) >= WRITE_TOLERANCE_S:
-                self._play_off[user] = (today, now)
-                if user in self._play_off_warned:
-                    log.info("PlayTime still off in timekpr for %s (read back %d s)", user, back)
-                else:
-                    self._play_off_warned.add(user)
-                    log.warning("PlayTime seems off in timekpr for %s: wrote %d s play left, read back %d s; "
-                                "not enforcing play, retrying every %d min", user, target, back,
-                                int(PLAY_OFF_RETRY.total_seconds() // 60))
+            self._write_play(user, target, expected)
+
+    def _write_play(self, user: str, target: int, expected: int, check: bool = True) -> None:
+        """Write play left; the meter measures from `expected` (what timekpr will show), and the next
+        tick at least PLAY_SETTLE_S later checks that the write stuck (unless `check` is False)."""
+        self._tk.set_play_left_s(user, target)
+        self._play_meters[user].wrote(expected)
+        self._play_check[user] = (target, expected if check else None, self._clock.now())
+
+    def _play_settling(self, user: str) -> bool:
+        check = self._play_check.get(user)
+        return check is not None and (self._clock.now() - check[2]).total_seconds() < PLAY_SETTLE_S
+
+    @staticmethod
+    def _play_stuck(expected: int, play_left: int, since: timedelta) -> bool:
+        """Whether timekpr shows the written value: play left falls at most 1:1 with time meanwhile."""
+        return expected - since.total_seconds() - WRITE_TOLERANCE_S < play_left < expected + WRITE_TOLERANCE_S
 
     def _read_play(self, user: str, read: Callable[[str], _T]) -> _T | None:
         try:
@@ -368,12 +398,6 @@ class Agent:
             return None
         self._play_warned.discard(user)
         return value
-
-    def _play_wrote(self, user: str) -> int | None:
-        back = self._read_play(user, self._tk.play_left_s)  # read back: exit codes prove nothing
-        if back is not None:
-            self._play_meters[user].wrote(back)
-        return back
 
     def _playing(self, user: str) -> str:
         """Names of the PlayTime activities running now; scanned only while timekpr counts one."""
