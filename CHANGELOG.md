@@ -2,6 +2,24 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.11 (add-on and tk-agent)
+
+**More games count as PlayTime (setup script).** `setup-kid-pc.sh` now asks about game groups and adds their process masks to the kid's PlayTime activities. Before, it asked about Minecraft only.
+
+| Group | Counts as play | Default |
+|---|---|---|
+| `minecraft` | Minecraft and its launchers; every Java program counts | yes |
+| `steam` | every Steam game, also through Proton (not the Steam client) | yes |
+| `wine` | every Windows program through Wine (Lutris, Heroic, Bottles), also non-games | no |
+| `emulators` | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | yes |
+| `roblox` | Roblox through Sober | yes |
+| `gamescope` | everything started in gamescope | yes |
+
+- New options: `--games steam,emulators` (these and no others) and `--no-games`. `--minecraft` and `--no-minecraft` keep working.
+- Existing masks are kept; running the script again adds only the missing ones.
+
+Run `setup-kid-pc.sh` again on each PC to add them. Add-on and agent have no changes; their version only follows the release.
+
 ## 0.22.10 (add-on and tk-agent)
 
 **Game lock calls actions and blocks too (add-on).** The option **Game lock** (`game_lock`) can now do more than switch entities off:

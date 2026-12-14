@@ -25,7 +25,6 @@ KIDS=()
 CREATE_KID=0
 ALLOW_ADMIN=0
 YES=0
-MINECRAFT=ask
 REMOTE=ask
 REMOTE_DONE=0
 REMOTE_KRDP=0
@@ -100,8 +99,11 @@ Options:
   --kid NAME          a Linux user to limit (repeatable); asked if not given
   --create-kid        create kid accounts that do not exist yet without asking
   --allow-admin-kid   accept an administrator account (wheel/sudo/admin, uid < 1000) as a kid
+  --games LIST        count these game groups as PlayTime, no others (comma-separated):
+                      minecraft, steam, wine, emulators, roblox, gamescope
+  --no-games          do not ask about games; count none
   --minecraft         count Minecraft (Java launchers) as PlayTime for the kids
-  --no-minecraft      do not ask about Minecraft
+  --no-minecraft      do not count Minecraft
   --remote            prepare remote access for the experimental remote links (asks: RustDesk, or VNC
                       for X11 and krdp for Plasma)
   --rustdesk          remote access with RustDesk (X11 and Wayland; direct access in the home network)
@@ -130,8 +132,11 @@ parse_args() {
                    KIDS+=("$2"); shift ;;
             --create-kid) CREATE_KID=1 ;;
             --allow-admin-kid) ALLOW_ADMIN=1 ;;
-            --minecraft) MINECRAFT=yes ;;
-            --no-minecraft) MINECRAFT=no ;;
+            --games) [[ $# -ge 2 ]] || die "--games needs a list, e.g. steam,emulators"
+                     games_option "$2"; shift ;;
+            --no-games) set_games no ;;
+            --minecraft) GAMES[minecraft]=yes ;;
+            --no-minecraft) GAMES[minecraft]=no ;;
             --remote) REMOTE=yes ;;
             --no-remote) REMOTE=no ;;
             --rustdesk) REMOTE=yes; RUSTDESK=yes ;;
@@ -442,13 +447,66 @@ choose_kids() {
 
 # --- timekpr settings ---------------------------------------------------------------------------------
 
-# Minecraft (Java edition and its launchers): masks tested on a real kid's PC. One list, so later
-# versions can offer more games.
+# Game groups for PlayTime. timekpr matches each mask against the program's path (it anchors the mask
+# with ^...$ and also tries "/mask" at the end of the path); the command line only with its enhanced
+# activity monitor, which stays off. Masks must not contain [ ] (timekpr's description brackets) or ;.
+GAME_GROUPS=(minecraft steam wine emulators roblox gamescope)
+declare -A GAME_NAME=([minecraft]=Minecraft [steam]=Steam [wine]=Wine [emulators]=Emulator [roblox]=Roblox
+                      [gamescope]=gamescope)
+declare -A GAME_QUESTION=(
+    [minecraft]="Minecraft (Java edition and its launchers; every Java program counts)"
+    [steam]="Steam games (also Windows games through Proton; the Steam client itself does not count)"
+    [wine]="Windows programs through Wine, e.g. games from Lutris, Heroic or Bottles (every Windows program counts)"
+    [emulators]="console emulators (RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu)"
+    [roblox]="Roblox (Sober)"
+    [gamescope]="everything started in gamescope"
+)
+declare -A GAME_DEFAULT=([minecraft]=y [steam]=y [wine]=n [emulators]=y [roblox]=y [gamescope]=y)
+declare -A GAME_NOTE=([minecraft]="every Java program counts" [wine]="every Windows program counts")
+# Minecraft: masks tested on a real kid's PC.
 MINECRAFT_MASKS=(
     '.*java.*' '.*minecraft.*' '.*Minecraft.*' '.*(L|l)unar.*' '.*(B|b)adlion.*' '.*(N|n)o(R|r)isk.*'
     '.*(P|p)rism(L|l)auncher.*' '.*multimc.*' '.*MultiMC.*' '.*(P|p)oly(M|m)(C|c).*' '.*(F|f)eather.*'
     '.*(M|m)odrinth.*' '.*(G|g)(D|d)(L|l)auncher.*' '.*mcpelauncher.*' '.*(C|c)urse(F|f)orge.*'
 )
+# Steam starts every game (native or Proton) under its "reaper", which ends with the game.
+STEAM_MASKS=('.*/ubuntu12_32/reaper')
+WINE_MASKS=('.*/wine(64)?(-preloader)?')
+EMULATORS_MASKS=(
+    '.*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt|melonDS|(C|c)emu|rpcs3|xemu)'
+)
+ROBLOX_MASKS=('.*/sober')
+GAMESCOPE_MASKS=('.*/gamescope')
+
+declare -A GAMES=()  # group -> yes/no; not set = ask
+
+set_games() { local g; for g in "${GAME_GROUPS[@]}"; do GAMES[$g]="$1"; done; }
+
+# games_option LIST: the listed groups yes, all others no
+games_option() {
+    local g list=()
+    set_games no
+    IFS=',' read -r -a list <<< "$1"
+    for g in "${list[@]}"; do
+        g="${g// /}"
+        [[ -z "$g" ]] && continue
+        [[ -n "${GAME_NAME[$g]:-}" ]] || die "unknown game group '$g' (known: ${GAME_GROUPS[*]})"
+        GAMES[$g]=yes
+    done
+}
+
+# choose_games: ask about each group not decided yet, once for all kids; with --yes, undecided = no
+choose_games() {
+    local g
+    for g in "${GAME_GROUPS[@]}"; do
+        [[ -n "${GAMES[$g]:-}" ]] && continue
+        if [[ "$YES" != 1 ]] && ask_yn "Count ${GAME_QUESTION[$g]} as PlayTime?" "${GAME_DEFAULT[$g]}"; then
+            GAMES[$g]=yes
+        else
+            GAMES[$g]=no
+        fi
+    done
+}
 
 # timekpr's own limits must never bind: tk-budget sets the real time left through the agent.
 open_limits() {
@@ -509,17 +567,13 @@ quiet_final_notification() {
         "timekpr repeats its \"time is up\" notification every 10 min, not every minute"
 }
 
-# add_minecraft KID: append the Minecraft masks the kid does not have yet; existing ones are kept.
-add_minecraft() {
-    local k="$1" current entry mask missing=() masks=() m have
-    if [[ "$MINECRAFT" == ask ]]; then
-        if [[ "$YES" != 1 ]] && ask_yn "Count Minecraft (Java edition and its launchers) as PlayTime?" y; then
-            MINECRAFT=yes
-        else
-            MINECRAFT=no
-        fi
-    fi
-    [[ "$MINECRAFT" == yes ]] || return 0
+# add_games KID: append the masks of the chosen game groups the kid does not have yet; existing ones are kept.
+add_games() {
+    local k="$1" current entry mask m have g arr names="" note="" verb=count missing=() masks=() chosen=() notes=()
+    choose_games
+    for g in "${GAME_GROUPS[@]}"; do [[ "${GAMES[$g]}" == yes ]] && chosen+=("$g"); done
+    [[ ${#chosen[@]} -eq 0 ]] && return 0
+    [[ ${#chosen[@]} -eq 1 ]] && verb=counts
     current="$(timekpra_c --getuserinfo "$k" | sed -n 's/^PLAYTIME_ACTIVITIES:[[:space:]]*//p' | head -1)"
     current="${current%"${current##*[![:space:]]}"}"
     IFS=';' read -r -a entries <<< "$current"
@@ -528,19 +582,25 @@ add_minecraft() {
         mask="$(sed 's/\[[^]]*\]$//' <<< "$entry")"
         masks+=("$mask")
     done
-    for m in "${MINECRAFT_MASKS[@]}"; do
-        have=0
-        for mask in "${masks[@]}"; do [[ "$mask" == "$m" ]] && have=1 && break; done
-        [[ "$have" == 0 ]] && missing+=("$m[Minecraft]")
+    for g in "${chosen[@]}"; do
+        names="${names:+$names, }${GAME_NAME[$g]}"
+        [[ -n "${GAME_NOTE[$g]:-}" ]] && notes+=("${GAME_NOTE[$g]}")
+        arr="${g^^}_MASKS[@]"
+        for m in "${!arr}"; do
+            have=0
+            for mask in "${masks[@]}"; do [[ "$mask" == "$m" ]] && have=1 && break; done
+            [[ "$have" == 0 ]] && missing+=("$m[${GAME_NAME[$g]}]")
+        done
     done
     if [[ ${#missing[@]} -eq 0 ]]; then
-        skip "$k: Minecraft already counts as PlayTime"
+        skip "$k: $names already $verb as PlayTime"
         return 0
     fi
     local value="$current"
     for entry in "${missing[@]}"; do value="${value:+$value;}$entry"; done
+    for entry in "${notes[@]}"; do note="${note:+$note, }$entry"; done
     if timekpra_c --setplaytimeactivities "$k" "$value" >/dev/null; then
-        ok "$k: Minecraft counts as PlayTime (${#missing[@]} process masks; note: every Java program counts)"
+        ok "$k: $names $verb as PlayTime (${#missing[@]} process masks${note:+; note: $note})"
     else
         fail "$k: cannot set the PlayTime activities"
     fi
@@ -580,7 +640,7 @@ set_up_timekpr() {
             fail "$k: timekpra could not set the limits" essential
             continue
         fi
-        add_minecraft "$k"
+        add_games "$k"
     done
     enable_playtime_globally
     quiet_final_notification

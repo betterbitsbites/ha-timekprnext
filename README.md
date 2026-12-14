@@ -44,7 +44,7 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
    sudo bash setup-kid-pc.sh
    ```
 
-   The script installs and starts Timekpr-nExT and tk-agent, asks which accounts to limit (and creates missing ones), opens timekpr's own limits so that HA governs, switches PlayTime on, optionally counts Minecraft as play, asks for the MQTT connection (defaults `homeassistant.local:1883`, user `tk-agent`, password `tkagent`), tests it and ends with a checklist of what is still to do in HA. Running it again is safe. Options and the manual way: [The setup script](#the-setup-script) and [3. tk-agent on each PC](#3-tk-agent-on-each-pc). If `homeassistant.local` does not resolve on the PC (no mDNS), give Home Assistant's IP address as the broker.
+   The script installs and starts Timekpr-nExT and tk-agent, asks which accounts to limit (and creates missing ones), opens timekpr's own limits so that HA governs, switches PlayTime on, optionally counts common games as play (Minecraft, Steam, Wine, emulators, Roblox, gamescope), asks for the MQTT connection (defaults `homeassistant.local:1883`, user `tk-agent`, password `tkagent`), tests it and ends with a checklist of what is still to do in HA. Running it again is safe. Options and the manual way: [The setup script](#the-setup-script) and [3. tk-agent on each PC](#3-tk-agent-on-each-pc). If `homeassistant.local` does not resolve on the PC (no mDNS), give Home Assistant's IP address as the broker.
 
 4. **Arch-based PCs:** the script builds Timekpr-nExT from the AUR as the account that ran `sudo` (never as root), so start it with `sudo` from a normal account, not from a root shell.
 
@@ -165,7 +165,9 @@ Leave allowed hours unrestricted unless you mean it. For play limits also set th
 | `--kid NAME` | a Linux account to limit (repeatable); asked if not given, with the last choice as the default (first run: the non-admin accounts timekpr knows) |
 | `--create-kid` | create kid accounts that do not exist yet without asking |
 | `--allow-admin-kid` | accept an administrator account (wheel/sudo/admin) as a kid; otherwise refused with `--yes` and asked without |
-| `--minecraft` / `--no-minecraft` | count Minecraft (Java edition and its launchers) as PlayTime, or do not ask |
+| `--games LIST` | count these game groups as PlayTime and no others, comma-separated: `minecraft`, `steam`, `wine`, `emulators`, `roblox`, `gamescope` |
+| `--no-games` | do not ask about games; count none |
+| `--minecraft` / `--no-minecraft` | count Minecraft (Java edition and its launchers) as PlayTime, or do not |
 | `--remote` / `--no-remote` | prepare remote access for the experimental remote links (asks: RustDesk, or VNC for X11 and krdp for Plasma), or do not ask; off by default |
 | `--rustdesk` | remote access with RustDesk (X11 and Wayland, no one needed at the PC; implies `--remote`) |
 | `--broker HOST`, `--port N`, `--user NAME` | MQTT connection (defaults `homeassistant.local`, `1883`, `tk-agent`, or the values already in `/etc/tk-agent.conf`) |
@@ -185,7 +187,18 @@ Worth knowing:
 - **The one file outside `timekpra`:** `timekpra` has no option for two global settings, so the script sets them in `/etc/timekpr/timekpr.conf` (backup `timekpr.conf.bak`) and restarts timekpr:
   - `TIMEKPR_PLAYTIME_ENABLED = True`: timekpr counts play only with this global switch on.
   - `TIMEKPR_FINAL_NOTIFICATION_TIME = 600`: with the time-up action "lock" the session stays, and timekpr repeats its critical "0 hours 0 minutes 0 seconds left" notification every 60 s by default. Desktops such as KDE Plasma keep critical notifications open until they are clicked away, so they piled up while the screen was locked. With 600 the notification first comes 10 minutes before the end and then every 10 minutes. This setting changes no other notification of timekpr, and nothing on the desktop.
-- **Minecraft** adds 15 process masks with the description "Minecraft" to the kid's PlayTime activities; masks already there are kept. One of them is `.*java.*`: **every Java program counts as play**, not only Minecraft.
+- **Games** asks about each game group and adds its process masks to the kid's PlayTime activities, with the group as description (shown by the sensor "Playing"). Masks already there are kept; running the script again adds only what is missing. Without `--games`, `--minecraft` and the like, `--yes` adds none.
+
+  | Group | Counts as play | Default |
+  |---|---|---|
+  | `minecraft` | Minecraft (Java edition and its launchers). One mask is `.*java.*`: **every Java program counts**. | yes |
+  | `steam` | Every Steam game, also Windows games through Proton, from start to end (Steam's `reaper`). The Steam client itself (shop, chat, library) does not count. | yes |
+  | `wine` | Every Windows program through Wine, e.g. games from Lutris, Heroic or Bottles. **Also Windows programs that are no games.** | no |
+  | `emulators` | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | yes |
+  | `roblox` | Roblox through Sober | yes |
+  | `gamescope` | everything started in gamescope | yes |
+
+  timekpr compares the masks with the program's path only (its "enhanced activity monitor", which would also search command lines, stays off). Native Linux games outside Steam, and browser games, are not covered: block them in the network with [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional).
 - **Remote access** (only with `--remote`/`--rustdesk` or a yes to the question): it first asks whether to use **RustDesk** (default yes; `--yes` alone picks VNC/krdp). RustDesk (experimental) works on X11 and Wayland without anyone at the PC: the script installs the RustDesk 1.5.5 release package from GitHub (deb, rpm or Arch package, checksum-pinned; no distribution ships RustDesk; a RustDesk already installed is kept; a package file with that name copied next to the script or into the current folder is used instead of the download, if its checksum matches), loads `uinput`, starts the service `rustdesk`, switches on direct IP access (port 21118, no RustDesk server involved; the port answers on every network the PC is on, guarded only by the password, so a laptop on public Wi-Fi exposes it) and DRM screen capture (`allow-drm-capture`), sets the password (`TK_RUSTDESK_PASSWORD` or asked; RustDesk takes it only on its command line, so it is visible for a moment in the PC's process list; change it later with `sudo rustdesk --password '<new-password>'`) and opens 21118/tcp if firewalld or ufw is active. x86_64 only. Without RustDesk: on X11 desktops the script installs x11vnc as the service `tk-x11vnc@0` (display `:0`, port 5900, password required, stored in `/etc/tk-x11vnc.passwd`; VNC uses only its first 8 characters) and opens ports 5900–5909/tcp if firewalld or ufw is active. On Plasma (Wayland) it installs krdp; its user and password are set in the kid's session (System Settings → Remote Desktop), the checklist says so. Then switch on **Remote connect links** under Experimental in the add-on.
 - **Connection test:** the script logs in to the broker, starts tk-agent and waits up to two minutes for tk-budget to answer for each kid. A missing add-on is reported, not fatal; the checklist at the end names what is still to do in HA (dashboard, limits, optional Family Link, Telegram, Experimental).
 - **Exit code** 0 when the PC is ready, 1 when something essential failed (listed in the summary).

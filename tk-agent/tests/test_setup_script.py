@@ -82,7 +82,8 @@ def call(tmp_path, code, os_release="ID=debian\n", env=None, stdin=""):
 def test_help_lists_options(tmp_path):
     p = run(tmp_path, "--help")
     assert p.returncode == 0
-    for opt in ("--kid", "--create-kid", "--allow-admin-kid", "--minecraft", "--no-minecraft", "--broker",
+    for opt in ("--kid", "--create-kid", "--allow-admin-kid", "--minecraft", "--no-minecraft", "--games",
+                "--no-games", "--broker",
                 "--port", "--user", "--yes", "--ref", "--no-test", "TK_MQTT_PASSWORD", "TK_KID_PASSWORD"):
         assert opt in p.stdout, opt
 
@@ -117,7 +118,7 @@ def test_source_is_checkout(tmp_path):
 def test_parse_args_collects_kids(tmp_path):
     p = call(tmp_path, 'parse_args --kid kid-a --kid kid_b --broker ha.lan --port 1884 --user u --yes '
                        '--minecraft --create-kid --allow-admin-kid --no-test --ref v1\n'
-                       'echo "${KIDS[*]}|$BROKER|$PORT|$MQTT_USER|$YES|$MINECRAFT|$CREATE_KID|$ALLOW_ADMIN|$NO_TEST|$REF"')
+                       'echo "${KIDS[*]}|$BROKER|$PORT|$MQTT_USER|$YES|${GAMES[minecraft]}|$CREATE_KID|$ALLOW_ADMIN|$NO_TEST|$REF"')
     assert p.stdout.strip() == "kid-a kid_b|ha.lan|1884|u|1|yes|1|1|1|v1"
 
 
@@ -434,34 +435,75 @@ def set_activities(tmp_path):
     return [c for c in calls(tmp_path) if c.startswith("timekpra --setplaytimeactivities")]
 
 
-def test_minecraft_merges(tmp_path):
-    activities_stub(tmp_path, ".*steam.*[Steam];.*[Mm]inecraft.*")
-    p = call(tmp_path, "MINECRAFT=yes; add_minecraft kid-a")
-    assert p.returncode == 0, p.stderr
+GROUPS = ["minecraft", "steam", "wine", "emulators", "roblox", "gamescope"]
+STEAM = [".*/ubuntu12_32/reaper"]
+WINE = [".*/wine(64)?(-preloader)?"]
+EMULATORS = [".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt"
+             "|melonDS|(C|c)emu|rpcs3|xemu)"]
+ROBLOX = [".*/sober"]
+GAMESCOPE = [".*/gamescope"]
+
+
+def activities_value(tmp_path):
     [c] = set_activities(tmp_path)
-    value = c.removeprefix("timekpra --setplaytimeactivities kid-a ")
-    entries = value.split(";")
+    return c.removeprefix("timekpra --setplaytimeactivities kid-a ").split(";")
+
+
+def test_games_merge_into_existing_activities(tmp_path):
+    activities_stub(tmp_path, ".*steam.*[Steam];.*[Mm]inecraft.*")
+    p = call(tmp_path, "set_games no; GAMES[minecraft]=yes; GAMES[steam]=yes; add_games kid-a")
+    assert p.returncode == 0, p.stderr
+    entries = activities_value(tmp_path)
     assert entries[:2] == [".*steam.*[Steam]", ".*[Mm]inecraft.*"]
-    assert entries[2:] == [f"{m}[Minecraft]" for m in MINECRAFT]
-    assert "Java" in p.stdout  # the side effect is said
+    assert entries[2:] == [f"{m}[Minecraft]" for m in MINECRAFT] + [f"{m}[Steam]" for m in STEAM]
+    assert "Minecraft, Steam count as PlayTime" in p.stdout and "Java" in p.stdout  # the side effect is said
 
 
-def test_minecraft_rerun_adds_nothing(tmp_path):
-    activities_stub(tmp_path, ";".join(f"{m}[Minecraft]" for m in MINECRAFT))
-    p = call(tmp_path, "MINECRAFT=yes; add_minecraft kid-a")
+def test_every_group_has_its_masks(tmp_path):
+    activities_stub(tmp_path, "")
+    call(tmp_path, "set_games yes; add_games kid-a")
+    names = {"minecraft": "Minecraft", "steam": "Steam", "wine": "Wine", "emulators": "Emulator",
+             "roblox": "Roblox", "gamescope": "gamescope"}
+    masks = {"minecraft": MINECRAFT, "steam": STEAM, "wine": WINE, "emulators": EMULATORS, "roblox": ROBLOX,
+             "gamescope": GAMESCOPE}
+    assert activities_value(tmp_path) == [f"{m}[{names[g]}]" for g in GROUPS for m in masks[g]]
+    assert not any("[" in m or "]" in m or ";" in m for g in GROUPS for m in masks[g])
+
+
+def test_games_rerun_adds_nothing(tmp_path):
+    activities_stub(tmp_path, ";".join([f"{m}[Minecraft]" for m in MINECRAFT] + [f"{m}[Steam]" for m in STEAM]))
+    p = call(tmp_path, "set_games no; GAMES[minecraft]=yes; GAMES[steam]=yes; add_games kid-a")
     assert set_activities(tmp_path) == [] and "[SKIP]" in p.stdout
 
 
-def test_minecraft_default_no_with_yes(tmp_path):
+def test_games_none_with_yes(tmp_path):
     activities_stub(tmp_path, "")
-    call(tmp_path, "YES=1; add_minecraft kid-a")
+    call(tmp_path, "YES=1; add_games kid-a")
     assert set_activities(tmp_path) == []
 
 
-def test_minecraft_asked_interactively(tmp_path):
+def test_games_asked_once_with_wine_off_by_default(tmp_path):
     activities_stub(tmp_path, "")
-    call(tmp_path, "add_minecraft kid-a", stdin="y\n")
-    assert len(set_activities(tmp_path)) == 1
+    p = call(tmp_path, 'add_games kid-a; echo "${GAMES[minecraft]} ${GAMES[steam]} ${GAMES[wine]} '
+                       '${GAMES[emulators]} ${GAMES[roblox]} ${GAMES[gamescope]}"', stdin="\n" * 6)
+    assert p.stdout.strip().splitlines()[-1] == "yes yes no yes yes yes"
+    assert not any(e.endswith("[Wine]") for e in activities_value(tmp_path))
+
+
+def test_games_answers_count_for_every_kid(tmp_path):
+    activities_stub(tmp_path, "")
+    p = call(tmp_path, "add_games kid-a; add_games kid-b", stdin="n\ny\nn\nn\nn\nn\n")
+    assert len(set_activities(tmp_path)) == 2
+
+
+def test_games_option(tmp_path):
+    p = call(tmp_path, 'parse_args --games " steam, wine"; echo "${GAMES[minecraft]} ${GAMES[steam]} ${GAMES[wine]} '
+                       '${GAMES[emulators]} ${GAMES[roblox]} ${GAMES[gamescope]}"')
+    assert p.stdout.strip() == "no yes yes no no no"
+    p = call(tmp_path, 'parse_args --no-games --minecraft; echo "${GAMES[minecraft]} ${GAMES[steam]}"')
+    assert p.stdout.strip() == "yes no"
+    p = call(tmp_path, "parse_args --games steam,tetris")
+    assert p.returncode != 0 and "tetris" in p.stdout + p.stderr
 
 
 # --- Task 5: agent install and configuration ----------------------------------------------------------
@@ -654,7 +696,7 @@ def known_after_restart(tmp_path):
 
 def test_new_kid_made_known_to_timekpr_before_its_limits(tmp_path):
     known_after_restart(tmp_path)
-    p = call(tmp_path, 'KIDS=(kid-a); MINECRAFT=no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
+    p = call(tmp_path, 'KIDS=(kid-a); set_games no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
              env={"TK_USER_WAIT_S": "2"})
     assert "rc=0" in p.stdout, p.stdout + p.stderr
     log = calls(tmp_path)
@@ -664,7 +706,7 @@ def test_new_kid_made_known_to_timekpr_before_its_limits(tmp_path):
 def test_kid_unknown_to_timekpr_fails(tmp_path):
     stub(tmp_path, "systemctl")
     stub(tmp_path, "timekpra", '[[ "$1" == --userlist ]] && echo "0 users in total:"; true')
-    p = call(tmp_path, 'KIDS=(kid-a); MINECRAFT=no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
+    p = call(tmp_path, 'KIDS=(kid-a); set_games no; set_up_timekpr; echo "rc=$ESSENTIAL_FAILED"',
              env={"TK_USER_WAIT_S": "1"})
     assert "rc=1" in p.stdout and "timekpr does not know kid-a" in p.stdout
     assert not [c for c in calls(tmp_path) if c.startswith("timekpra --settimelimitweek")]
