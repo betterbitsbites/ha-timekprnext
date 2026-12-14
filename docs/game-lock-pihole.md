@@ -5,17 +5,60 @@ This guide shows one way to use the add-on option **Game lock** (`game_lock`) wi
 - **What it covers:** every device whose DNS goes through Pi-hole, including browser games and games timekpr does not know. It works only as far as the block list reaches.
 - **What it does not cover:** devices that use another DNS server, DNS over HTTPS, or a VPN.
 
-It uses a small Home Assistant package: a script `script.pihole_clients_set_group` that adds a Pi-hole client to a group or removes it, through Pi-hole's REST API. You can name the script differently; the add-on calls whatever action you configure.
+The add-on talks to Pi-hole's REST API itself (since 0.22.13): you set up Pi-hole (step 1) and fill in a few fields in the add-on (step 2). No script and no YAML or JSON are needed. If you would rather do it with a Home Assistant script of your own, see [Alternative: your own script](#alternative-your-own-script).
 
 ## 1. Pi-hole
 
 1. **Group:** create a group, e.g. `block-games` (Pi-hole → Groups).
 2. **Block list:** add a block list with game domains and assign it **only** to that group (Pi-hole → Lists). One option is the UT1 category "games" (CC BY-SA 4.0), for example from the mirror `olbat/ut1-blacklists` (`blacklists/games/domains`).
-3. **Client:** add the kid's PC as a client (Pi-hole → Clients), by IP address, MAC address or host name, and keep its usual groups (e.g. `Default`). Remember exactly how you entered it: the script needs the same text.
+3. **Client:** add the kid's PC as a client (Pi-hole → Clients) and keep its usual groups (e.g. `Default`). Best by IP address, with a fixed address for the PC (a DHCP reservation in your router): Pi-hole sees the address a query comes from. A host name entry also works, but Pi-hole first has to look up the name for each address.
 4. **App password:** create one (Pi-hole → Settings → Web interface / API → "Configure app password").
 5. **Group changes over the API:** they need `webserver.api.app_sudo` to be on (Settings → All settings → Webserver and API). Without it, Pi-hole answers 403.
 
-## 2. Home Assistant package
+## 2. Add-on options
+
+Add-on **tk-budget** → **Configuration**:
+
+1. **Pi-hole address** (`pihole_url`): e.g. `http://192.168.1.2` or `http://pi.hole`, without `/admin`.
+2. **Pi-hole app password** (`pihole_password`): the app password from step 1.
+3. **Game lock** → **Add**, one entry per kid PC:
+
+| Field | Value |
+|---|---|
+| `kid` | the kid's Linux user name |
+| `pihole_client` | the kid's PC as Pi-hole knows it: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. Case does not matter. If several entries match (e.g. cable and Wi-Fi), all of them get the group. |
+| `pihole_group` | `block-games` |
+
+Leave `entity`, `action` and `data` empty. The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay. The same in YAML (⋮ → Edit in YAML):
+
+```yaml
+pihole_url: http://<pihole-host>
+pihole_password: <pihole-app-password>
+game_lock:
+  - kid: <kid-user>
+    pihole_client: <kid-pc>
+    pihole_group: block-games
+```
+
+Save; the add-on restarts and applies the current state once. After that it changes Pi-hole only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
+
+**Check it** in the add-on log: after the start, `game lock off for <kid-user>: Pi-hole <client> out of group block-games`. When it fails, the line says why and the add-on retries every 30 seconds:
+
+| Log says | Fix |
+|---|---|
+| `client '…' not in Pi-hole (known: …)` | Use one of the known names, or add the PC in Pi-hole → Clients. The add-on never creates clients. |
+| `group '…' not in Pi-hole (known: …)` | Check the group's name in Pi-hole → Groups. |
+| `Pi-hole refused the password` | Use an app password (step 1). |
+| `Pi-hole refused the change (403)` | Turn on `webserver.api.app_sudo` (step 1). |
+| `Pi-hole not reachable at …` | Check the address; Pi-hole's own https certificate is accepted (`pihole_verify_tls` off). |
+
+Pi-hole caches answers for a short time, and so do the PC and the browser, so a block can take a minute to show.
+
+## Alternative: your own script
+
+The add-on can also call any Home Assistant action, so a script of your own can do the Pi-hole part, e.g. to log or notify more. Below is a package with a script `script.pihole_clients_set_group` that adds a Pi-hole client to a group or removes it.
+
+### Home Assistant package
 
 `secrets.yaml`:
 
@@ -170,7 +213,7 @@ data:
 
 `client` is the kid's PC exactly as Pi-hole lists it under **Clients** (IP address, MAC address or host name, as you added it there), not the name a card or your router shows. The client should now show the group `block-games` in Pi-hole. Run it again with `enable: false` to remove it.
 
-## 3. Add-on option
+### Add-on option
 
 Add-on **tk-budget** → **Configuration** → **Game lock**, one entry per kid PC (⋮ → Edit in YAML):
 

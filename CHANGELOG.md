@@ -2,6 +2,18 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.13 (add-on; tk-agent only the version)
+
+**Game lock talks to Pi-hole itself.** No Home Assistant script and no JSON needed any more:
+
+- New options **Pi-hole address** (`pihole_url`) and **Pi-hole app password** (`pihole_password`), and for https **Check Pi-hole's certificate** (`pihole_verify_tls`, off by default).
+- A game lock entry can now have `pihole_client` and `pihole_group` instead of `entity` or `action`. The kid's PC is in the group (e.g. `block-games`) while time is up, and taken out when time is back. Its other groups and its comment stay.
+- `pihole_client` is found by the client entry (IP address or host name), by the host name Pi-hole shows for it, or by its comment; case does not matter. Unknown clients or groups are reported in the log with the names Pi-hole knows; the add-on never creates clients.
+- Entries with `action: script.pihole_clients_set_group` keep working. To switch over, replace `action` and `data` by `pihole_client` and `pihole_group` and set the two options. See [Game lock with Pi-hole](docs/game-lock-pihole.md).
+- The guide's own script no longer fails with `list object has no element 0` for a client Pi-hole does not know; it reports it.
+
+Only the add-on changes. tk-agent 0.22.13 is the same as 0.22.12; updating the agents is optional.
+
 ## 0.22.12 (add-on and tk-agent)
 
 **Active window (experimental).** New switch **Active window** (`window_title`) in the add-on option section **Experimental**, off by default. Switched on, each kid gets a sensor **Active window** on the parents' device: the title of the window the kid has in front (e.g. `Krunker.io – Mozilla Firefox`), with the program and the PC as attributes. The card "Experimental · <kid>" shows it.

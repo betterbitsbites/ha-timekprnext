@@ -279,7 +279,7 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
 
-Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**. Each entry has *kid* (the Linux user name) and **either** an *entity* **or** an *action*:
+Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**. Each entry has *kid* (the Linux user name) and **one** of: an *entity*, an *action*, or a *Pi-hole client* with group:
 
 | Field | Meaning |
 |---|---|
@@ -287,11 +287,12 @@ Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**. Each e
 | `on_when_locked: true` | Reverses an entity: it goes **on** when time is up, for a rule or group that **blocks** games. |
 | `action` | Any Home Assistant action you choose, e.g. a script `script.<name>`. |
 | `data` | The action's data as JSON in one line. The value `"$locked"` becomes `true` when time is up and `false` when it is back; `"$unlocked"` the other way round. |
+| `pihole_client`, `pihole_group` | Pi-hole v6 without any script: the kid's PC (IP address, host name or comment of its Pi-hole client entry) is in the group, e.g. `block-games`, while time is up. Needs the options **Pi-hole address** (`pihole_url`) and **Pi-hole app password** (`pihole_password`). |
 | `when` | `both` (default), `locked` or `unlocked`: run the entry only when time runs out, or only when it is back. |
 
 A kid's entries run in the order you enter them; an entry waits until the ones before it are done.
 
-**Mind the direction.** A firewall rule that **allows** games must go off when time is up: that is the default for `entity`. A Pi-hole group that **blocks** games must be assigned when time is up. That is the reverse: `on_when_locked: true`, or `"$locked"` in an action's data.
+**Mind the direction.** A firewall rule that **allows** games must go off when time is up: that is the default for `entity`. A Pi-hole group that **blocks** games must be assigned when time is up: `pihole_group` does that by itself; for a switch it is `on_when_locked: true`, in an action's data `"$locked"`.
 
 **Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with `when: locked`, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
 
@@ -313,11 +314,13 @@ game_lock:
     on_when_locked: true
   # Pi-hole: put the kid's PC into the group "block-games" when time is up
   - kid: <kid-user>
-    action: script.pihole_clients_set_group
-    data: '{"client": "<kid-pc>", "group": "block-games", "enable": "$locked"}'
+    pihole_client: <kid-pc>
+    pihole_group: block-games
+pihole_url: http://<pihole-host>
+pihole_password: <pihole-app-password>
 ```
 
-Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole, including the script: [Game lock with Pi-hole](docs/game-lock-pihole.md).
+Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole: [Game lock with Pi-hole](docs/game-lock-pihole.md).
 
 ### Phone time from Google Family Link (optional)
 
