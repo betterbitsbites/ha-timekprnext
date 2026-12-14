@@ -4,10 +4,9 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 ## 0.22.7 (add-on and tk-agent)
 
-**Fewer "time is up" notifications on the kid's PC.** With the time-up action "lock", timekpr showed "You have 0 hours 0 minutes 0 seconds left" every minute while the time was up, and KDE Plasma kept each one in its notification history. `setup-kid-pc.sh` now:
+**Fewer "time is up" notifications on the kid's PC.** With the time-up action "lock", timekpr showed its critical notification "You have 0 hours 0 minutes 0 seconds left" every minute while the time was up. KDE Plasma keeps critical notifications open until they are clicked away one by one, so they piled up.
 
-- sets `TIMEKPR_FINAL_NOTIFICATION_TIME = 600` in `/etc/timekpr/timekpr.conf`, so the notification comes every 10 minutes. timekpr's one "time is almost up" warning then also comes 10 minutes before the end.
-- on KDE Plasma 6, switches "Show in history" off for each kid for notifications of other applications, where Plasma files timekpr's. They still pop up for 10 seconds, but no longer pile up.
+`setup-kid-pc.sh` now sets `TIMEKPR_FINAL_NOTIFICATION_TIME = 600` in `/etc/timekpr/timekpr.conf`. The notification then comes every 10 minutes, and it first appears 10 minutes before the end instead of 1 minute. No other notification and nothing on the desktop changes.
 
 Run `setup-kid-pc.sh` again on each PC. Add-on and agent have no changes; their version only follows the release.
 

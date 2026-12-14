@@ -502,29 +502,11 @@ enable_playtime_globally() {
 
 # With the time-up action "lock" the session stays, and timekpr repeats its critical "0 seconds left"
 # notification every TIMEKPR_FINAL_NOTIFICATION_TIME seconds (60 by default): every 10 min instead.
-# It is also the lead time of timekpr's one "time is almost up" warning.
+# Plasma keeps critical notifications open until clicked away, so they piled up. The value is also
+# the lead time of this notification's first appearance; no other notification depends on it.
 quiet_final_notification() {
     timekpr_conf_apply GENERAL TIMEKPR_FINAL_NOTIFICATION_TIME 600 \
         "timekpr repeats its \"time is up\" notification every 10 min, not every minute"
-}
-
-# Plasma keeps every notification in its history, also timekpr's repeated "time is up" ones. timekpr
-# sends them without a desktop entry, so Plasma files them under "Other applications" (@other); the
-# timekpr-client entry covers Plasma resolving them to the autostart entry. Popups still show.
-plasma_history_off() {
-    local k="$1" home rc g
-    command -v kwriteconfig6 >/dev/null 2>&1 || return 0  # no Plasma 6
-    home="$(getent passwd "$k" | cut -d: -f6)"
-    [[ -n "$home" && -d "$ROOT$home" ]] || return 0
-    rc="$ROOT$home/.config/plasmanotifyrc"
-    for g in @other timekpr-client; do
-        if ! runuser -u "$k" -- kwriteconfig6 --file "$rc" --group Applications --group "$g" \
-                --key ShowInHistory false; then
-            fail "$k: could not keep timekpr's notifications out of Plasma's history ($rc)"
-            return 0
-        fi
-    done
-    ok "$k: timekpr's notifications no longer pile up in Plasma's notification history"
 }
 
 # add_minecraft KID: append the Minecraft masks the kid does not have yet; existing ones are kept.
@@ -599,7 +581,6 @@ set_up_timekpr() {
             continue
         fi
         add_minecraft "$k"
-        plasma_history_off "$k"
     done
     enable_playtime_globally
     quiet_final_notification

@@ -426,33 +426,6 @@ def test_final_notification_already_set_is_skipped(tmp_path):
     assert "[SKIP]" in p.stdout and f.read_text() == text and calls(tmp_path) == []
 
 
-def plasma_stubs(tmp_path, home):
-    stub(tmp_path, "getent", f'[[ "$1" == passwd ]] && echo "$2:x:1001:1001::{home}:/bin/bash"')
-    stub(tmp_path, "runuser", 'shift 3; "$@"')
-    stub(tmp_path, "kwriteconfig6")
-
-
-def test_plasma_history_off_for_timekpr(tmp_path):
-    home = "/home/kid-a"
-    (tmp_path / "root" / "home/kid-a").mkdir(parents=True)
-    plasma_stubs(tmp_path, home)
-    p = call(tmp_path, "plasma_history_off kid-a")
-    assert p.returncode == 0, p.stderr
-    rc = f"{tmp_path / 'root'}{home}/.config/plasmanotifyrc"
-    writes = [c for c in calls(tmp_path) if c.startswith("kwriteconfig6")]
-    assert writes == [
-        f"kwriteconfig6 --file {rc} --group Applications --group @other --key ShowInHistory false",
-        f"kwriteconfig6 --file {rc} --group Applications --group timekpr-client --key ShowInHistory false"]
-    assert "runuser -u kid-a -- kwriteconfig6" in " ".join(calls(tmp_path))
-    assert "[ OK ]" in p.stdout
-
-
-def test_plasma_history_skipped_without_plasma(tmp_path):
-    stub(tmp_path, "getent", 'echo "$2:x:1001:1001::/home/kid-a:/bin/bash"')
-    p = call(tmp_path, "plasma_history_off kid-a")
-    assert p.returncode == 0 and not any(c.startswith(("runuser", "kwriteconfig6")) for c in calls(tmp_path))
-
-
 def activities_stub(tmp_path, current):
     stub(tmp_path, "timekpra", f'[[ "$1" == --getuserinfo ]] && printf "LOCKOUT_TYPE: lock\\nPLAYTIME_ACTIVITIES: %s\\n" \'{current}\'; true')
 
