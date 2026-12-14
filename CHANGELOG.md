@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.14 (add-on; tk-agent only the version)
+
+Game lock with Pi-hole, after the first real use:
+
+- **Pi-hole address and app password are always shown** in the configuration. Before, they appeared only with "Show unused optional configuration options".
+- **Short message for an unknown client:** it names up to five similar names (`client 'pc.lan' not in Pi-hole; similar: pc-desktop, pc-desktop.lan (40 clients)`) instead of every client Pi-hole knows.
+- **A failure is logged once**, not again on every retry every 30 seconds; after a success, a new failure is logged again.
+- **Warning for a Pi-hole entry with `when: locked`** (or `unlocked`): the PC would never be taken out of the group (or put in). Use `when: both` or leave it empty.
+
+Only the add-on changes; updating the agents is optional.
+
 ## 0.22.13 (add-on; tk-agent only the version)
 
 **Game lock talks to Pi-hole itself.** No Home Assistant script and no JSON needed any more:

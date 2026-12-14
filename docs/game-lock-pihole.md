@@ -30,7 +30,7 @@ Add-on **tk-budget** → **Configuration**:
 | `pihole_client` | the kid's PC as Pi-hole knows it: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. Case does not matter. If several entries match (e.g. cable and Wi-Fi), all of them get the group. |
 | `pihole_group` | `block-games` |
 
-Leave `entity`, `action` and `data` empty. The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay. The same in YAML (⋮ → Edit in YAML):
+Leave `entity`, `action` and `data` empty, and `when` at `both` (or empty): with `locked` the PC would never be taken out of the group again, and the add-on warns about it. The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay. The same in YAML (⋮ → Edit in YAML):
 
 ```yaml
 pihole_url: http://<pihole-host>
@@ -43,11 +43,11 @@ game_lock:
 
 Save; the add-on restarts and applies the current state once. After that it changes Pi-hole only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
 
-**Check it** in the add-on log: after the start, `game lock off for <kid-user>: Pi-hole <client> out of group block-games`. When it fails, the line says why and the add-on retries every 30 seconds:
+**Check it** in the add-on log: after the start, `game lock off for <kid-user>: Pi-hole <client> out of group block-games`. When it fails, the line says why and the add-on retries every 30 seconds; the same failure is logged only once:
 
 | Log says | Fix |
 |---|---|
-| `client '…' not in Pi-hole (known: …)` | Use one of the known names, or add the PC in Pi-hole → Clients. The add-on never creates clients. |
+| `client '…' not in Pi-hole; similar: …` | Use one of the similar names (up to five, most alike first), or add the PC in Pi-hole → Clients. The add-on never creates clients. |
 | `group '…' not in Pi-hole (known: …)` | Check the group's name in Pi-hole → Groups. |
 | `Pi-hole refused the password` | Use an app password (step 1). |
 | `Pi-hole refused the change of '…' (status …)` | Check that the app password is the current one and that the client entry still exists in Pi-hole. |

@@ -118,6 +118,7 @@ class GameLockWorker:
         self._targets = {kid: list(ts) for kid, ts in targets.items() if ts}
         self._retry_s = retry_s
         self._pending: dict[tuple[str, int], bool] = {}  # (kid, target index) -> lock state to apply
+        self._failed: dict[tuple[str, int], str] = {}  # last failure per target: logged once, not every retry
         self._cond = threading.Condition()
 
     def set(self, kid: str, locked: bool) -> None:
@@ -146,8 +147,9 @@ class GameLockWorker:
         try:
             done = self._apply(target, locked)
         except Exception as e:
-            log.warning("game lock %s for %s: %s failed, retrying in %ss: %s",
-                        state, kid, target.label(), self._retry_s, e)
+            text = f"game lock {state} for {kid}: {target.label()} failed, retrying every {self._retry_s:g}s: {e}"
+            (log.debug if self._failed.get(key) == text else log.warning)(text)
+            self._failed[key] = text
             with self._cond:  # to the back, so one bad target does not hold up the others
                 if self._pending.get(key) == locked:
                     del self._pending[key]
@@ -156,6 +158,7 @@ class GameLockWorker:
         with self._cond:
             if self._pending.get(key) == locked:  # a newer state that came meanwhile stays pending
                 del self._pending[key]
+        self._failed.pop(key, None)
         log.info("game lock %s for %s: %s", state, kid, done)
         return True
 

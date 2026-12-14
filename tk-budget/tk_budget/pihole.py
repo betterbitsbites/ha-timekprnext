@@ -7,7 +7,9 @@ never created. Every call logs in and out again (Pi-hole limits the number of se
 
 from __future__ import annotations
 
+import difflib
 import json
+import re
 import ssl
 import urllib.error
 import urllib.parse
@@ -16,6 +18,24 @@ from typing import Any, Callable
 
 Request = Callable[[str, str, "dict | None", dict], "tuple[int, Any]"]
 TIMEOUT_S = 10
+SIMILAR_MAX = 5
+SIMILAR_CUTOFF = 0.4
+_ADDRESS_RE = re.compile(r"[0-9a-fA-F.:/]+")
+
+
+def _short(name: str) -> str:
+    """What to compare: an address as it is, a host name without its domain (else every
+    "*.home.lan" looks alike)."""
+    name = name.strip().lower()
+    return name if _ADDRESS_RE.fullmatch(name) else name.split(".")[0]
+
+
+def similar(wanted: str, names: list[str]) -> list[str]:
+    """Up to SIMILAR_MAX of `names` most like `wanted`, most alike first."""
+    w = _short(wanted)
+    scored = {n: difflib.SequenceMatcher(None, w, _short(n)).ratio() for n in set(names) if n}
+    best = sorted((n for n, r in scored.items() if r >= SIMILAR_CUTOFF), key=lambda n: (-scored[n], n))
+    return best[:SIMILAR_MAX]
 
 
 class PiHoleError(Exception):
@@ -101,9 +121,10 @@ class PiHole:
         found = [c for c in entries
                  if want in {str(c.get(k) or "").strip().lower() for k in ("client", "name", "comment")}]
         if not found:
-            known = ", ".join(" ".join(str(c.get(k)) for k in ("client", "name", "comment") if c.get(k))
-                              for c in entries)
-            raise PiHoleError(f"client '{client}' not in Pi-hole (known: {known})")
+            names = [str(c.get(k)) for c in entries for k in ("client", "name", "comment") if c.get(k)]
+            near = similar(client, names)
+            hint = f"similar: {', '.join(near)}" if near else "no similar name"
+            raise PiHoleError(f"client '{client}' not in Pi-hole; {hint} ({len(entries)} clients)")
         for c in found:
             have = [g for g in c.get("groups") or [] if isinstance(g, int)]
             new = sorted(set(have) | {gid}) if member else [g for g in have if g != gid]

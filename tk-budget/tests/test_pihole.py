@@ -83,7 +83,7 @@ def test_every_matching_client_gets_it():
 
 def test_unknown_client_or_group_says_what_exists():
     fake = FakePiHole()
-    with pytest.raises(PiHoleError, match=r"client 'pc9' not in Pi-hole \(known: 192.168.1.96 pc1.lan pc1, pc2.lan\)"):
+    with pytest.raises(PiHoleError, match=r"^client 'pc9' not in Pi-hole; similar: pc1, pc1.lan, pc2.lan \(2 clients\)$"):
         ph(fake).set_group("pc9", "block-games", True)
     with pytest.raises(PiHoleError, match=r"group 'games' not in Pi-hole \(known: Default, block-games\)"):
         ph(fake).set_group("pc1", "games", True)
@@ -139,3 +139,17 @@ def test_urllib_request_over_http():
         srv.server_close()
     with pytest.raises(PiHoleError, match="not reachable"):
         urllib_request(False)("GET", f"http://127.0.0.1:{srv.server_port}/api/groups", None, {})
+
+
+def test_unknown_client_names_only_a_few_similar_ones():
+    clients = [{"client": f"192.168.1.{i}", "name": f"other-{i}.lan", "comment": f"device {i}", "groups": [0]}
+               for i in range(40)]
+    clients.append({"client": "192.168.1.96", "name": "kid-a-desktop.lan", "comment": "kid-a-desktop", "groups": [0]})
+    fake = FakePiHole(clients=clients)
+    with pytest.raises(PiHoleError) as e:
+        ph(fake).set_group("kid-a.lan", "block-games", True)
+    msg = str(e.value)
+    assert "similar: kid-a-desktop, kid-a-desktop.lan" in msg and "(41 clients)" in msg
+    assert len(msg.split("similar: ")[1].split(" (")[0].split(", ")) <= 5
+    with pytest.raises(PiHoleError, match=r"no similar name \(41 clients\)"):
+        ph(fake).set_group("zzzzzzzzzzzz", "block-games", True)

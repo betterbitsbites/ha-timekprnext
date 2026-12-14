@@ -200,7 +200,9 @@ def test_config_yaml_and_translations_have_game_lock():
     assert ("  game_lock:\n    - kid: str\n      entity: str?\n      on_when_locked: bool?\n"
             "      action: str?\n      data: str?\n      pihole_client: str?\n      pihole_group: str?\n"
             "      when: list(both|locked|unlocked)?\n") in text
-    assert "  pihole_url: url?\n  pihole_password: password?\n  pihole_verify_tls: bool?\n" in text
+    assert "  pihole_url: str?\n  pihole_password: password?\n  pihole_verify_tls: bool?\n" in text
+    # shown in the configuration without "Show unused optional configuration options"
+    assert '  game_lock: []\n  pihole_url: ""\n  pihole_password: ""\n  pihole_verify_tls: false\n' in text
     for lang in ("en", "de"):
         tr = (ROOT / "translations" / f"{lang}.yaml").read_text()
         assert "  game_lock:\n    name:" in tr and "on_when_locked" in tr and "$locked" in tr
@@ -283,3 +285,30 @@ def test_pihole_options_loaded(tmp_path):
     p.write_text(json.dumps({"pihole_url": " http://pi.hole ", "pihole_password": "pw"}))
     o = load_options(str(p))
     assert (o["pihole_url"], o["pihole_password"], o["pihole_verify_tls"]) == ("http://pi.hole", "pw", False)
+
+
+def test_same_failure_is_logged_once(caplog):
+    ph = FakePiHole(fail=3)
+    w = GameLockWorker(FakeHa().connect, {"kid-a": [PH]}, retry_s=0, pihole=ph)
+    w.set("kid-a", True)
+    with caplog.at_level("WARNING", logger="tk_budget.game_lock"):
+        for _ in range(3):
+            assert w.apply_once() is False
+        assert w.apply_once() is True
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1 and "retrying every 0s" in warnings[0].getMessage()
+    # after a success, the same failure is reported again
+    ph.fail = 1
+    w.set("kid-a", False)
+    with caplog.at_level("WARNING", logger="tk_budget.game_lock"):
+        assert w.apply_once() is False
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 2
+
+
+def test_pihole_entry_for_one_direction_warns(tmp_path, caplog):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"game_lock": [
+        {"kid": "kid-a", "pihole_client": "pc1", "pihole_group": "block-games", "when": "locked"}]}))
+    with caplog.at_level("WARNING"):
+        load_options(str(p))
+    assert any("never taken out" in r.getMessage() for r in caplog.records)

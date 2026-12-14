@@ -152,6 +152,10 @@ def _load_game_lock(raw: object) -> dict[str, list[Target]]:
         except ValueError as e:
             log.warning("ignoring game_lock entry %r: %s", item, e)
             continue
+        if target.pihole_client and target.when != "both":
+            log.warning("game_lock entry for %s, Pi-hole %s: with when %s the PC is never %s group %s; "
+                        "use when: both", kid, target.pihole_client, target.when,
+                        "taken out of" if target.when == "locked" else "put into", target.pihole_group)
         out.setdefault(kid, []).append(target)
     return out
 
