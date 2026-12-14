@@ -23,6 +23,7 @@ from tk_protocol.payloads import (Action, Applied, Cmd, Remaining, Screenshot, S
 
 from . import bonus, discovery, status
 from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
+from .play_groups import PlayGroup, masks_of
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -63,6 +64,9 @@ def _start_timer(seconds: float, fn) -> None:
     timer.daemon = True
     timer.start()
 
+
+PLAY_SLUGS_KEY = "play_group_slugs"  # the play group switches announced for the kid
+PLAY_KNOWN_KEY = "play_masks_known"  # every mask HA ever sent for the kid
 
 def _locked(fn):
     """Serialize entry points: MQTT callbacks run on paho's thread, tick() on the main thread."""
@@ -120,7 +124,8 @@ class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
                  features: Mapping[str, bool] | None = None, timer=_start_timer,
-                 dashboard_kids: Collection[str] = ()) -> None:
+                 dashboard_kids: Collection[str] = (), play_groups: Collection[PlayGroup] = ()) -> None:
+        self._play_groups = list(play_groups)  # option play_groups
         self._dashboard_first = frozenset(dashboard_kids)  # option: switch "On dashboard" starts on
         self._dashboard_listener: Callable[[], None] = lambda: None
         self._game_lock_listener: Callable[[str, bool], None] = lambda kid, locked: None
@@ -235,8 +240,32 @@ class BudgetService:
         else:  # remove entities left over from when the kid had a Family Link sensor
             for topic in discovery.combined_topics(kid):
                 self._bus.publish(topic, "", retain=True)
+        self._announce_play_groups(kid)
         self._publish_settings(kid)
         self.republish(kid)
+
+    def _announce_play_groups(self, kid: str) -> None:
+        for topic, payload in discovery.play_group_entities(kid, self._play_groups):
+            self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        slugs = [g.slug for g in self._play_groups]
+        for old in json.loads(self._store.get_setting(kid, PLAY_SLUGS_KEY) or "[]"):
+            if old not in slugs:  # group removed from the option: HA removes its switch
+                self._bus.publish(discovery.play_group_topic(kid, old), "", retain=True)
+        self._store.set_setting(kid, PLAY_SLUGS_KEY, json.dumps(slugs))
+
+    def _play_on(self, kid: str) -> dict[str, bool]:
+        """slug -> whether the kid's switch \"Play: <group>\" is on."""
+        return {g.slug: (self._store.get_setting(kid, discovery.PLAY_GROUP_PREFIX + g.slug)
+                         or ("ON" if g.default else "OFF")) == "ON" for g in self._play_groups}
+
+    def _play_known(self, kid: str) -> list[str]:
+        """Every mask HA ever managed for the kid, so the agents also remove masks of removed groups."""
+        known = json.loads(self._store.get_setting(kid, PLAY_KNOWN_KEY) or "[]")
+        new = [m for m in dict.fromkeys(masks_of(self._play_groups)) if m not in known]
+        if new:
+            known += new
+            self._store.set_setting(kid, PLAY_KNOWN_KEY, json.dumps(known))
+        return known
 
     @_locked
     def tick(self) -> None:
@@ -888,10 +917,16 @@ class BudgetService:
                 log.warning("ignoring %s %r", key, payload)
                 return
             self._store.set_setting(kid, key, payload)
+        elif (key.startswith(discovery.PLAY_GROUP_PREFIX)
+              and key[len(discovery.PLAY_GROUP_PREFIX):] in {g.slug for g in self._play_groups}):
+            if payload not in ("ON", "OFF"):
+                log.warning("ignoring %s %r", key, payload)
+                return
+            self._store.set_setting(kid, key, payload)
         else:
             return
         self._bump_rev(kid)  # every accepted input, even an unchanged value: agents apply at once
-        if key == "time_up_action":
+        if key == "time_up_action" or key.startswith(discovery.PLAY_GROUP_PREFIX):
             self._publish_settings(kid)
         self._publish(kid, force=False)
 
@@ -1096,7 +1131,10 @@ class BudgetService:
         return " · ".join(parts) or "not logged in"
 
     def _publish_settings(self, kid: str) -> None:
-        s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid))
+        on = self._play_on(kid)
+        wanted = ";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
+        s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid), play_activities=wanted,
+                     play_known=";".join(self._play_known(kid)))
         self._bus.publish(topics.settings(kid), s.to_json(), retain=True)
 
     def _play_week_s(self, kid: str, week: str, today) -> int:
@@ -1219,6 +1257,7 @@ class BudgetService:
             "day_unlock": self._store.get_setting(kid, discovery.DAY_UNLOCK_KEY) == "ON",
             "day_unlock_free_min": self._free_min(kid),
             "day_locked": s.locked,
+            "play_groups": self._play_on(kid),
             "game_lock": game_lock,
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},

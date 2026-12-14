@@ -30,6 +30,25 @@ options:
   parents: []
   familylink: []
   game_lock: []
+  play_groups:
+    - name: Minecraft
+      masks: '.*java.*;.*minecraft.*;.*Minecraft.*;.*(L|l)unar.*;.*(B|b)adlion.*;.*(N|n)o(R|r)isk.*;.*(P|p)rism(L|l)auncher.*;.*multimc.*;.*MultiMC.*;.*(P|p)oly(M|m)(C|c).*;.*(F|f)eather.*;.*(M|m)odrinth.*;.*(G|g)(D|d)(L|l)auncher.*;.*mcpelauncher.*;.*(C|c)urse(F|f)orge.*'
+      default: true
+    - name: Steam
+      masks: '.*/ubuntu12_32/reaper'
+      default: true
+    - name: Wine
+      masks: '.*/wine(64)?(-preloader)?'
+      default: false
+    - name: Emulators
+      masks: '.*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt|melonDS|(C|c)emu|rpcs3|xemu)'
+      default: true
+    - name: Roblox
+      masks: '.*/sober'
+      default: true
+    - name: gamescope
+      masks: '.*/gamescope'
+      default: true
   link_base_url: http://homeassistant.local:8199
   experimental:
     remote_connect: false
@@ -69,6 +88,13 @@ schema:
   # script.pihole_clients_set_group, data: JSON; "$locked" = true when time is up, "$unlocked" = false.
   # when: locked / unlocked = only in that direction (e.g. pfsense.kill_states after a rule, on lock).
   # A kid's entries run in this order.
+  # Kinds of games that count as PlayTime; each kid gets a switch "Play: <name>" per group. masks:
+  # timekpr process masks, separated by ;, matched against the program's path. default: the switch
+  # state for a kid that has none yet.
+  play_groups:
+    - name: str
+      masks: str
+      default: bool?
   game_lock:
     - kid: str
       entity: str?

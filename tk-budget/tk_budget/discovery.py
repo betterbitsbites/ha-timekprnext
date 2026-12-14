@@ -101,6 +101,26 @@ def _topic(component: str, kid: str, obj: str) -> str:
     return f"homeassistant/{component}/tk_{kid}/{obj}/config"
 
 
+PLAY_GROUP_PREFIX = "play_group_"  # set key and object id of the switch "Play: <group>"
+
+
+def play_group_topic(kid: str, slug: str) -> str:
+    return _topic("switch", kid, PLAY_GROUP_PREFIX + slug)
+
+
+def play_group_entities(kid: str, groups) -> list[tuple[str, dict]]:
+    """One switch per play group (spec 2026-12-14-game-masks-design.md): its masks count as PlayTime."""
+    out = []
+    for g in groups:
+        obj = PLAY_GROUP_PREFIX + g.slug
+        p = _base(kid, "switch", obj, f"Play: {g.name}")
+        p.update(command_topic=set_topic(kid, obj), state_topic=state_topic(kid), payload_on="ON",
+                 payload_off="OFF", icon="mdi:gamepad-variant",
+                 value_template=f"{{{{ 'ON' if value_json.play_groups['{g.slug}'] else 'OFF' }}}}")
+        out.append((play_group_topic(kid, g.slug), p))
+    return out
+
+
 COMBINED_OBJECTS = (("number", "daily_combined_limit"), ("switch", COMBINED_KEY),
                     ("sensor", "remaining_combined"), ("sensor", "combined_left_pct"),
                     ("sensor", "phone_today"))

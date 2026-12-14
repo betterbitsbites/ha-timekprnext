@@ -23,6 +23,7 @@ from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .game_lock import GameLockWorker, Target, target_from_option
+from .play_groups import parse_play_groups
 from .links import LinkServer
 from .service import BudgetService
 from .store import Store
@@ -51,6 +52,7 @@ def load_options(path: str) -> dict:
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
         "familylink": _load_familylink(opts.get("familylink")),
         "game_lock": _load_game_lock(opts.get("game_lock")),
+        "play_groups": parse_play_groups(opts.get("play_groups")),
         "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
         "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
@@ -252,7 +254,8 @@ def main() -> None:
     phone = opts["familylink"]
     service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
                             lang=opts["dashboard_language"], parents=opts["parents"],
-                            features=opts["experimental"], dashboard_kids=opts["dashboard_kids"])
+                            features=opts["experimental"], dashboard_kids=opts["dashboard_kids"],
+                            play_groups=opts["play_groups"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])

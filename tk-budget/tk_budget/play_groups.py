@@ -1,0 +1,97 @@
+"""Play groups (spec 2026-12-14-game-masks-design.md): timekpr PlayTime masks per kind of game,
+switched per kid in HA and set on the PCs by the agents.
+
+timekpr matches a mask against the program's path (/proc/<pid>/exe), anchored as ^mask$ and also as
+"/mask" at the end of the path. Masks must not contain [ ] (timekpr's description brackets) or ;.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Iterable
+
+log = logging.getLogger(__name__)
+
+_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]*")
+
+
+@dataclass(frozen=True)
+class PlayGroup:
+    name: str  # also the timekpr description, shown by the sensor "Playing"
+    masks: tuple[str, ...]
+    default: bool  # the switch state for a kid that has none stored yet
+
+    @property
+    def slug(self) -> str:
+        return re.sub(r"[^a-z0-9]+", "_", self.name.lower()).strip("_")
+
+    def activities(self) -> list[str]:
+        return [f"{m}[{self.name}]" for m in self.masks]
+
+
+MINECRAFT_MASKS = (
+    ".*java.*", ".*minecraft.*", ".*Minecraft.*", ".*(L|l)unar.*", ".*(B|b)adlion.*", ".*(N|n)o(R|r)isk.*",
+    ".*(P|p)rism(L|l)auncher.*", ".*multimc.*", ".*MultiMC.*", ".*(P|p)oly(M|m)(C|c).*", ".*(F|f)eather.*",
+    ".*(M|m)odrinth.*", ".*(G|g)(D|d)(L|l)auncher.*", ".*mcpelauncher.*", ".*(C|c)urse(F|f)orge.*",
+)
+EMULATORS_MASK = (".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt"
+                  "|melonDS|(C|c)emu|rpcs3|xemu)")
+DEFAULT_PLAY_GROUPS = [
+    PlayGroup("Minecraft", MINECRAFT_MASKS, True),
+    PlayGroup("Steam", (".*/ubuntu12_32/reaper",), True),
+    PlayGroup("Wine", (".*/wine(64)?(-preloader)?",), False),
+    PlayGroup("Emulators", (EMULATORS_MASK,), True),
+    PlayGroup("Roblox", (".*/sober",), True),
+    PlayGroup("gamescope", (".*/gamescope",), True),
+]
+
+
+def _valid_mask(mask: str) -> bool:
+    if any(c in mask for c in "[];"):
+        return False
+    try:
+        re.compile(f"^{mask}$")
+    except re.error:
+        return False
+    return True
+
+
+def parse_play_groups(raw: object) -> list[PlayGroup]:
+    """The option play_groups; missing (older options) = the defaults. Invalid parts are skipped
+    with a warning."""
+    if raw is None:
+        return list(DEFAULT_PLAY_GROUPS)
+    out: list[PlayGroup] = []
+    slugs: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            log.warning("ignoring play_groups entry %r", item)
+            continue
+        name = str(item.get("name") or "").strip()
+        if not _NAME_RE.fullmatch(name):
+            log.warning("ignoring play group %r: the name may hold letters, digits, space, _ and -", name)
+            continue
+        group = PlayGroup(name, (), item.get("default") is True)
+        if group.slug in slugs:
+            log.warning("ignoring play group %r: another group has the same name", name)
+            continue
+        masks = []
+        for mask in (m.strip() for m in str(item.get("masks") or "").split(";")):
+            if not mask:
+                continue
+            if _valid_mask(mask):
+                masks.append(mask)
+            else:
+                log.warning("play group %r: ignoring mask %r (no valid pattern, or holds [ or ])", name, mask)
+        if not masks:
+            log.warning("ignoring play group %r: no valid mask", name)
+            continue
+        slugs.add(group.slug)
+        out.append(PlayGroup(name, tuple(masks), group.default))
+    return out
+
+
+def masks_of(groups: Iterable[PlayGroup]) -> list[str]:
+    return [m for g in groups for m in g.masks]
