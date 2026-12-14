@@ -234,6 +234,11 @@ class BudgetService:
             for topic in discovery.session_topics(kid):
                 self._bus.publish(topic, "", retain=True)
         self._announce_shots(kid)
+        if self._window_on():
+            topic, payload = discovery.window_entity(kid)
+            self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        else:  # switched off (or never on): HA removes the sensor
+            self._bus.publish(discovery.window_topic(kid), "", retain=True)
         if kid in self._phone_kids:
             for topic, payload in discovery.combined_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -955,6 +960,9 @@ class BudgetService:
 
     # --- screenshots (option experimental.screenshot) -------------------------------------------
 
+    def _window_on(self) -> bool:
+        return bool(self._features.get("window_title"))
+
     def _shots_on(self) -> bool:
         return bool(self._features.get("screenshot"))
 
@@ -1110,8 +1118,20 @@ class BudgetService:
         remote = self._remote_on()
         return [{"host": h, "state": s.state, "kind": s.kind, "connect": s.connect if remote else "",
                  "link": f"{self._link_base}/connect/{kid}/{h}" if remote and s.connect else "",
-                 "playing": s.playing}
+                 "playing": s.playing,
+                 # an agent that has not seen the settings yet may still send titles: shown only when on
+                 "window": s.window if self._window_on() else "",
+                 "window_app": s.window_app if self._window_on() else ""}
                 for h, s in sorted(live.items()) if s.count > 0]
+
+    @staticmethod
+    def _window(where: list[dict]) -> dict:
+        """The active window of the first PC (by name) that reports one, and every PC's."""
+        by_host = {w["host"]: {"window": w["window"], "app": w["window_app"]} for w in where if w["window"]}
+        host = next(iter(by_host), "")
+        first = by_host.get(host, {"window": "", "app": ""})
+        return {"window": first["window"], "window_app": first["app"], "window_host": host,
+                "window_by_host": by_host}
 
     @staticmethod
     def _playing(where: list[dict]) -> str:
@@ -1134,7 +1154,7 @@ class BudgetService:
         on = self._play_on(kid)
         wanted = ";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
         s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid), play_activities=wanted,
-                     play_known=";".join(self._play_known(kid)))
+                     play_known=";".join(self._play_known(kid)), window_title=self._window_on())
         self._bus.publish(topics.settings(kid), s.to_json(), retain=True)
 
     def _play_week_s(self, kid: str, week: str, today) -> int:
@@ -1261,6 +1281,7 @@ class BudgetService:
             "game_lock": game_lock,
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
+            **self._window(where),
             "sessions": sum(by_host.values()),
             "sessions_locked": sum(v.locked for v in live.values()),
             "sessions_by_host": by_host,

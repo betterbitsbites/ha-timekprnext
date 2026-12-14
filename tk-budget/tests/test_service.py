@@ -925,9 +925,11 @@ def test_where_and_presence_for_two_hosts(env):
     st = state(bus)
     assert st["where"] == [
         {"host": "pc1", "state": "active", "kind": "wayland", "connect": "rdp://full%20address=s:pc1.lan",
-         "link": "/connect/kid-a/pc1", "playing": ""},
+         "link": "/connect/kid-a/pc1", "playing": "",
+         "window": "", "window_app": ""},
         {"host": "pc2", "state": "locked", "kind": "x11", "connect": "vnc://pc2.lan:5900",
-         "link": "/connect/kid-a/pc2", "playing": ""},
+         "link": "/connect/kid-a/pc2", "playing": "",
+         "window": "", "window_app": ""},
     ]
     assert st["presence"] == "pc1: active (Wayland) · pc2: locked (X11)"
 

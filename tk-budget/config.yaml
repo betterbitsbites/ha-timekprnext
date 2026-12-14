@@ -56,6 +56,7 @@ options:
     screenshot: false
     screenshot_notify_kid: true
     remote_update: false
+    window_title: false
   db_path: /data/tk-budget.db
   link_port: 8099
 schema:
@@ -113,6 +114,7 @@ schema:
     screenshot: bool
     screenshot_notify_kid: bool
     remote_update: bool
+    window_title: bool
   db_path: str
   # Port the redirect server listens on inside the add-on. Leave it at 8099; to use another port on
   # the host, change the host-side port in the add-on's Network settings instead.

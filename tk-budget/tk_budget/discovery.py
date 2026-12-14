@@ -213,6 +213,20 @@ def agents_entity(kid: str) -> tuple[str, dict]:
     return _topic("sensor", kid, "agents"), p
 
 
+def window_entity(kid: str) -> tuple[str, dict]:
+    """Sensor on the parents' device: title of the kid's active window (option experimental.window_title)."""
+    p = _base(kid, "sensor", "active_window", "Active window", _parents_device(kid))
+    p.update(state_topic=state_topic(kid), value_template="{{ value_json.window or 'none' }}",
+             icon="mdi:application-outline", json_attributes_topic=state_topic(kid),
+             json_attributes_template=("{{ {'app': value_json.window_app, 'host': value_json.window_host, "
+                                       "'by_host': value_json.window_by_host} | tojson }}"))
+    return window_topic(kid), p
+
+
+def window_topic(kid: str) -> str:
+    return _topic("sensor", kid, "active_window")
+
+
 def session_topics(kid: str) -> list[str]:
     return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 

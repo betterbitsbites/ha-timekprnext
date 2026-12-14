@@ -57,6 +57,9 @@ configuration:
       remote_update:
         name: Agents aus der Ferne aktualisieren
         description: 'Knopf „Agents aktualisieren“ in der Karte „Kinder“: Jeder eingeschaltete PC mit anderer Agent-Version lädt das Release dieser Add-on-Version von GitHub und installiert es (als root). Braucht tk-agent 0.22.6 oder neuer und Internet auf dem PC; mit makepkg installierte Agents werden nicht angefasst.'
+      window_title:
+        name: Aktives Fenster
+        description: 'Sensor „Active window“ auf dem Eltern-Gerät: Titel und Programm des Fensters, das das Kind vorne hat, unter KDE Plasma (Wayland und X11) und anderen X11-Desktops; nicht unter GNOME mit Wayland. Gelesen etwa alle 45 s, solange die Sitzung des Kindes benutzt wird. Titel können Privates zeigen (Chats, Suchen): nur einschalten, wenn die Kinder Bescheid wissen. Braucht tk-agent 0.22.12 oder neuer.'
   broker_host:
     name: MQTT-Broker
     description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.

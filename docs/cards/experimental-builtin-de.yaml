@@ -35,6 +35,12 @@ cards:
   - type: entities
     show_header_toggle: false
     entities:
+      - entity: sensor.tk_kid_a_active_window
+        name: Aktives Fenster
+        secondary_info: last-changed
+  - type: entities
+    show_header_toggle: false
+    entities:
       - entity: select.tk_kid_a_screenshot_host
         name: Bildschirmfoto von
       - entity: sensor.tk_kid_a_screenshot_status

@@ -200,7 +200,7 @@ def test_start_telegram_needs_parents_and_token():
                           {}, Svc()) is None
 
 
-EXPERIMENTAL_KEYS = ["remote_connect", "end_sessions", "screenshot", "screenshot_notify_kid", "remote_update"]
+EXPERIMENTAL_KEYS = ["remote_connect", "end_sessions", "screenshot", "screenshot_notify_kid", "remote_update", "window_title"]
 
 
 def _experimental(tmp_path, raw):
@@ -211,7 +211,7 @@ def _experimental(tmp_path, raw):
 
 def test_experimental_defaults_when_missing(tmp_path):
     off = {"remote_connect": False, "end_sessions": False, "screenshot": False, "screenshot_notify_kid": True,
-           "remote_update": False}
+           "remote_update": False, "window_title": False}
     assert _experimental(tmp_path, ...) == off
     assert _experimental(tmp_path, None) == off
 
@@ -220,7 +220,7 @@ def test_experimental_only_true_counts(tmp_path):
     got = _experimental(tmp_path, {"remote_connect": True, "end_sessions": "yes", "screenshot": 1,
                                    "screenshot_notify_kid": False, "remote_update": True})
     assert got == {"remote_connect": True, "end_sessions": False, "screenshot": False,
-                   "screenshot_notify_kid": False, "remote_update": True}
+                   "screenshot_notify_kid": False, "remote_update": True, "window_title": False}
 
 
 def test_config_yaml_experimental():
@@ -231,7 +231,7 @@ def test_config_yaml_experimental():
     cfg = yaml.safe_load((root / "config.yaml").read_text())
     assert cfg["options"]["experimental"] == {"remote_connect": False, "end_sessions": False,
                                               "screenshot": False, "screenshot_notify_kid": True,
-                                              "remote_update": False}
+                                              "remote_update": False, "window_title": False}
     assert cfg["schema"]["experimental"] == {k: "bool" for k in EXPERIMENTAL_KEYS}
     for lang in ("en", "de"):
         tr = yaml.safe_load((root / "translations" / f"{lang}.yaml").read_text())["configuration"]["experimental"]
