@@ -1,0 +1,31 @@
+# Ideas for later
+
+Not designed, not planned. Each idea goes through brainstorming → spec → plan before any code.
+
+## Local DNS monitoring and filtering in the agent
+
+**Why.** timekpr counts PlayTime only for processes it knows by name, so browser games and unlisted games pass as normal PC time. This idea adds detection and blocking that run entirely in `tk-agent`, without pfSense or Pi-hole.
+
+**Idea:**
+- **DNS proxy.** The agent (root) runs a small DNS forwarder on the PC, written with the Python stdlib only.
+- **Kid traffic only.** An nftables rule redirects only the kid account's DNS queries to the forwarder (`meta skuid <kid-user>`, UDP/TCP 53 → local port). Other accounts are not touched. The agent calls `nft` the way it calls `timekpra`.
+- **Monitoring.** Each query is matched against a game-domain list. When a query matches while the kid is active, that time counts as PlayTime; the agent lowers PlayTime left accordingly. Recent matched domains could also be shown on the parents' dashboard.
+- **Filtering.** The same forwarder answers listed domains with NXDOMAIN while game sites are blocked. Two cases:
+  - always, outside an active "play mode";
+  - or when PlayTime is used up.
+- **List.** UT1 `games` category (Université Toulouse Capitole, about 35,000 domains, CC BY-SA 4.0; mirror `olbat/ut1-blacklists`, `blacklists/games/domains`). It is fetched like the remote update, or distributed by the add-on over MQTT together with the parents' own additions and exceptions (e.g. learning games).
+
+**Needed to make it hold:**
+- **No DNS over HTTPS in browsers.** Firefox `policies.json` `DNSOverHTTPS` and Chrome `DnsOverHttpsMode` under `/etc` (policies, not extensions).
+- **No DNS over TLS.** Block port 853 and known DoH resolvers for the kid account with nftables.
+- **systemd-resolved.** Check that the redirect works with its local stub (127.0.0.53).
+
+**Limits:**
+- **PCs with the agent only.** Phones and consoles still need the network lock (pfSense/Pi-hole switches).
+- **Unlisted sites pass.** The window-title check catches part of them.
+- **DNS is not activity.** A tab left open in the background keeps resolving; cached answers resolve nothing. Monitoring needs a time window and should be combined with the active window title.
+- **VPNs and hotspots bypass it.**
+
+**Related:** "play mode" (game network closed by default, opened on demand, counted as PlayTime) is a separate project that would use this filter.
+
+**Start with a spike** on a kid PC: forwarder + nftables redirect + systemd-resolved + Firefox with DoH off.
