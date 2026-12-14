@@ -22,7 +22,7 @@ from . import cards, dashboard, discovery
 from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
-from .game_lock import GameLockWorker
+from .game_lock import GameLockWorker, Target, target_from_option
 from .links import LinkServer
 from .service import BudgetService
 from .store import Store
@@ -136,16 +136,16 @@ def _load_familylink(raw: object) -> dict[str, str]:
     return out
 
 
-def _load_game_lock(raw: object) -> dict[str, list[str]]:
-    """kid -> HA entities switched off when its time is up; invalid entries are skipped with a warning."""
-    out: dict[str, list[str]] = {}
+def _load_game_lock(raw: object) -> dict[str, list[Target]]:
+    """kid -> what to switch or call when its time is up; invalid entries are skipped with a warning."""
+    out: dict[str, list[Target]] = {}
     for item in raw if isinstance(raw, list) else []:
-        kid = str(item.get("kid") or "").strip() if isinstance(item, dict) else ""
-        entity = _blank_to_none(item.get("entity")) if isinstance(item, dict) else None
-        if not discovery.valid_kid(kid) or not entity:
-            log.warning("ignoring game_lock entry %r", item)
+        try:
+            kid, target = target_from_option(item)
+        except ValueError as e:
+            log.warning("ignoring game_lock entry %r: %s", item, e)
             continue
-        out.setdefault(kid, []).append(entity)
+        out.setdefault(kid, []).append(target)
     return out
 
 
@@ -237,7 +237,7 @@ def start_game_lock(opts: Mapping, env: Mapping[str, str], service) -> GameLockW
     worker = GameLockWorker(lambda: HaWebSocket(token), entities)
     worker.start()
     service.set_game_lock_listener(worker.set)
-    log.info("game lock: %s", "; ".join(f"{k}: {', '.join(v)}" for k, v in entities.items()))
+    log.info("game lock: %s", "; ".join(f"{k}: {', '.join(t.label() for t in v)}" for k, v in entities.items()))
     return worker
 
 

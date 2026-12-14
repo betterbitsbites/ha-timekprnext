@@ -234,27 +234,55 @@ A separate play budget per kid: weekly and daily play limits, each with its own 
 - **What is played:** the sensor "Playing" names the PlayTime activities running now on any PC (`none` if none), e.g. `Factorio, java`; its attribute `playing_by_host` has them per PC, and each `where` entry of "Presence" has `playing`. The name is the activity's description in timekpr (`mask[description]`) if it has one, else the program name. The agent looks only while timekpr counts a running activity, and matches the masks like timekpr does: against the real executable path, or, if no executable matches, against the command line (timekpr's "enhanced activity monitor"). Masks like `.*java.*` or `.*wine.*` match every Java or Wine program, not only games.
 - The agent writes the remaining play time with `timekpra --setplaytimeleft`. If timekpr does not apply it (for example PlayTime is off), the agent logs one warning "PlayTime seems off" and leaves play alone, retrying every 15 minutes, on the next day and when a play limit is switched on or off.
 
-### Game lock: switches off when time is up (optional)
+### Game lock: block games in the network when time is up (optional)
 
-timekpr counts play only for the processes it knows. Browser games, unlisted games and games on phones or consoles are not counted. If you block games in your network with Home Assistant entities, tk-budget can switch them for you. Examples: a rule of the pfSense integration, or a group assignment of the Pi-hole integration.
+timekpr counts play only for the processes it knows. Browser games, unlisted games and games on phones or consoles are not counted. If you block games in your network, tk-budget can switch the block for you. Examples: a pfSense rule, or a Pi-hole group assignment.
 
-- **Off** when the kid's play time or total time is used up (and while the day is not unlocked, see [Day unlock](#day-unlock-optional)).
-- **On** again when both are available: a new day or week, "+15 min", a bonus.
-- **Only on these transitions.** If you switch an entity by hand, it stays until the next transition. After an add-on start, the current state is applied once.
-- If Home Assistant is not reachable, the add-on retries every 30 seconds.
+- **Locked** when the kid's play time or total time is used up, and while the day is not unlocked (see [Day unlock](#day-unlock-optional)).
+- **Unlocked** again when both are available: a new day or week, "+15 min", a bonus.
+- **Only on these transitions.** If you change something by hand, it stays until the next transition. After an add-on start, the current state is applied once.
+- If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
 
-Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**, one entry per entity (*kid* = the Linux user name, *entity* = the entity id). In YAML:
+Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**. Each entry has *kid* (the Linux user name) and **either** an *entity* **or** an *action*:
+
+| Field | Meaning |
+|---|---|
+| `entity` | A switch (any entity `homeassistant.turn_on`/`turn_off` can switch). It goes **off** when time is up: right for a rule that **allows** games. |
+| `on_when_locked: true` | Reverses an entity: it goes **on** when time is up, for a rule or group that **blocks** games. |
+| `action` | Any Home Assistant action you choose, e.g. a script `script.<name>`. |
+| `data` | The action's data as JSON in one line. The value `"$locked"` becomes `true` when time is up and `false` when it is back; `"$unlocked"` the other way round. |
+| `when` | `both` (default), `locked` or `unlocked`: run the entry only when time runs out, or only when it is back. |
+
+A kid's entries run in the order you enter them; an entry waits until the ones before it are done.
+
+**Mind the direction.** A firewall rule that **allows** games must go off when time is up: that is the default for `entity`. A Pi-hole group that **blocks** games must be assigned when time is up. That is the reverse: `on_when_locked: true`, or `"$locked"` in an action's data.
+
+**Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with `when: locked`, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
+
+In YAML (⋮ → Edit in YAML):
 
 ```yaml
 game_lock:
+  # pfSense rule that ALLOWS games: off when time is up
   - kid: <kid-user>
-    entity: switch.<pfsense_rule_games>
+    entity: switch.<pfsense_rule_allow_games>
+  # ... then end the connections that are already open (only when time is up)
   - kid: <kid-user>
-    entity: switch.<pihole_group_kid>
+    action: pfsense.kill_states
+    data: '{"entity_id": "binary_sensor.<pfsense>_pending_notices_present", "source": "<kid-pc-ip>/32"}'
+    when: locked
+  # a switch that BLOCKS games: on when time is up
+  - kid: <kid-user>
+    entity: switch.<block_games>
+    on_when_locked: true
+  # Pi-hole: put the kid's PC into the group "block-games" when time is up
+  - kid: <kid-user>
+    action: script.pihole_clients_set_group
+    data: '{"client": "<kid-pc>", "group": "block-games", "enable": "$locked"}'
 ```
 
-Any entity that `homeassistant.turn_on` / `turn_off` can switch works. "On" must mean "games allowed": for a pfSense block rule, use the rule that allows instead, or invert it with a template switch.
+Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole, including the script: [Game lock with Pi-hole](docs/game-lock-pihole.md).
 
 ### Phone time from Google Family Link (optional)
 

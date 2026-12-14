@@ -2,6 +2,19 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.10 (add-on and tk-agent)
+
+**Game lock calls actions and blocks too (add-on).** The option **Game lock** (`game_lock`) can now do more than switch entities off:
+
+- `on_when_locked: true` turns an entity **on** when time is up, for a rule or group that **blocks** games.
+- `action` calls any Home Assistant action, with `data` as JSON. `"$locked"` in the data becomes `true` when time is up and `false` when it is back. Example: a Pi-hole script that puts the kid's PC into a "block-games" group.
+- `when: locked` (or `unlocked`) runs an entry in one direction only. Use it for a firewall state reset: a changed rule applies only to new connections, so add `pfsense.kill_states` after the rule, with `when: locked`.
+- A kid's entries run in their order. A failing entry holds up only the later entries of the same kid, not the other kids.
+
+Existing entries with `kid` and `entity` keep working as before: off when time is up. **Mind the direction:** rules that allow games go off; groups that block games need `on_when_locked: true` or `"$locked"`. New guide: [Game lock with Pi-hole](docs/game-lock-pihole.md).
+
+Restart the add-on after changing the option. The agent has no changes; its version only follows the release.
+
 ## 0.22.9 (add-on and tk-agent)
 
 **Game lock: switch network blocks when time is up (add-on).** The new option **Game lock** (`game_lock`) lists Home Assistant entities per kid, for example a pfSense rule or a Pi-hole group assignment.
