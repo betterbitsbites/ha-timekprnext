@@ -112,21 +112,24 @@ script:
             {%- for g in grp.content.groups | default([]) -%}
               {%- if g.name | trim == group | trim -%}{%- set ns.id = g.id -%}{%- endif -%}
             {%- endfor -%}{{ ns.id }}
-          current: "{{ cl.content.clients[0].groups | default([]) }}"
-          comment: "{{ cl.content.clients[0].comment | default('') }}"
+          found: "{{ (cl.content.clients | default([]) | first) if (cl is defined and cl.content.clients | default([])) else {} }}"
+          current: "{{ found.groups | default([]) }}"
+          comment: "{{ found.comment | default('') }}"
           new_groups: >-
             {%- if gid is none -%}{{ current }}
             {%- elif enable -%}{{ (current + [gid]) | unique | sort | list }}
             {%- else -%}{{ current | reject('eq', gid) | list }}{%- endif -%}
       - if:
           - condition: template
-            value_template: "{{ gid is none or (cl.content.clients | default([]) | count) == 0 }}"
+            value_template: "{{ gid is none or not found }}"
         then:
           - action: persistent_notification.create
             data:
               notification_id: pihole_clients_error
               title: "Pi-hole"
-              message: "Client '{{ client }}' or group '{{ group }}' not found in Pi-hole."
+              message: >-
+                Client '{{ client }}' or group '{{ group }}' not found in Pi-hole. Use the client exactly as
+                Pi-hole lists it under Clients (IP address, MAC address or host name).
         else:
           - if:
               - condition: template
@@ -165,7 +168,7 @@ data:
   enable: true
 ```
 
-The client should now show the group `block-games` in Pi-hole. Run it again with `enable: false` to remove it.
+`client` is the kid's PC exactly as Pi-hole lists it under **Clients** (IP address, MAC address or host name, as you added it there), not the name a card or your router shows. The client should now show the group `block-games` in Pi-hole. Run it again with `enable: false` to remove it.
 
 ## 3. Add-on option
 
