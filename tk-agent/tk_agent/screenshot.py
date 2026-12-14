@@ -14,14 +14,17 @@ import logging
 import os
 import pwd
 import re
+import secrets
 import shutil
 import signal
 import stat
 import subprocess
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from .sessions import GRAPHICAL, Session
+from .window import KWIN_JS, KWIN_SH, XPROP_SH, parse_kwin, parse_xprop
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +32,8 @@ Runner = Callable[[list[str], float], tuple[int, bytes]]
 
 TIMEOUT_S = 12  # capture + conversion; the add-on says "no answer" after 15 s
 NOTIFY_TIMEOUT_S = 5
+WINDOW_TIMEOUT_S = 5
+JOURNAL_TRIES = 3
 MAX_JPEG_BYTES = 5 * 1024 * 1024
 RUNTIME_ROOT = "/run/user"
 PROC_ROOT = "/proc"
@@ -171,8 +176,12 @@ def choose_tool(env: dict[str, str], session_type: str,
 class Capturer:
     def __init__(self, runner: Runner = subprocess_runner, which: Callable[[str], str | None] = shutil.which,
                  account_of: Callable[[str], Account] = _account, runtime_root: str = RUNTIME_ROOT,
-                 proc_root: str = PROC_ROOT) -> None:
+                 proc_root: str = PROC_ROOT, sleep: Callable[[float], None] = time.sleep,
+                 now: Callable[[], float] = time.time) -> None:
         self._run = runner
+        self._sleep = sleep
+        self._now = now
+        self._win_warned: set[tuple[str, str]] = set()
         self._which = which
         self._account_of = account_of
         self._rt_root = runtime_root
@@ -236,3 +245,48 @@ class Capturer:
                           NOTIFY_TIMEOUT_S)
         if rc != 0:
             log.warning("notify-send for %s failed (exit %s)", kid, rc)
+
+    def _win_failed(self, kid: str, why: str) -> tuple[str, str]:
+        if (kid, why) not in self._win_warned:  # every tick would repeat it
+            self._win_warned.add((kid, why))
+            log.warning("cannot read the active window of %s: %s", kid, why)
+        return "", ""
+
+    def active_window(self, kid: str, session: Session | None) -> tuple[str, str]:
+        """(title, app) of the kid's active window; ("", "") if it cannot be read or there is none.
+        Read only in an active, unlocked graphical session."""
+        if session is None or session.type not in GRAPHICAL or session.locked or session.state != "active":
+            return "", ""
+        found = self._target(kid, session)
+        if found is None:
+            return "", ""
+        acct, env = found
+        desk = env.get("XDG_CURRENT_DESKTOP", "").lower()
+        if "kde" in desk or "plasma" in desk:
+            if not self._which("dbus-send"):
+                return self._win_failed(kid, "dbus-send missing")
+            token = secrets.token_hex(8)
+            since = int(self._now()) - 2
+            rc, _ = self._run(self._as_kid(kid, acct, env, ["sh", "-c", KWIN_SH, "tk-win", KWIN_JS % token]),
+                              WINDOW_TIMEOUT_S)
+            if rc != 0:
+                return self._win_failed(kid, f"KWin script failed (exit {rc})")
+            for i in range(JOURNAL_TRIES):  # journald may write the line a moment later
+                if i:
+                    self._sleep(0.3)
+                _, out = self._run(["journalctl", f"_UID={acct.uid}", f"--since=@{since}", "-o", "cat",
+                                    "--no-pager", "-q"], WINDOW_TIMEOUT_S)
+                got = parse_kwin(out.decode("utf-8", "replace"), token)
+                if got is not None:
+                    self._win_warned.discard((kid, "no answer from KWin"))
+                    return got
+            return self._win_failed(kid, "no answer from KWin")
+        if session.type == "x11":
+            if not self._which("xprop"):
+                return self._win_failed(kid, "xprop missing")
+            rc, out = self._run(self._as_kid(kid, acct, {**env, "LC_ALL": "C.UTF-8"}, ["sh", "-c", XPROP_SH]),
+                                WINDOW_TIMEOUT_S)
+            if rc != 0:
+                return self._win_failed(kid, f"xprop failed (exit {rc})")
+            return parse_xprop(out.decode("utf-8", "replace"))
+        return "", ""  # e.g. GNOME on Wayland: no way without an extension

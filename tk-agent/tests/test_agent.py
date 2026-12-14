@@ -584,7 +584,8 @@ def test_sessions_published_retained_once_and_on_change(senv):
     agent.tick()
     agent.tick()
     assert json.loads(bus.retained[topics.sessions(HOST, KID)]) == {
-        "count": 1, "locked": 1, "state": "locked", "kind": "wayland", "connect": "", "playing": ""}
+        "count": 1, "locked": 1, "state": "locked", "kind": "wayland", "connect": "", "playing": "",
+        "window": "", "window_app": ""}
     assert [r for t, _, r in bus.published if t == topics.sessions(HOST, KID)] == [True]
     assert published_sessions(bus) == [(1, 1)]
     fs.by_user[USER] = [sess("5", locked=True), sess("8")]
@@ -1391,6 +1392,13 @@ class FakeCapturer:
     def notify(self, kid, session, text):
         self.notified.append((kid, session.id, text))
 
+    window = ("Krunker.io – Mozilla Firefox", "firefox")
+    windows_read = 0
+
+    def active_window(self, kid, session):
+        self.windows_read += 1
+        return self.window
+
 
 @pytest.fixture
 def shot_env(env):
@@ -1664,3 +1672,43 @@ def test_play_lowered_value_is_no_play(env):
     agent.tick()
     assert tk.play_writes == [(USER, 3600), (USER, 600)]
     assert usage(bus).play_s <= 45
+
+
+# --- active window (add-on option experimental.window_title) ------------------------------------------
+
+def window_settings(bus, on, rev=1):
+    bus.publish(topics.settings(KID), Settings(time_up_action="lock", rev=rev, window_title=on).to_json(), retain=True)
+
+
+def last_sessions(bus):
+    return Sessions.from_json(bus.retained[topics.sessions(HOST, KID)])
+
+
+def test_active_window_only_when_parents_switched_it_on(shot_env):
+    agent, bus, clock, cap, _ = shot_env
+    agent.tick()
+    assert cap.windows_read == 0 and last_sessions(bus).window == ""
+    window_settings(bus, True)
+    agent.tick()
+    r = last_sessions(bus)
+    assert (r.window, r.window_app) == ("Krunker.io – Mozilla Firefox", "firefox")
+    window_settings(bus, False, rev=2)
+    agent.tick()
+    assert cap.windows_read == 1 and last_sessions(bus).window == ""
+
+
+def test_active_window_not_read_in_a_locked_session(shot_env):
+    agent, bus, clock, cap, _ = shot_env
+    agent._sessions.by_user[USER] = [sess("2", locked=True)]
+    window_settings(bus, True)
+    agent.tick()
+    assert cap.windows_read == 0 and last_sessions(bus).window == ""
+
+
+def test_active_window_change_is_published(shot_env):
+    agent, bus, clock, cap, _ = shot_env
+    window_settings(bus, True)
+    agent.tick()
+    cap.window = ("Minecraft 1.21", "java")
+    agent.tick()
+    assert last_sessions(bus).window == "Minecraft 1.21"

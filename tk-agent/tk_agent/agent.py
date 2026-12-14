@@ -96,6 +96,7 @@ class UpdaterLike(Protocol):
 class CapturerLike(Protocol):
     def capture(self, kid: str, session: Session | None) -> tuple[bool, str, str]: ...
     def notify(self, kid: str, session: Session | None, text: str) -> None: ...
+    def active_window(self, kid: str, session: Session | None) -> tuple[str, str]: ...
 
 
 class SessionsLike(Protocol):
@@ -179,6 +180,7 @@ class Agent:
         self._settings_rev: dict[str, int] = {}  # rev of the last accepted settings (in memory)
         # (wanted, known) PlayTime activities from HA; None: HA does not manage them
         self._acts_wanted: dict[str, tuple[str, str] | None] = {}
+        self._window_on: dict[str, bool] = {}  # read the active window (experimental.window_title)
         self._acts_done: dict[str, tuple[str, str] | None] = {}  # what was last made true in timekpr
         self._acked: dict[str, int] = {}  # last rev published as Applied (in memory)
         self.wake = threading.Event()  # set by handlers when remaining/settings changed
@@ -257,6 +259,7 @@ class Agent:
         self._low_sent[user] = self._up_sent[user] = False
         self._settings_rev[user] = 0
         self._acts_wanted[user] = self._acts_done[user] = None
+        self._window_on[user] = False
         self._acked[user] = -1
         for kind, handler in (("usage", self._on_own_usage), ("remaining", self._on_remaining),
                               ("settings", self._on_settings)):
@@ -436,6 +439,17 @@ class Agent:
         self._playing_warned.discard(user)
         return ", ".join(n.replace(",", " ") for n in names)[:255]
 
+    def _window(self, user: str, session: Session | None) -> tuple[str, str]:
+        """The kid's active window, only if parents switched it on and the session is in use."""
+        if (self._capturer is None or not self._window_on.get(user) or session is None
+                or session.locked or session.state != "active"):
+            return "", ""
+        try:
+            return self._capturer.active_window(user, session)
+        except Exception as e:  # never let it stop the sessions report
+            log.warning("reading the active window of %s failed: %s", user, e)
+            return "", ""
+
     def _report_sessions(self, user: str) -> None:
         if self._sessions is None:
             return
@@ -455,9 +469,10 @@ class Agent:
             state = ("locked" if p.locked else "active" if p.state == "active"
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
+        window, app = self._window(user, p)
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
                           kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]
-                          playing=self._playing(user) if live else "")
+                          playing=self._playing(user) if live else "", window=window, window_app=app)
         if self._sess_sent.get(user) != report:
             self._bus.publish(topics.sessions(self.cfg.host_id, user), report.to_json(), retain=True)
             self._sess_sent[user] = report
@@ -553,6 +568,7 @@ class Agent:
             self._settings_rev[user] = s.rev
             self._acts_wanted[user] = acts
             self.wake.set()
+        self._window_on[user] = s.window_title
 
     @_locked
     def _on_own_usage(self, topic: str, payload: str) -> None:
