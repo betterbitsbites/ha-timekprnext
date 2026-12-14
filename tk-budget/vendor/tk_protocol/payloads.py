@@ -113,6 +113,7 @@ class Settings(_Payload):
     rev: int = 0
     play_activities: str = ""
     play_known: str = ""
+    window_title: bool = False  # read the kid's active window (add-on option experimental.window_title)
 
     def __post_init__(self) -> None:
         _non_negative(rev=self.rev)
@@ -143,7 +144,8 @@ class Cmd(_Payload):
 @dataclass(frozen=True)
 class Sessions(_Payload):
     """Sessions of one kid on one host: `count` open, `locked` of them locked. `playing`: the
-    PlayTime activities running now, comma-separated ("" if none or unknown)."""
+    PlayTime activities running now, comma-separated ("" if none or unknown). `window`/`window_app`:
+    title and program of the kid's active window ("" if not read or unknown)."""
 
     count: int
     locked: int
@@ -151,6 +153,8 @@ class Sessions(_Payload):
     kind: Literal["wayland", "x11", "tty", "none"] = "none"
     connect: str = ""
     playing: str = ""
+    window: str = ""
+    window_app: str = ""
 
     def __post_init__(self) -> None:
         _non_negative(count=self.count, locked=self.locked)

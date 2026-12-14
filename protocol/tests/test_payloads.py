@@ -126,6 +126,16 @@ def test_settings_play_activities():
     assert Settings.from_json(s.to_json()) == s
 
 
+def test_window_fields():
+    assert Settings.from_json('{"time_up_action":"lock"}').window_title is False   # add-ons before 0.22.12
+    s = Settings(time_up_action="lock", window_title=True)
+    assert Settings.from_json(s.to_json()) == s
+    old = Sessions.from_json('{"count":1,"locked":0}')
+    assert (old.window, old.window_app) == ("", "")
+    r = Sessions(count=1, locked=0, window="Krunker.io – Mozilla Firefox", window_app="firefox")
+    assert Sessions.from_json(r.to_json()) == r
+
+
 def test_rev_fields():
     assert Remaining.from_json('{"week":"2026-W47","total_s":1}').rev == 0
     assert Settings.from_json('{"time_up_action":"lock"}').rev == 0
