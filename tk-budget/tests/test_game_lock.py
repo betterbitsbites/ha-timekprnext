@@ -172,6 +172,9 @@ def test_target_from_option():
     {"kid": "kid-a", "action": "script.a", "data": "{enable: true}"},  # not JSON
     {"kid": "kid-a", "action": "script.a", "data": "[1]"},         # not an object
     {"kid": "kid-a", "action": "script.a", "when": "sometimes"},
+    {"kid": "kid-a", "pihole_client": "pc1"},                      # no group
+    {"kid": "kid-a", "pihole_group": "block-games"},               # no client
+    {"kid": "kid-a", "pihole_client": "pc1", "pihole_group": "g", "entity": "switch.a"},  # two kinds
     "junk",
 ])
 def test_target_from_option_rejects(item):
@@ -195,10 +198,13 @@ def test_config_yaml_and_translations_have_game_lock():
     text = (ROOT / "config.yaml").read_text()
     assert "  game_lock: []\n" in text
     assert ("  game_lock:\n    - kid: str\n      entity: str?\n      on_when_locked: bool?\n"
-            "      action: str?\n      data: str?\n      when: list(both|locked|unlocked)?\n") in text
+            "      action: str?\n      data: str?\n      pihole_client: str?\n      pihole_group: str?\n"
+            "      when: list(both|locked|unlocked)?\n") in text
+    assert "  pihole_url: url?\n  pihole_password: password?\n  pihole_verify_tls: bool?\n" in text
     for lang in ("en", "de"):
         tr = (ROOT / "translations" / f"{lang}.yaml").read_text()
         assert "  game_lock:\n    name:" in tr and "on_when_locked" in tr and "$locked" in tr
+        assert "pihole_client" in tr and "  pihole_url:\n" in tr and "  pihole_password:\n" in tr
 
 
 class Svc:
@@ -216,3 +222,64 @@ def test_start_game_lock_needs_entries_and_token():
     assert svc.listener is None
     worker = start_game_lock({"game_lock": {"kid-a": [ALLOW]}}, {"SUPERVISOR_TOKEN": "t"}, svc)
     assert isinstance(worker, GameLockWorker) and svc.listener == worker.set
+
+
+# --- Pi-hole built in ---------------------------------------------------------------------------------
+
+PH = Target(pihole_client="pc1.lan", pihole_group="block-games")
+
+
+class FakePiHole:
+    def __init__(self, fail=0):
+        self.calls, self.fail = [], fail
+
+    def set_group(self, client, group, member):
+        if self.fail:
+            self.fail -= 1
+            from tk_budget.pihole import PiHoleError
+            raise PiHoleError("Pi-hole not reachable")
+        self.calls.append((client, group, member))
+        return [client]
+
+
+def test_target_from_option_pihole():
+    assert target_from_option({"kid": "kid-a", "pihole_client": " pc1.lan ", "pihole_group": "block-games",
+                               "on_when_locked": False, "when": "both"}) == ("kid-a", PH)
+    assert PH.label() == "Pi-hole pc1.lan: block-games"
+
+
+def test_pihole_group_while_locked_and_retried():
+    ha, ph = FakeHa(), FakePiHole(fail=1)
+    w = GameLockWorker(ha.connect, {"kid-a": [PH, ALLOW]}, retry_s=0, pihole=ph)
+    w.set("kid-a", True)
+    assert w.apply_once() is False                  # Pi-hole not reachable: retried
+    while w.apply_once():
+        pass
+    assert ph.calls == [("pc1.lan", "block-games", True)]
+    assert ha.calls == [("homeassistant.turn_off", {"entity_id": "switch.pfsense_rule_games_kid_a"})]
+    w.set("kid-a", False)
+    while w.apply_once():
+        pass
+    assert ph.calls[-1] == ("pc1.lan", "block-games", False)
+
+
+def test_start_game_lock_with_pihole_only_needs_no_token():
+    svc = Svc()
+    opts = {"game_lock": {"kid-a": [PH]}, "pihole_url": "http://pi.hole", "pihole_password": "pw",
+            "pihole_verify_tls": False}
+    worker = start_game_lock(opts, {}, svc)
+    assert isinstance(worker, GameLockWorker) and svc.listener == worker.set
+
+
+def test_start_game_lock_drops_pihole_entries_without_url():
+    svc = Svc()
+    assert start_game_lock({"game_lock": {"kid-a": [PH]}, "pihole_url": "", "pihole_password": ""}, {}, svc) is None
+    worker = start_game_lock({"game_lock": {"kid-a": [PH, ALLOW]}, "pihole_url": ""}, {"SUPERVISOR_TOKEN": "t"}, svc)
+    assert worker._targets == {"kid-a": [ALLOW]}
+
+
+def test_pihole_options_loaded(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"pihole_url": " http://pi.hole ", "pihole_password": "pw"}))
+    o = load_options(str(p))
+    assert (o["pihole_url"], o["pihole_password"], o["pihole_verify_tls"]) == ("http://pi.hole", "pw", False)

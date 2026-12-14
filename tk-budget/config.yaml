@@ -102,7 +102,13 @@ schema:
       on_when_locked: bool?
       action: str?
       data: str?
+      pihole_client: str?
+      pihole_group: str?
       when: list(both|locked|unlocked)?
+  # Pi-hole v6 for game_lock entries with pihole_client: address and app password
+  pihole_url: url?
+  pihole_password: password?
+  pihole_verify_tls: bool?
   # How dashboards reach this add-on's redirect links (HA host name or IP and the host-side port).
   # Sensor "Presence" then carries full links, so dashboard cards need no host name. Empty: path only.
   link_base_url: str?

@@ -4,7 +4,8 @@ or call HA actions, and undo it when time is available again.
 BudgetService reports each change of a kid's lock state. The worker applies it to each of the kid's
 targets over the HA WebSocket API, in its own thread. A target is either
 - an entity, turned off when locked (an allow rule) or, with on_when_locked, on (a block rule); or
-- an action ("domain.name") with data, where the values "$locked" and "$unlocked" become true/false.
+- an action ("domain.name") with data, where the values "$locked" and "$unlocked" become true/false; or
+- a Pi-hole client and group (add-on options pihole_*): the client is in the group while locked.
 A target can be limited to one direction (`when`), e.g. a firewall state reset only on lock.
 A kid's targets run in their configured order: a later one waits until the earlier ones are done.
 A failed target stays pending and is retried; a newer state replaces a pending one.
@@ -36,6 +37,8 @@ class Target:
     action: str | None = None  # "domain.name", e.g. script.pihole_clients_set_group
     data: Mapping[str, Any] = field(default_factory=dict)
     when: str = "both"  # both, or only on lock / only on unlock
+    pihole_client: str | None = None  # IP, host name or comment of a Pi-hole client
+    pihole_group: str | None = None
 
     def applies(self, locked: bool) -> bool:
         return self.when in ("both", "locked" if locked else "unlocked")
@@ -49,6 +52,9 @@ class Target:
         return domain, service, _fill(dict(self.data), locked)
 
     def label(self) -> str:
+        if self.pihole_client:
+            text = f"Pi-hole {self.pihole_client}: {self.pihole_group}"
+            return text if self.when == "both" else f"{text} (when {self.when})"
         if self.entity:
             return f"{self.entity} ({'on' if self.on_when_locked else 'off'} when locked)"
         return self.action if self.when == "both" else f"{self.action} (when {self.when})"
@@ -79,11 +85,18 @@ def target_from_option(item: object) -> tuple[str, Target]:
     if not discovery.valid_kid(kid):
         raise ValueError(f"kid {kid!r} is not a valid Linux user name")
     entity, action, data = _text(item, "entity"), _text(item, "action"), _text(item, "data")
+    client, group = _text(item, "pihole_client"), _text(item, "pihole_group")
     when = _text(item, "when") or "both"
-    if bool(entity) == bool(action):
-        raise ValueError("give either entity or action")
     if when not in WHEN:
         raise ValueError(f"when {when!r} is not one of {', '.join(WHEN)}")
+    if client or group:
+        if not (client and group):
+            raise ValueError("give both pihole_client and pihole_group")
+        if entity or action:
+            raise ValueError("give either entity, action or pihole_client")
+        return kid, Target(pihole_client=client, pihole_group=group, when=when)
+    if bool(entity) == bool(action):
+        raise ValueError("give either entity, action or pihole_client")
     if entity:
         return kid, Target(entity=entity, on_when_locked=item.get("on_when_locked") is True, when=when)
     if not _ACTION_RE.fullmatch(action):
@@ -99,8 +112,9 @@ def target_from_option(item: object) -> tuple[str, Target]:
 
 class GameLockWorker:
     def __init__(self, connect: Callable[[], Any], targets: Mapping[str, Sequence[Target]],
-                 retry_s: float = RETRY_S) -> None:
+                 retry_s: float = RETRY_S, pihole: Any = None) -> None:
         self._connect = connect
+        self._pihole = pihole  # tk_budget.pihole.PiHole, for Pi-hole targets
         self._targets = {kid: list(ts) for kid, ts in targets.items() if ts}
         self._retry_s = retry_s
         self._pending: dict[tuple[str, int], bool] = {}  # (kid, target index) -> lock state to apply
@@ -128,16 +142,12 @@ class GameLockWorker:
             key = (kid, i)
             locked = self._pending[key]
         target = self._targets[kid][i]
-        domain, service, data = target.call(locked)
+        state = "on" if locked else "off"
         try:
-            ws = self._connect()
-            try:
-                ws("call_service", domain=domain, service=service, service_data=data)
-            finally:
-                ws.close()
+            done = self._apply(target, locked)
         except Exception as e:
-            log.warning("game lock %s for %s: %s.%s failed, retrying in %ss: %s",
-                        "on" if locked else "off", kid, domain, service, self._retry_s, e)
+            log.warning("game lock %s for %s: %s failed, retrying in %ss: %s",
+                        state, kid, target.label(), self._retry_s, e)
             with self._cond:  # to the back, so one bad target does not hold up the others
                 if self._pending.get(key) == locked:
                     del self._pending[key]
@@ -146,9 +156,21 @@ class GameLockWorker:
         with self._cond:
             if self._pending.get(key) == locked:  # a newer state that came meanwhile stays pending
                 del self._pending[key]
-        log.info("game lock %s for %s: %s.%s %s", "on" if locked else "off", kid, domain, service,
-                 json.dumps(data, sort_keys=True))
+        log.info("game lock %s for %s: %s", state, kid, done)
         return True
+
+    def _apply(self, target: Target, locked: bool) -> str:
+        """Apply one target; returns what was done, for the log."""
+        if target.pihole_client:
+            entries = self._pihole.set_group(target.pihole_client, target.pihole_group, locked)
+            return f"Pi-hole {', '.join(entries)} {'in' if locked else 'out of'} group {target.pihole_group}"
+        domain, service, data = target.call(locked)
+        ws = self._connect()
+        try:
+            ws("call_service", domain=domain, service=service, service_data=data)
+        finally:
+            ws.close()
+        return f"{domain}.{service} {json.dumps(data, sort_keys=True)}"
 
     def _loop(self) -> None:
         while True:

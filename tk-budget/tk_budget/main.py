@@ -23,6 +23,7 @@ from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .game_lock import GameLockWorker, Target, target_from_option
+from .pihole import PiHole
 from .play_groups import parse_play_groups
 from .links import LinkServer
 from .service import BudgetService
@@ -52,6 +53,9 @@ def load_options(path: str) -> dict:
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
         "familylink": _load_familylink(opts.get("familylink")),
         "game_lock": _load_game_lock(opts.get("game_lock")),
+        "pihole_url": str(opts.get("pihole_url") or "").strip(),
+        "pihole_password": str(opts.get("pihole_password") or ""),
+        "pihole_verify_tls": opts.get("pihole_verify_tls") is True,
         "play_groups": parse_play_groups(opts.get("play_groups")),
         "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
@@ -231,13 +235,19 @@ def start_telegram(opts: Mapping, env: Mapping[str, str], service) -> TelegramWo
 def start_game_lock(opts: Mapping, env: Mapping[str, str], service) -> GameLockWorker | None:
     """Switch the kids' configured HA entities off when their time is up, on when it is back."""
     entities = opts["game_lock"]
+    url = opts.get("pihole_url", "")
+    if not url and any(t.pihole_client for ts in entities.values() for t in ts):
+        log.error("game lock: Pi-hole entries skipped, the option pihole_url is empty")
+        entities = {k: [t for t in ts if not t.pihole_client] for k, ts in entities.items()}
+    entities = {k: ts for k, ts in entities.items() if ts}
     if not entities:
         return None
     token = env.get("SUPERVISOR_TOKEN")
-    if not token:
+    if not token and any(not t.pihole_client for ts in entities.values() for t in ts):
         log.error("game lock disabled: SUPERVISOR_TOKEN is not set")
         return None
-    worker = GameLockWorker(lambda: HaWebSocket(token), entities)
+    pihole = PiHole(url, opts.get("pihole_password", ""), opts.get("pihole_verify_tls", False)) if url else None
+    worker = GameLockWorker(lambda: HaWebSocket(token), entities, pihole=pihole)
     worker.start()
     service.set_game_lock_listener(worker.set)
     log.info("game lock: %s", "; ".join(f"{k}: {', '.join(t.label() for t in v)}" for k, v in entities.items()))
