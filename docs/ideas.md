@@ -29,3 +29,17 @@ Not designed, not planned. Each idea goes through brainstorming → spec → pla
 **Related:** "play mode" (game network closed by default, opened on demand, counted as PlayTime) is a separate project that would use this filter.
 
 **Start with a spike** on a kid PC: forwarder + nftables redirect + systemd-resolved + Firefox with DoH off.
+
+## Active window not in Home Assistant's history by default
+
+**Why.** The sensor "Active window" (`experimental.window_title`, 0.22.12) is recorded by Home Assistant's recorder like any other sensor, so every title a kid had in front stays in the history database. That should be off by default and switchable (e.g. an option `window_title_history`, default off).
+
+**Constraints found so far:**
+- **No recorder exclusion over MQTT discovery.** Recorder `exclude` lives only in `configuration.yaml`; MQTT discovery has no field for it. `_unrecorded_attributes` exists only for integrations written in Python.
+- **Ways to look at:**
+  - The add-on writes a package file (`recorder: exclude: entities: [sensor.tk_<kid>_active_window]`) into `/config/packages/`. That needs `homeassistant_config` access for the add-on, packages enabled in the user's configuration, and a Home Assistant restart. It is invasive.
+  - The add-on purges the entity's history regularly through `recorder.purge_entities`, using the Supervisor token it already has for the dashboards. This is simple and needs no config change, but the titles stay in the history until the next purge.
+  - Keep the title out of the sensor and show it on the card only. There is no entity-less way to get MQTT data into a card, so this probably does not work.
+  - At least: no title in the attributes history, and `force_update` off, so only changes are written (already the case).
+
+**Start by checking** whether `recorder.purge_entities` with `keep_days: 0` is enough, and how often it would have to run.
