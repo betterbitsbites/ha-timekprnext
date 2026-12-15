@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.23.0 (add-on; tk-agent only the version)
+
+**Settings page with a tab per kid.** The settings move from the add-on's Configuration tab to the new page **Screen time settings** in HA's sidebar (administrators only):
+
+- **Tab General:** dashboard, Telegram, Pi-hole, play groups, remote links and the experimental switches. They apply to all kids and are set only once.
+- **One tab per kid:** the kid's PCs, the Family Link sensor and the game lock entries. The page offers HA's sensors and Pi-hole's clients and groups to pick from.
+- **Remove kid:** deletes a kid's data, settings and entities, e.g. a test user that will never come back. Kids are still added only by their PCs.
+- **Saving** checks the input, shows mistakes at the field and reloads the add-on within a few seconds.
+
+**Upgrade:** nothing to do. The first start of 0.23.0 takes your options over to the page (they are kept in the add-on's database, so add-on backups include them) and removes them from the Configuration tab. That tab keeps only the database path, the link port and the MQTT broker. Settings are no longer edited as YAML there.
+
 ## 0.22.17 (add-on, tk-agent and setup-kid-pc.sh)
 
 **Package management for a kid (experimental).** New switch **Package management** (`package_manager`, off by default) in the add-on option section Experimental. The card "Experimental · <kid>" gets a switch **Package management**, a **Duration** (1 h, 2 h, 4 h, until midnight, unlimited) and a status line.

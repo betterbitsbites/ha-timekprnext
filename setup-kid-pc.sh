@@ -103,7 +103,7 @@ Options:
   --allow-admin-kid   accept an administrator account (wheel/sudo/admin, uid < 1000) as a kid
   --minecraft, --no-minecraft, --games LIST, --no-games
                       ignored: which games count as PlayTime is set in Home Assistant
-                      (switches "Play: <group>", add-on option "Play groups")
+                      (switches "Play: <group>", page "Screen time settings" → Play groups)
   --remote            prepare remote access for the experimental remote links (asks: RustDesk, or VNC
                       for X11 and krdp for Plasma)
   --rustdesk          remote access with RustDesk (X11 and Wayland; direct access in the home network)
@@ -1130,7 +1130,7 @@ EOF
     done
     if [[ "$RUSTDESK_DONE" == 1 ]]; then
         cat <<EOF
-  [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
+  [ ] remote access: "Screen time settings" (HA sidebar) → Experimental → "Remote connect links" (remote_connect) on;
       the parents' PC opens the links with the RustDesk app (direct access, port $RUSTDESK_PORT, the password set here;
       change it with: $RUSTDESK_PW_CMD); RustDesk ID ${RUSTDESK_ID:-unknown (sudo rustdesk --get-id)}
 EOF
@@ -1139,13 +1139,13 @@ EOF
         fi
     elif [[ "$REMOTE_DONE" == 1 ]]; then
         cat <<EOF
-  [ ] remote access: tk-budget → Configuration → Experimental → "Remote connect links" (remote_connect) on;
+  [ ] remote access: "Screen time settings" (HA sidebar) → Experimental → "Remote connect links" (remote_connect) on;
       the parents' PC opens the links with Remmina or KRDC
 EOF
     fi
     if [[ "$PACKAGES_DONE" == 1 ]]; then
         cat <<EOF
-  [ ] package management: tk-budget → Configuration → Experimental → "Package management" (package_manager) on;
+  [ ] package management: "Screen time settings" (HA sidebar) → Experimental → "Package management" (package_manager) on;
       then switch "Package management" for a kid on the card "Experimental · <kid>"
 EOF
     fi
@@ -1158,7 +1158,7 @@ EOF
     fi
     cat <<EOF
   Optional: Google Family Link (phone time), Telegram (the kid's requests), Experimental (remote links,
-  ending sessions) — all in tk-budget → Configuration, explained in $README_URL
+  ending sessions) — all on the page "Screen time settings" (HA sidebar), explained in $README_URL
 EOF
 }
 

@@ -50,7 +50,7 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
 
 5. **In HA:** within a minute each timekpr user shows up as an MQTT device "Screen time <kid-user>" (Settings → Devices & services → MQTT). Set **Weekly total budget** (minutes) and switch on **Weekly limit active**, or use the daily pair **Daily total limit** / **Daily limit active**. For a ready-made card, switch on **On dashboard** on the device "Screen time <kid-user> · Parents": the dashboard "Screen time" appears in the sidebar.
 
-6. **Optional, the kid's own access** (asking for more time from their phone): set `kid_dashboard: true` in the add-on options, give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
+6. **Optional, the kid's own access** (asking for more time from their phone): switch on **Dashboard per kid** on the page **Screen time settings** (sidebar), give the kid a non-admin HA user, and restrict it with [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) so that only the five request controls and the dashboard `/<kid-user>-tk-budget` are allowed. Without ha-rbac the kid's user could change the limits. Step by step: [Kid access with ha-rbac](#kid-access-with-ha-rbac).
 
 Optional: Telegram requests ([step by step](#telegram-for-the-kids-requests-step-by-step)), Family Link phone time, playtime limits, day unlock and dashboards are described in [Features in detail](#features-in-detail). Upgrade notes are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -81,24 +81,24 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
 ### 2. tk-budget add-on
 
 1. HA → Settings → Add-ons → Add-on store → ⋮ → Repositories → add `https://github.com/betterbitsbites/ha-timekprnext`.
-2. Install **tk-budget**. Its options are on the add-on's **Configuration** tab (each with a short explanation there); all are optional, the add-on starts with the defaults. To see the empty optional ones, switch on "Show unused optional configuration options".
+2. Install **tk-budget** and start it. Everything you set is on the page **Screen time settings** in HA's sidebar (administrators only): a tab **General** and one tab per kid. All settings are optional; the add-on starts with the defaults. Saving reloads the add-on within a few seconds.
 
-   | Option (Configuration tab) | Key | What it does |
+   | Tab | Section | What it does |
    |---|---|---|
-   | Database | `db_path` | Where the statistics are kept. Leave `/data/tk-budget.db`; it is part of add-on backups. |
-   | Google Family Link | `familylink` | Phone time per kid, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
-   | Link port (inside the add-on) | `link_port` | Leave at 8099. To use another port, change the host side under **Network**. |
-   | Link address | `link_base_url` | How your devices reach the remote-desktop links, default `http://homeassistant.local:8199`, see [Presence and remote links](#presence-and-remote-links). |
-   | Start on dashboard | `dashboard_kids` | Kids whose switch **On dashboard** starts on (new kids start off); the switch puts the kid's card on the dashboard "Screen time", see [Dashboard](#dashboard). |
-   | Card style | `dashboard_style` | `builtin` (Home Assistant's own cards) or `mushroom` (needs Mushroom from HACS). |
-   | Card language | `dashboard_language` | `en` or `de`, for the cards and the texts tk-budget publishes (e.g. "50 min left today"). |
-   | Dashboard title | `dashboard_title` | Empty = "Screen time" / "Bildschirmzeit". |
-   | Dashboard per kid | `kid_dashboard` | Also a dashboard `/<kid-user>-tk-budget` with only the kid's card, for the kid's own login, see [Kid access with ha-rbac](#kid-access-with-ha-rbac). |
-   | Parents (Telegram) | `parents` | Name and numeric Telegram user id of each parent who answers the kid's requests, see [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Empty = requests are refused. |
-   | Telegram bot entry | `telegram_config_entry_id` | Only with several Telegram bots in HA: which one to use (same section, step 6). |
-   | Experimental | `experimental` | Switches for remote connect links, ending sessions and (coming) screenshots, all off by default, see [Experimental features](#experimental-features). |
-   | MQTT broker host / port / user / password | `broker_*` | Leave empty: the add-on gets the Mosquitto add-on's login by itself. Only for another broker. |
+   | General | Dashboard | Card style (`builtin`: Home Assistant's own cards, `mushroom`: needs Mushroom from HACS), language `en`/`de` of the cards and the texts tk-budget publishes, title, and **Dashboard per kid** (a dashboard `/<kid-user>-tk-budget` with only the kid's card, see [Kid access with ha-rbac](#kid-access-with-ha-rbac)). See [Dashboard](#dashboard). |
+   | General | Telegram | The parents who answer the kid's requests, see [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). No parents = requests are refused. |
+   | General | Pi-hole | Address and app password of Pi-hole v6, for [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional). |
+   | General | Play groups | Which games count as play, see [Which games count as play](#which-games-count-as-play). |
+   | General | Remote links | How your devices reach the remote-desktop links, default `http://homeassistant.local:8199`, see [Presence and remote links](#presence-and-remote-links). |
+   | General | Experimental | Switches for features that reach into the kid's PC, all off by default, see [Experimental features](#experimental-features). |
+   | per kid | PCs | The PCs that reported the kid (read only). |
+   | per kid | Family Link | Phone time, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
+   | per kid | Game lock | What happens in the network when time is up, see [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional). |
+   | per kid | Remove kid | Deletes the kid's data, settings and entities, e.g. for a test user that will not come back. A PC that still has the user brings the kid back. |
 
+   Kids are not entered anywhere: every timekpr user a PC reports gets its tab. The add-on's own **Configuration** tab keeps only the database path, the link port and the MQTT broker (leave the broker empty: the add-on gets the Mosquitto add-on's login by itself).
+
+   Upgrading from 0.22.x: the first start of 0.23.0 takes the old options over to the page and removes them from the Configuration tab.
 3. Start it. The log shows `using MQTT broker core-mosquitto:1883 as addons`. Once the PCs report, per user a device "Screen time <user>" appears with: the limit numbers and switches (see Limits), Remaining total, Remaining this week / today, Week left / Today left (percent), Total time today, +15 min, −15 min, Time-up action, plus the play, session and button entities described under Features in detail. The buttons that end sessions sit on a second device, "Screen time <user> · Parents", and only with the switch End sessions under [Experimental features](#experimental-features).
 4. For each kid: set a limit and turn on its switch.
 
@@ -187,7 +187,7 @@ Worth knowing:
   - `TIMEKPR_PLAYTIME_ENABLED = True`: timekpr counts play only with this global switch on.
   - `TIMEKPR_FINAL_NOTIFICATION_TIME = 600`: with the time-up action "lock" the session stays, and timekpr repeats its critical "0 hours 0 minutes 0 seconds left" notification every 60 s by default. Desktops such as KDE Plasma keep critical notifications open until they are clicked away, so they piled up while the screen was locked. With 600 the notification first comes 10 minutes before the end and then every 10 minutes. This setting changes no other notification of timekpr, and nothing on the desktop.
 - **Games** are no longer asked: which games count as PlayTime is set in Home Assistant, see [Which games count as play](#which-games-count-as-play).
-- **Remote access** (only with `--remote`/`--rustdesk` or a yes to the question): it first asks whether to use **RustDesk** (default yes; `--yes` alone picks VNC/krdp). RustDesk (experimental) works on X11 and Wayland without anyone at the PC: the script installs the RustDesk 1.5.5 release package from GitHub (deb, rpm or Arch package, checksum-pinned; no distribution ships RustDesk; a RustDesk already installed is kept; a package file with that name copied next to the script or into the current folder is used instead of the download, if its checksum matches), loads `uinput`, starts the service `rustdesk`, switches on direct IP access (port 21118, no RustDesk server involved; the port answers on every network the PC is on, guarded only by the password, so a laptop on public Wi-Fi exposes it) and DRM screen capture (`allow-drm-capture`), sets the password (`TK_RUSTDESK_PASSWORD` or asked; RustDesk takes it only on its command line, so it is visible for a moment in the PC's process list; change it later with `sudo rustdesk --password '<new-password>'`) and opens 21118/tcp if firewalld or ufw is active. x86_64 only. Without RustDesk: on X11 desktops the script installs x11vnc as the service `tk-x11vnc@0` (display `:0`, port 5900, password required, stored in `/etc/tk-x11vnc.passwd`; VNC uses only its first 8 characters) and opens ports 5900–5909/tcp if firewalld or ufw is active. On Plasma (Wayland) it installs krdp; its user and password are set in the kid's session (System Settings → Remote Desktop), the checklist says so. Then switch on **Remote connect links** under Experimental in the add-on.
+- **Remote access** (only with `--remote`/`--rustdesk` or a yes to the question): it first asks whether to use **RustDesk** (default yes; `--yes` alone picks VNC/krdp). RustDesk (experimental) works on X11 and Wayland without anyone at the PC: the script installs the RustDesk 1.5.5 release package from GitHub (deb, rpm or Arch package, checksum-pinned; no distribution ships RustDesk; a RustDesk already installed is kept; a package file with that name copied next to the script or into the current folder is used instead of the download, if its checksum matches), loads `uinput`, starts the service `rustdesk`, switches on direct IP access (port 21118, no RustDesk server involved; the port answers on every network the PC is on, guarded only by the password, so a laptop on public Wi-Fi exposes it) and DRM screen capture (`allow-drm-capture`), sets the password (`TK_RUSTDESK_PASSWORD` or asked; RustDesk takes it only on its command line, so it is visible for a moment in the PC's process list; change it later with `sudo rustdesk --password '<new-password>'`) and opens 21118/tcp if firewalld or ufw is active. x86_64 only. Without RustDesk: on X11 desktops the script installs x11vnc as the service `tk-x11vnc@0` (display `:0`, port 5900, password required, stored in `/etc/tk-x11vnc.passwd`; VNC uses only its first 8 characters) and opens ports 5900–5909/tcp if firewalld or ufw is active. On Plasma (Wayland) it installs krdp; its user and password are set in the kid's session (System Settings → Remote Desktop), the checklist says so. Then switch on **Remote connect links** under Experimental on the page **Screen time settings**.
 - **Connection test:** the script logs in to the broker, starts tk-agent and waits up to two minutes for tk-budget to answer for each kid. A missing add-on is reported, not fatal; the checklist at the end names what is still to do in HA (dashboard, limits, optional Family Link, Telegram, Experimental).
 - **Exit code** 0 when the PC is ready, 1 when something essential failed (listed in the summary).
 
@@ -195,15 +195,15 @@ Worth knowing:
 
 ### Dashboard
 
-**On dashboard (recommended).** Each kid has a switch **On dashboard**: on top of the dashboard "Screen time", the card **Kids** has a tile per kid that switches it with a tap and shows the tk-agent version on the kid's PCs (the same switch is on the device "Screen time <kid-user> · Parents"). New kids start with it off, so test accounts or siblings stay off the dashboard until you pick them; kids listed in the option `dashboard_kids` ("Start on dashboard") start with it on, after that only the switch counts. tk-budget creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per kid whose switch is on and keeps it current; a switch change updates it at once, and a kid switched off loses its card and its kid dashboard. With every switch off the dashboard stays, without cards. new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). Options:
+**On dashboard (recommended).** Each kid has a switch **On dashboard**: on top of the dashboard "Screen time", the card **Kids** has a tile per kid that switches it with a tap and shows the tk-agent version on the kid's PCs (the same switch is on the device "Screen time <kid-user> · Parents"). New kids start with it off, so test accounts or siblings stay off the dashboard until you pick them; after that only the switch counts. tk-budget creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per kid whose switch is on and keeps it current; a switch change updates it at once, and a kid switched off loses its card and its kid dashboard. With every switch off the dashboard stays, without cards. new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). On the page **Screen time settings**, tab **General** → **Dashboard**:
 
-- `dashboard_style`: `builtin` (Home Assistant's own cards) or `mushroom` (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
-- `dashboard_language`: `en` or `de`
-- `dashboard_title`: optional; default "Screen time" / "Bildschirmzeit"
+- **Card style**: Home Assistant's own cards, or Mushroom (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
+- **Language**: English or Deutsch
+- **Title**: optional; default "Screen time" / "Bildschirmzeit"
 
-A kid listed before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
+A kid switched on before HA knows its entities (no PC has reported yet) is skipped and added on a later check (every 5 minutes); the add-on log says which kids got a card.
 
-To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving the add-on options restarts the add-on, which updates the dashboard after about 20 s as well.
+To rewrite the dashboard at once, press the button **Update dashboard** (`button.tk_budget_update_dashboard`, device "tk-budget", section Configuration; it is also at the bottom of the dashboard). Saving on the page **Screen time settings** reloads the add-on, which updates the dashboard after about 20 s as well.
 
 **Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, the kid's own card `kid-en.yaml`, `kid-de.yaml`, and the card for the experimental features with every switch on, `experimental-builtin-en.yaml` etc. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
@@ -250,21 +250,12 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 | Roblox | Roblox through Sober | on |
 | gamescope | everything started in gamescope | on |
 
-**Change or extend the groups:** add-on **tk-budget** → **Configuration** → **Play groups**. Each group has:
+**Change or extend the groups:** **Screen time settings** (sidebar) → tab **General** → **Play groups**. Each group has:
 - `name`: letters, digits, space, `_` and `-`. It is shown by the sensor "Playing".
 - `masks`: timekpr process masks, separated by `;`.
 - `default`: the switch state for a kid that has none yet.
 
-After a restart of the add-on, new groups get their switch and removed groups lose theirs. The masks of a removed group are also removed from the PCs.
-
-```yaml
-play_groups:
-  - name: Steam
-    masks: '.*/ubuntu12_32/reaper'
-    default: true
-  - name: My game
-    masks: '.*/mygame;.*/mygame-launcher'
-```
+After saving, new groups get their switch and removed groups lose theirs. The masks of a removed group are also removed from the PCs.
 
 **How masks match:** timekpr compares a mask with the program's path (`/proc/<pid>/exe`), as `^mask$` and as `/mask` at the end of the path. So `.*/gamescope` and `gamescope` both match `/usr/bin/gamescope`. timekpr's "enhanced activity monitor", which would also search command lines, stays off. Masks must not contain `[`, `]` or `;`; invalid ones are skipped with a warning in the add-on log.
 
@@ -282,63 +273,29 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
 
-Add-on **tk-budget** → **Configuration** → **Game lock** → **Add**. Each entry has *kid* (the Linux user name) and **one** of: an *entity*, an *action*, or a *Pi-hole client* with group:
+**Screen time settings** (sidebar) → the kid's tab → **Game lock** → **Add**. Each entry is of one type: switch an *entity*, call an *action*, or put the PC into a *Pi-hole group*:
 
 | Field | Meaning |
 |---|---|
-| `entity` | A switch (any entity `homeassistant.turn_on`/`turn_off` can switch). It goes **off** when time is up: right for a rule that **allows** games. |
-| `on_when_locked: true` | Reverses an entity: it goes **on** when time is up, for a rule or group that **blocks** games. |
-| `action` | Any Home Assistant action you choose, e.g. a script `script.<name>`. |
-| `data` | The action's data as JSON in one line. The value `"$locked"` becomes `true` when time is up and `false` when it is back; `"$unlocked"` the other way round. |
-| `pihole_client`, `pihole_group` | Pi-hole v6 without any script: the kid's PC (IP address, host name or comment of its Pi-hole client entry) is in the group, e.g. `block-games`, while time is up. Needs the options **Pi-hole address** (`pihole_url`) and **Pi-hole app password** (`pihole_password`). |
-| `when` | `both` (default), `locked` or `unlocked`: run the entry only when time runs out, or only when it is back. |
+| Entity | A switch (any entity `homeassistant.turn_on`/`turn_off` can switch). It goes **off** when time is up: right for a rule that **allows** games. |
+| On when locked | Reverses an entity: it goes **on** when time is up, for a rule or group that **blocks** games. |
+| Action | Any Home Assistant action you choose, e.g. a script `script.<name>`. |
+| Data | The action's data as JSON. The value `"$locked"` becomes `true` when time is up and `false` when it is back; `"$unlocked"` the other way round. |
+| Pi-hole client, Pi-hole group | Pi-hole v6 without any script: the kid's PC (IP address, host name or comment of its Pi-hole client entry) is in the group, e.g. `block-games`, while time is up. The page offers Pi-hole's clients and groups to pick from. Needs **Pi-hole** address and app password on the tab **General**. |
+| When | both ways (default), only when locked or only when unlocked: run the entry only when time runs out, or only when it is back. |
 
-A kid's entries run in the order you enter them; an entry waits until the ones before it are done.
+A kid's entries run in their order on the page (↑ ↓ move them); an entry waits until the ones before it are done.
 
-**Mind the direction.** A firewall rule that **allows** games must go off when time is up: that is the default for `entity`. A Pi-hole group that **blocks** games must be assigned when time is up: `pihole_group` does that by itself; for a switch it is `on_when_locked: true`, in an action's data `"$locked"`.
+**Mind the direction.** A firewall rule that **allows** games must go off when time is up: that is the default for `entity`. A Pi-hole group that **blocks** games must be assigned when time is up: the type Pi-hole group does that by itself; for a switch it is **On when locked**, in an action's data `"$locked"`.
 
-**Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with `when: locked`, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
-
-In YAML (⋮ → Edit in YAML):
-
-```yaml
-game_lock:
-  # pfSense rule that ALLOWS games: off when time is up
-  - kid: <kid-user>
-    entity: switch.<pfsense_rule_allow_games>
-  # ... then end the connections that are already open (only when time is up)
-  - kid: <kid-user>
-    action: pfsense.kill_states
-    data: '{"entity_id": "binary_sensor.<pfsense>_pending_notices_present", "source": "<kid-pc-ip>/32"}'
-    when: locked
-  # a switch that BLOCKS games: on when time is up
-  - kid: <kid-user>
-    entity: switch.<block_games>
-    on_when_locked: true
-  # Pi-hole: put the kid's PC into the group "block-games" when time is up
-  - kid: <kid-user>
-    pihole_client: <kid-pc>
-    pihole_group: block-games
-pihole_url: http://<pihole-host>
-pihole_password: <pihole-app-password>
-```
+**Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with **When: only when locked**, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
 
 Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole: [Game lock with Pi-hole](docs/game-lock-pihole.md).
 
 ### Phone time from Google Family Link (optional)
 
 1. Install the HACS integration "Google Family Link" (github.com/noiwid/HAFamilyLink) and its authentication add-on, and make sure it provides a daily screen-time sensor for the child.
-2. Map the kid to that sensor: add-on **tk-budget** → **Configuration** → **Google Family Link** → **Add**. *kid* is the Linux user name (as in the device "Screen time <kid-user>"), *entity* the kid's Family Link sensor with today's screen time (Settings → Entities, search `daily_screen_time`). Save; the add-on restarts. One entry per kid:
-
-   <img src="docs/images/screenshots/option-familylink.png" width="100%" alt="Add-on configuration, option Google Family Link with one entry: kid-a and its daily screen time sensor">
-
-   The same in YAML (⋮ → Edit in YAML):
-
-   ```yaml
-   familylink:
-     - kid: <kid-user>
-       entity: sensor.<child>_daily_screen_time
-   ```
+2. Map the kid to that sensor: **Screen time settings** (sidebar) → the kid's tab → **Family Link**: the kid's Family Link sensor with today's screen time (the field suggests HA's sensors; search `daily_screen_time`). Save.
 
 3. Such kids get the entities "Phone time today", "Daily combined limit", "Combined limit active", "Remaining combined" and "Combined left". Phone minutes count only against the combined daily limit, not against the weekly or the PC-only daily limit. A midnight guard at 00:15 keeps yesterday's phone value from being counted for the new day.
 
@@ -346,7 +303,7 @@ Invalid entries are skipped with a warning in the add-on log. Step by step with 
 
 Every kid has a **playtime reserve** in minutes that never expires (e.g. saved up for the holidays). Only two kinds of time exist: playtime and computer time (time at the PC that is not play, e.g. for school); the total limits stay as the guard around both.
 
-**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick what to ask for, the hours on a slider (0.5 to 3 h in half hours) and a reason, press **Send**, and **Withdraw** an open request. One request at a time. The choices follow `dashboard_language`:
+**What the kid can do** (own card, e.g. in the HA companion app on their phone): pick what to ask for, the hours on a slider (0.5 to 3 h in half hours) and a reason, press **Send**, and **Withdraw** an open request. One request at a time. The choices follow the dashboard language (page **Screen time settings**):
 
 - *Redeem playtime reserve now* / *Playtime-Reserve jetzt einlösen*: playtime today from the reserve. Refused at once if the reserve has less, or if no playtime limit is on (it would buy nothing).
 - *Top up playtime reserve* / *Playtime-Reserve aufstocken*: ask for minutes onto the reserve (a reason is required), e.g. for help in the household. Expires after 7 days.
@@ -354,7 +311,7 @@ Every kid has a **playtime reserve** in minutes that never expires (e.g. saved u
 
 The sensor **Request** shows what happened (pending, approved by whom, rejected, expired, or why it was not sent).
 
-**Telegram.** Each parent in the option `parents` (name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids; setup step by step: [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Requests to redeem or top up the reserve show its current balance. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set `telegram_config_entry_id`. Without parents, requests are refused.
+**Telegram.** Each parent on the page **Screen time settings** (tab **General** → **Telegram**: name + numeric Telegram user id) gets the request from Home Assistant's own [Telegram bot integration](https://www.home-assistant.io/integrations/telegram_bot/), which must be set up with these ids as allowed chat ids; setup step by step: [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). Requests to redeem or top up the reserve show its current balance. Buttons: full, ¾, ½, ¼ of the minutes (rounded to 5) or ❌. The first answer counts; all parents' messages then show who decided. With several bots in HA, set the bot's config entry id there. Without parents, requests are refused.
 
 **Parents' corner** (parents' cards): minutes, reason, **Top up** and **Deduct** (a deduction never takes the reserve below 0), the balance, the open request and the last 5 bookings.
 
@@ -410,21 +367,12 @@ Use the id of one parent instead of `123456789`. The message must arrive in that
 
 **6. Enter the parents in tk-budget**
 
-Add-on **tk-budget** → **Configuration**:
+**Screen time settings** (sidebar) → tab **General** → **Telegram**:
 
-- **Parents (Telegram)** → **Add**, once per parent: *name* = how the parent appears in the messages ("✅ 30 min approved by Parent A"), *telegram_id* = the number from step 2.
-- **Telegram bot entry**: leave empty if this is your only Telegram bot in Home Assistant. With several bots: the entry id of the one to use. Find it in Developer tools → Template with `{{ config_entry_id('notify.<an entity of that bot>') }}` (any entity of the bot works).
+- Parents → **Add**, once per parent: *Name* = how the parent appears in the messages ("✅ 30 min approved by Parent A"), *Telegram user id* = the number from step 2.
+- **Bot config entry id**: leave empty if this is your only Telegram bot in Home Assistant. With several bots: the entry id of the one to use. Find it in Developer tools → Template with `{{ config_entry_id('notify.<an entity of that bot>') }}` (any entity of the bot works).
 
-Save; the add-on restarts and logs `Telegram: requests go to Parent A, Parent B`. The same in YAML (⋮ → Edit in YAML):
-
-```yaml
-parents:
-  - name: Parent A
-    telegram_id: 123456789
-  - name: Parent B
-    telegram_id: 987654321
-telegram_config_entry_id: ""
-```
+Save; the add-on reloads and logs `Telegram: requests go to Parent A, Parent B`.
 
 **7. Try it.** On the kid's card pick a request, set the hours, press **Send**. Every parent gets the message with the buttons ✅ full / ¾ / ½ / ¼ and ❌; the first answer counts, and all parents' messages then show who decided.
 
@@ -458,12 +406,12 @@ The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Waylan
 - **The agent reports the connect URL** from `[remote]` in `/etc/tk-agent.conf`: while RustDesk's direct access answers on the PC (`rustdesk_port`, default 21118, checked at every report), every desktop session gets `rustdesk://connect/<host>:<rustdesk_port>`; it switches back by itself when RustDesk is gone. Otherwise Wayland sessions get `rdp://<kid>@<host>:<rdp_port>`, X11 sessions `vnc://<host>:<vnc_base_port + display number>` (display `:1` is port 5901 with the default base 5900). `host` defaults to the PC's host name; set a host name or an IPv4 address (not IPv6) your PC can reach. Defaults: `rdp_port = 3389`, `vnc_base_port = 5900`.
 - **The PC must offer the service.** For Wayland (Plasma) `krdp` has to be set up in the kid's own Plasma session; for X11 a VNC server per display (display number + base port). RustDesk needs direct IP access on and a permanent password. The agent only reports the URL; the [setup script](#the-setup-script) with `--remote` sets up RustDesk, or x11vnc (X11) and krdp (Plasma).
 - **Your Linux desktop needs a handler for `rdp://` and `vnc://`**: KRDC or Remmina; for `rustdesk://` the RustDesk app (it asks for the password the first time and can remember it). The password is never part of the link.
-- **Why a redirect?** HA's markdown card drops `rdp://`, `vnc://` and `rustdesk://` links, so the card links to `<link_base_url>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in `link_base_url`.
+- **Why a redirect?** HA's markdown card drops `rdp://`, `vnc://` and `rustdesk://` links, so the card links to `<link address>/connect/<kid>/<host>` (default `http://homeassistant.local:8199/...`) and tk-budget answers with a 302 to the current connect URL. On the HA host the links use port 8199 (8099 is often taken by other add-ons). Inside the add-on the option `link_port` stays at 8099; to use another port on the HA host, change the host-side port in the add-on's Network settings and in **Remote links** on the page **Screen time settings**.
 - **Port 8199 has no authentication and is for the LAN only.** It serves nothing but redirects to `rdp://`, `vnc://` and `rustdesk://` URLs (everything else is a 404); the redirect itself does not log anybody in. If the port cannot be bound, the add-on logs an error ("remote links disabled") and runs on without links.
 
 ### Experimental features
 
-Some tools reach further into the kid's PC than the time budget does. They sit in the add-on option section **Experimental** (Configuration tab), each switch **off** by default. Off means the feature is not visible anywhere: no entities, no links, and tk-budget refuses the action. Switched on, it appears in its own card **"Experimental · <kid>"** on the parents' dashboard, right after the kid's card; the kid's own card and dashboard never show it.
+Some tools reach further into the kid's PC than the time budget does. They sit in the section **Experimental** of the tab **General** on the page **Screen time settings**, each switch **off** by default. Off means the feature is not visible anywhere: no entities, no links, and tk-budget refuses the action. Switched on, it appears in its own card **"Experimental · <kid>"** on the parents' dashboard, right after the kid's card; the kid's own card and dashboard never show it.
 
 | Switch | Key | What it does |
 |---|---|---|
@@ -567,7 +515,7 @@ After you change anything as a parent (limits, switches, the time-up action, the
 
 The kid gets their own Home Assistant user whose only control is the request. Home Assistant alone cannot restrict a user that far; [ha-rbac](https://github.com/FezVrasta/ha-rbac) ("Access Control", HACS) can. The kid card has no templates and only state conditions, because ha-rbac refuses templates for restricted users.
 
-1. In the tk-budget options set `kid_dashboard: true` and switch on **On dashboard** for the kid. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title "Screen time <kid-user>" or "Bildschirmzeit <kid-user>", underscores in the path become `-`) with only the kid's card.
+1. On the page **Screen time settings** switch on **Dashboard per kid** (tab **General**), and switch on **On dashboard** for the kid. tk-budget then also keeps the dashboard `/<kid-user>-tk-budget` (title "Screen time <kid-user>" or "Bildschirmzeit <kid-user>", underscores in the path become `-`) with only the kid's card.
 2. Install **Access Control** from HACS and follow its setup (it restarts Home Assistant).
 3. Create a Home Assistant user for the kid (**not** an administrator). Log in with it in the companion app on the kid's phone.
 4. In Access Control create a role "Kid" based on **Read only**.

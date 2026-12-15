@@ -1,6 +1,6 @@
 # Game lock with Pi-hole: put the kid's PC into a "block-games" group
 
-This guide shows one way to use the add-on option **Game lock** (`game_lock`) with Pi-hole v6. When a kid's play time or total time is used up, the kid's PC is added to a Pi-hole group that blocks game sites. When time is available again, it is removed from that group.
+This guide shows one way to use **Game lock** (page **Screen time settings**, the kid's tab) with Pi-hole v6. When a kid's play time or total time is used up, the kid's PC is added to a Pi-hole group that blocks game sites. When time is available again, it is removed from that group.
 
 - **What it covers:** every device whose DNS goes through Pi-hole, including browser games and games timekpr does not know. It works only as far as the block list reaches.
 - **What it does not cover:** devices that use another DNS server, DNS over HTTPS, or a VPN.
@@ -16,32 +16,19 @@ The add-on talks to Pi-hole's REST API itself (since 0.22.13): you set up Pi-hol
 
 The app password is enough to change a client's groups; `webserver.api.app_sudo` (changing Pi-hole's own settings) can stay off.
 
-## 2. Add-on options
+## 2. Settings in tk-budget
 
-Add-on **tk-budget** → **Configuration**:
+Page **Screen time settings** (HA sidebar):
 
-1. **Pi-hole address** (`pihole_url`): e.g. `http://192.168.1.2` or `http://pi.hole`, without `/admin`.
-2. **Pi-hole app password** (`pihole_password`): the app password from step 1.
-3. **Game lock** → **Add**, one entry per kid PC:
+1. Tab **General** → **Pi-hole**: the address, e.g. `http://<pihole-host>` or `http://pi.hole` without `/admin`, and the app password from step 1. Save.
+2. The kid's tab → **Game lock** → **Add**, one entry per kid PC, type **Pi-hole group**:
+   - **Pi-hole client**: the kid's PC as Pi-hole knows it: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. The field offers Pi-hole's clients. Case does not matter. If several entries match (e.g. cable and Wi-Fi), all of them get the group.
+   - **Pi-hole group**: `block-games`.
+   - **When**: leave it at **both ways**: with "only when locked" the PC would never be taken out of the group again, and the add-on warns about it.
 
-| Field | Value |
-|---|---|
-| `kid` | the kid's Linux user name |
-| `pihole_client` | the kid's PC as Pi-hole knows it: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. Case does not matter. If several entries match (e.g. cable and Wi-Fi), all of them get the group. |
-| `pihole_group` | `block-games` |
+The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay.
 
-Leave `entity`, `action` and `data` empty, and `when` at `both` (or empty): with `locked` the PC would never be taken out of the group again, and the add-on warns about it. The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay. The same in YAML (⋮ → Edit in YAML):
-
-```yaml
-pihole_url: http://<pihole-host>
-pihole_password: <pihole-app-password>
-game_lock:
-  - kid: <kid-user>
-    pihole_client: <kid-pc>
-    pihole_group: block-games
-```
-
-Save; the add-on restarts and applies the current state once. After that it changes Pi-hole only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
+Save; the add-on reloads and applies the current state once. After that it changes Pi-hole only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
 
 **Check it** in the add-on log: after the start, `game lock off for <kid-user>: Pi-hole <client> out of group block-games`. When it fails, the line says why and the add-on retries every 30 seconds; the same failure is logged only once:
 
@@ -51,7 +38,7 @@ Save; the add-on restarts and applies the current state once. After that it chan
 | `group '…' not in Pi-hole (known: …)` | Check the group's name in Pi-hole → Groups. |
 | `Pi-hole refused the password` | Use an app password (step 1). |
 | `Pi-hole refused the change of '…' (status …)` | Check that the app password is the current one and that the client entry still exists in Pi-hole. |
-| `Pi-hole not reachable at …` | Check the address; Pi-hole's own https certificate is accepted (`pihole_verify_tls` off). |
+| `Pi-hole not reachable at …` | Check the address; Pi-hole's own https certificate is accepted (**Check the TLS certificate** off). |
 
 Pi-hole caches answers for a short time, and so do the PC and the browser, so a block can take a minute to show.
 
@@ -213,19 +200,15 @@ data:
 
 `client` is the kid's PC exactly as Pi-hole lists it under **Clients** (IP address, MAC address or host name, as you added it there), not the name a card or your router shows. The client should now show the group `block-games` in Pi-hole. Run it again with `enable: false` to remove it.
 
-### Add-on option
+### Game lock entry
 
-Add-on **tk-budget** → **Configuration** → **Game lock**, one entry per kid PC (⋮ → Edit in YAML):
+Page **Screen time settings** → the kid's tab → **Game lock** → **Add**, one entry per kid PC, type **Call an action**:
 
-```yaml
-game_lock:
-  - kid: <kid-user>
-    action: script.pihole_clients_set_group
-    data: '{"client": "<kid-pc>", "group": "block-games", "enable": "$locked"}'
-```
+- **Action**: `script.pihole_clients_set_group`
+- **Data**: `{"client": "<kid-pc>", "group": "block-games", "enable": "$locked"}`
 
 **Mind the direction.** The group *blocks* games, so it must be assigned when time is up. That is `"enable": "$locked"`: the add-on sends `true` when time is up and `false` when time is back. A firewall rule that *allows* games is the other way round. As a switch entity, it simply goes off when time is up; nothing to add.
 
-Save; the add-on restarts and applies the current state once. After that it calls the script only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
+Save; the add-on reloads and applies the current state once. After that it calls the script only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
 
 Pi-hole caches answers for a short time, and so do the PC and the browser, so a block can take a minute to show.
