@@ -1,0 +1,17 @@
+# ha-timekprnext: no transaction may remove the parental controls or what they need, also when a kid
+# may manage packages. Installed by setup-kid-pc.sh --packages. To remove one of these packages on
+# purpose, an administrator deletes this file first: sudo rm /etc/pacman.d/hooks/00-tk-protect.hook
+[Trigger]
+Operation = Remove
+Type = Package
+Target = timekpr-next
+Target = tk-agent
+Target = python-paho-mqtt
+Target = polkit
+Target = sudo
+
+[Action]
+Description = Protecting the parental controls (ha-timekprnext)...
+When = PreTransaction
+Exec = /bin/sh -c 'echo "ha-timekprnext: timekpr-next, tk-agent, python-paho-mqtt, polkit and sudo cannot be removed (an administrator deletes /etc/pacman.d/hooks/00-tk-protect.hook first)" >&2; exit 1'
+AbortOnFail

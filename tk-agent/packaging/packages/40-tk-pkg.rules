@@ -1,0 +1,18 @@
+// ha-timekprnext: kids in the group tk-pkg may install, remove and update packages from the
+// repositories with the CachyOS Package Installer, confirming with their own password. Parents add
+// and remove a kid from the group in Home Assistant (switch "Package management"); tk-agent does it.
+// Installed by setup-kid-pc.sh --packages. Not allowed: AUR builds (install-built), replacing
+// conflicting packages, ranking mirrors, and everything else.
+polkit.addRule(function(action, subject) {
+    if (!subject.isInGroup("tk-pkg") || !subject.local || !subject.active)
+        return polkit.Result.NOT_HANDLED;
+    var allowed = [
+        "org.cachyos.cachyos-pi.install",
+        "org.cachyos.cachyos-pi.remove",
+        "org.cachyos.cachyos-pi.upgrade",
+        "org.cachyos.cachyos-pi.mark-dependencies"
+    ];
+    if (allowed.indexOf(action.id) >= 0)
+        return polkit.Result.AUTH_SELF_KEEP;
+    return polkit.Result.NOT_HANDLED;
+});

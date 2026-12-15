@@ -1057,3 +1057,58 @@ def test_saved_names_that_are_gone_are_not_suggested(tmp_path):
     kids_file(tmp_path).write_text("old-kid kid-a\n")
     p = call(tmp_path, 'choose_kids; echo "kids=${KIDS[*]}"', stdin="\n")
     assert "kids=kid-a" in p.stdout and "[kid-a]" in p.stderr and "old-kid" not in p.stderr
+
+
+# --- package management (--packages) ---------------------------------------------------------------
+
+RULES = "root/etc/polkit-1/rules.d/40-tk-pkg.rules"
+HOOK = "root/etc/pacman.d/hooks/00-tk-protect.hook"
+
+
+def packages(tmp_path, code="set_up_packages", family="arch", **kw):
+    stub(tmp_path, "getent", "exit 2")          # group tk-pkg does not exist yet
+    stub(tmp_path, "groupadd")
+    return call(tmp_path, f'FAMILY={family}; SRC="{REPO}"; {code}; echo "done=$PACKAGES_DONE"', **kw)
+
+
+def test_packages_options(tmp_path):
+    p = call(tmp_path, 'parse_args --packages; echo "p=$PACKAGES"; PACKAGES=ask; parse_args --no-packages; echo "p=$PACKAGES"')
+    assert "p=yes" in p.stdout and "p=no" in p.stdout
+    h = run(tmp_path, "--help").stdout
+    assert "--packages" in h and "--no-packages" in h
+
+
+def test_packages_arch_installs_rule_hook_and_group(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages")
+    assert "done=1" in p.stdout, p.stdout + p.stderr
+    assert "groupadd -r tk-pkg" in calls(tmp_path)
+    rules = (tmp_path / RULES).read_text()
+    for action in ("install", "remove", "upgrade", "mark-dependencies"):
+        assert f'"org.cachyos.cachyos-pi.{action}"' in rules
+    for refused in ("install-built", "replace", "rate-mirrors"):
+        assert f'"org.cachyos.cachyos-pi.{refused}"' not in rules
+    assert 'isInGroup("tk-pkg")' in rules and "AUTH_SELF_KEEP" in rules
+    hook = (tmp_path / HOOK).read_text()
+    for target in ("timekpr-next", "tk-agent", "python-paho-mqtt", "polkit", "sudo"):
+        assert f"Target = {target}\n" in hook
+    assert "Operation = Remove" in hook and "AbortOnFail" in hook
+    assert oct((tmp_path / RULES).stat().st_mode & 0o777) == "0o644"
+
+
+def test_packages_existing_group_not_created_again(tmp_path):
+    stub(tmp_path, "getent", "echo tk-pkg:x:990:")
+    stub(tmp_path, "groupadd")
+    p = call(tmp_path, f'FAMILY=arch; SRC="{REPO}"; PACKAGES=yes; set_up_packages; echo "done=$PACKAGES_DONE"')
+    assert "done=1" in p.stdout and not [c for c in calls(tmp_path) if c.startswith("groupadd")]
+
+
+def test_packages_other_distributions_change_nothing(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="debian")
+    assert "done=0" in p.stdout and "Arch" in p.stdout
+    assert not (tmp_path / RULES).exists() and calls(tmp_path) == []
+
+
+def test_packages_off_with_yes_and_asked_default_no(tmp_path):
+    packages(tmp_path, "YES=1; set_up_packages")
+    packages(tmp_path, "set_up_packages", stdin="\n")
+    assert not (tmp_path / RULES).exists() and calls(tmp_path) == []
