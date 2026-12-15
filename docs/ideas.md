@@ -43,3 +43,17 @@ Not designed, not planned. Each idea goes through brainstorming → spec → pla
   - At least: no title in the attributes history, and `force_update` off, so only changes are written (already the case).
 
 **Start by checking** whether `recorder.purge_entities` with `keep_days: 0` is enough, and how often it would have to run.
+
+## Booting another system as a way around the controls
+
+**Why.** A kid who can boot another operating system (a second installation, a live USB stick, a GRUB menu entry or GRUB's command line) gets around timekpr entirely.
+
+**First step, no changes:**
+- **Where:** `setup-kid-pc.sh` (and the agent installation).
+- **What it checks:** whether a boot manager offers other systems or editing. With GRUB: a visible menu (`GRUB_TIMEOUT_STYLE`, `GRUB_TIMEOUT`), `GRUB_DISABLE_OS_PROBER`, no superuser password set. With systemd-boot: other entries, the editor (`editor` in `loader.conf`).
+- **What it does:** only says that such a configuration allows a way around, and how to close it. It changes nothing.
+- **Firmware/BIOS:** the boot order, the boot menu and a firmware password are the parents' job. The script can only point at that.
+
+**Later, if wanted:**
+- the agent reports the boot configuration's state to Home Assistant, e.g. as a diagnostic sensor;
+- `setup-kid-pc.sh` offers to hide the menu or set a GRUB password, only after asking and with a backup of the files.
