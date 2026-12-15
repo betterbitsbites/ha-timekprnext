@@ -1302,7 +1302,7 @@ class BudgetService:
             "today_s": today_s,
             "phone_today_s": phone_s,
             "limits": {lim.key: {"on": lim.active, "allowance_s": lim.allowance_s,
-                                 "remaining_s": lim.remaining_s, "pct": lim.pct}
+                                 "remaining_s": lim.remaining_s, "pct": lim.pct, "adjust_s": lim.adjust_s}
                        for lim in (week_lim, day_lim, comb_lim, play_week_lim, play_day_lim)},
             "play_limited": play_limited,
             "play_week_limited": play_week_switch,

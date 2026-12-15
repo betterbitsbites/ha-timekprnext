@@ -2,6 +2,15 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.15 (add-on; tk-agent only the version)
+
+**The bars show this week's adjustment.** Next to the minutes left, a bracket says what this week's (or today's) allowance differs from the saved limit, e.g. `Week · min left 810 (+30)` after two "+15" this week. It covers ±15, grants and learning time; without a bracket the saved limit applies unchanged. So the cards show at a glance what is only for this week, and the settings "min / week" what applies from next week on.
+
+- The percent sensors ("Week left", "Today left", ...) have two new attributes: `adjust_min` and `remaining_text`.
+- The add-on's own dashboard updates by itself. Cards you copied from `docs/cards/` show the bracket after replacing `state_content: remaining_min` with `remaining_text` in the bars.
+
+Only the add-on changes; updating the agents is optional.
+
 ## 0.22.14 (add-on; tk-agent only the version)
 
 Game lock with Pi-hole, after the first real use:

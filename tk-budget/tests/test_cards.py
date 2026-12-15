@@ -523,3 +523,10 @@ def test_parents_cards_show_the_agent_version(style, lang):
 def test_kid_card_shows_no_agent_version():
     ids, c = build("kid", "en", False)
     assert ids["agents"] not in json.dumps(c)
+
+
+def test_bars_show_the_adjustment_after_the_minutes_left():
+    for style in ("builtin", "mushroom", "kid"):
+        c = cards.card("kid-a", cards.default_ids("kid-a").get, style, "en")
+        tiles = [x for x in json.dumps(c).split('"state_content": ')[1:] if x.startswith('"remaining')]
+        assert tiles and all(x.startswith('"remaining_text"') for x in tiles), style

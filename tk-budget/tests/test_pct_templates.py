@@ -29,9 +29,14 @@ def test_pct_attribute_templates_render():
                 "tk_kid-a_combined_left_pct": "combined", "tk_kid-a_play_week_left_pct": "play_week",
                 "tk_kid-a_play_today_left_pct": "play_day"}[uid]
 
-        def render(on):
-            lim = {"on": on, "remaining_s": 600, "allowance_s": 3600, "pct": 17}
+        def render(on, adjust_s=0):
+            lim = {"on": on, "remaining_s": 600, "allowance_s": 3600, "pct": 17, "adjust_s": adjust_s}
             return json.loads(env.from_string(tpl).render(value_json={"limits": {name: lim}}))
 
-        assert render(True) == {"remaining_min": 10, "limit_min": 60}
-        assert render(False) == {"remaining_min": None, "limit_min": None}
+        assert render(True) == {"remaining_min": 10, "limit_min": 60, "adjust_min": 0, "remaining_text": "10"}
+        assert render(True, 1800)["remaining_text"] == "10 (+30)"
+        assert render(True, -900)["remaining_text"] == "10 (−15)"
+        assert render(False) == {"remaining_min": None, "limit_min": None, "adjust_min": None, "remaining_text": None}
+        # add-ons before 0.22.15 sent no adjust_s
+        old = {"on": True, "remaining_s": 600, "allowance_s": 3600, "pct": 17}
+        assert json.loads(env.from_string(tpl).render(value_json={"limits": {name: old}}))["remaining_text"] == "10"

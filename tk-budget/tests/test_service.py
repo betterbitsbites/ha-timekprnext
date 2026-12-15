@@ -1568,3 +1568,11 @@ def test_daily_limit_off_frees_a_daily_only_kid(env):
     set_daily(bus, None, on="OFF")
     r = remaining(bus)
     assert r.limited is False and r.rev > rev
+
+
+def test_limits_carry_this_weeks_adjustment(env):
+    bus, *_ = env
+    bus.publish(topics.cmd(KID), Cmd(op="adjust_total", minutes=15).to_json())
+    bus.publish(topics.cmd(KID), Cmd(op="adjust_total", minutes=15).to_json())
+    limits = json.loads(bus.retained[discovery.state_topic(KID)])["limits"]
+    assert limits["week"]["adjust_s"] == 1800 and limits["week"]["allowance_s"] == 36000 + 1800

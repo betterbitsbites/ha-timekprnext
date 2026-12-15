@@ -71,13 +71,14 @@ def test_ledger_restore_week_total_only():
 
 def test_limit_with_adjustment():
     lim = limit("day", True, 120, 900, 3000)
-    assert lim == Limit("day", True, 8100, 5100)
+    assert lim == Limit("day", True, 8100, 5100, adjust_s=900)
     assert lim.pct == 63
 
 
 def test_limit_clamped_at_zero():
     lim = limit("week", True, 10, -100000, 0)
     assert lim.allowance_s == 0
+    assert lim.adjust_s == -600  # what this week's allowance differs from the saved limit
     assert lim.remaining_s == 0
     assert lim.pct == 0
 

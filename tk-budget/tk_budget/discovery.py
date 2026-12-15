@@ -156,11 +156,7 @@ def combined_entities(kid: str) -> list[tuple[str, dict]]:
     p.update(state_topic=st, unit_of_measurement="%", icon="mdi:percent",
              value_template="{{ value_json.limits.combined.pct if value_json.limits.combined.on else None }}",
              json_attributes_topic=st,
-             json_attributes_template=(
-                 "{% set l = value_json.limits.combined %}"
-                 "{{ ({'remaining_min': (l.remaining_s / 60) | round(0) | int,"
-                 " 'limit_min': (l.allowance_s / 60) | round(0) | int} if l.on"
-                 " else {'remaining_min': none, 'limit_min': none}) | tojson }}"))
+             json_attributes_template=_pct_attributes("combined"))
     out.append((_topic("sensor", kid, "combined_left_pct"), p))
 
     p = _base(kid, "sensor", "phone_today", "Phone time today")
@@ -258,6 +254,19 @@ def screenshot_topics(kid: str) -> list[str]:
             _topic("image", kid, "screenshot_image"), _topic("sensor", kid, "screenshot_status")]
 
 
+def _pct_attributes(key: str) -> str:
+    """Attributes of a percent sensor: minutes left and the limit, and remaining_text for the cards'
+    bars, e.g. "810 (+30)": the minutes left and what this week's/day's allowance differs from the
+    saved limit (+15/−15, grants, learning). Add-ons before 0.22.15 sent no adjust_s."""
+    return (f"{{% set l = value_json.limits.{key} %}}"
+            "{% set r = (l.remaining_s / 60) | round(0) | int %}"
+            "{% set a = ((l.adjust_s | default(0)) / 60) | round(0) | int %}"
+            "{{ ({'remaining_min': r, 'limit_min': (l.allowance_s / 60) | round(0) | int, 'adjust_min': a,"
+            " 'remaining_text': r ~ (' (+' ~ a ~ ')' if a > 0 else ' (−' ~ (0 - a) ~ ')' if a < 0 else '')}"
+            " if l.on else {'remaining_min': none, 'limit_min': none, 'adjust_min': none,"
+            " 'remaining_text': none}) | tojson }}")
+
+
 def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     st = state_topic(kid)
     out: list[tuple[str, dict]] = []
@@ -346,11 +355,7 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         p.update(state_topic=st, unit_of_measurement="%", icon="mdi:percent",
                  value_template=f"{{{{ value_json.limits.{key}.pct if value_json.limits.{key}.on else None }}}}",
                  json_attributes_topic=st,
-                 json_attributes_template=(
-                     f"{{% set l = value_json.limits.{key} %}}"
-                     "{{ ({'remaining_min': (l.remaining_s / 60) | round(0) | int,"
-                     " 'limit_min': (l.allowance_s / 60) | round(0) | int} if l.on"
-                     " else {'remaining_min': none, 'limit_min': none}) | tojson }}"))
+                 json_attributes_template=_pct_attributes(key))
         out.append((_topic("sensor", kid, obj), p))
 
     p = _base(kid, "sensor", "sessions", "Sessions")
@@ -455,11 +460,7 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         p.update(state_topic=st, unit_of_measurement="%", icon="mdi:percent",
                  value_template=f"{{{{ value_json.limits.{key}.pct if value_json.limits.{key}.on else None }}}}",
                  json_attributes_topic=st,
-                 json_attributes_template=(
-                     f"{{% set l = value_json.limits.{key} %}}"
-                     "{{ ({'remaining_min': (l.remaining_s / 60) | round(0) | int,"
-                     " 'limit_min': (l.allowance_s / 60) | round(0) | int} if l.on"
-                     " else {'remaining_min': none, 'limit_min': none}) | tojson }}"))
+                 json_attributes_template=_pct_attributes(key))
         out.append((_topic("sensor", kid, obj), p))
 
     for obj, name, minutes in (("play_plus_15", "Play +15 min", 15), ("play_minus_15", "Play −15 min", -15)):

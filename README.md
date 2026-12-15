@@ -218,7 +218,9 @@ Each limit is a number plus a switch; a limit applies only while its switch is o
 | Daily (all PCs) | Daily total limit | Daily limit active |
 | Daily, PC + phone (Family Link kids only) | Daily combined limit | Combined limit active |
 
-Per limit there is a sensor "Remaining this week / today / combined" (minutes) and a percent sensor "Week left / Today left / Combined left" (state: percent of that limit left, unknown while the limit is off; attributes `remaining_min` and `limit_min`). The +15 / −15 min buttons add to this week's and today's allowance only; they do not change the saved limits.
+Per limit there is a sensor "Remaining this week / today / combined" (minutes) and a percent sensor "Week left / Today left / Combined left" (state: percent of that limit left, unknown while the limit is off; attributes `remaining_min`, `limit_min`, `adjust_min` and `remaining_text`). The +15 / −15 min buttons add to this week's and today's allowance only; they do not change the saved limits.
+
+The bars in the cards show the minutes left and, in brackets, what this week's (or today's) allowance differs from the saved limit, e.g. `810 (+30)` after two "+15" this week. That covers ±15, grants and learning time. Without a bracket, the saved limit applies unchanged. The saved limits themselves are the settings "min / week" and "min / day"; next week starts again from them.
 
 The switch "Weekly limit off this week" lifts the weekly limit until the end of the current week (Sunday 24:00); from Monday on it binds again by itself, and the switch shows off. "Weekly limit active" stays on meanwhile, and the daily and combined limits still bind. The percent sensor "Week left" is unknown while the pause lasts. The switch "Weekly play limit off this week" does the same for the weekly play limit (the daily play limit and the total still bind).
 

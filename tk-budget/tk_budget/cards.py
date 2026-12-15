@@ -239,7 +239,7 @@ def _tiles(e: _Ids, t: dict) -> dict:
     return {"type": "grid", "columns": 2, "square": False, "cards": [
         {"type": "conditional", "conditions": [cond],
          "card": {"type": "tile", "entity": e(obj), "name": f"{name} · {t['min_left']}", "icon": icon,
-                  "state_content": "remaining_min", "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
+                  "state_content": "remaining_text", "features": [{"type": "bar-gauge", "min": 0, "max": 100}]}}
         for obj, name, icon, cond in rows]}
 
 
