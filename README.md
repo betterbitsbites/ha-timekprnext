@@ -168,6 +168,7 @@ Leave allowed hours unrestricted unless you mean it. For play limits also set th
 | `--minecraft`, `--no-minecraft`, `--games`, `--no-games` | ignored: which games count is set in Home Assistant ([Which games count as play](#which-games-count-as-play)) |
 | `--remote` / `--no-remote` | prepare remote access for the experimental remote links (asks: RustDesk, or VNC for X11 and krdp for Plasma), or do not ask; off by default |
 | `--rustdesk` | remote access with RustDesk (X11 and Wayland, no one needed at the PC; implies `--remote`) |
+| `--packages` / `--no-packages` | let parents allow a kid to manage packages with the CachyOS Package Installer (experimental, Arch-based distributions; see [Package management](#package-management)), or do not ask; off by default |
 | `--broker HOST`, `--port N`, `--user NAME` | MQTT connection (defaults `homeassistant.local`, `1883`, `tk-agent`, or the values already in `/etc/tk-agent.conf`) |
 | `--yes` | no questions, every default taken; needs `--kid` |
 | `--ref TAG` | install tk-agent from this tag or branch instead of the latest release |
@@ -472,6 +473,7 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
 | Active window | `window_title` | Sensor "Active window": title and program of the window the kid has in front, see [Active window](#active-window). Needs tk-agent 0.22.12 on the PC. |
 | Message to the kid | `messages` | Field "Message" and button "Send message": the text pops up on the kid's desktop, see [Message to the kid](#message-to-the-kid). Needs tk-agent 0.22.16 on the PC. |
+| Package management | `package_manager` | Switch "Package management" with a duration: the kid may install, remove and update programs with the CachyOS Package Installer, see [Package management](#package-management). Needs `setup-kid-pc.sh --packages` and tk-agent 0.22.17 on the PC. |
 | Update agents remotely | `remote_update` | Button "Update agents" in the card "Kids" on the parents' dashboard, see [Remote agent update](#remote-agent-update). Needs tk-agent 0.22.6 on the PC. |
 
 The buttons and the screenshot belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
@@ -518,6 +520,30 @@ Type a short text into **Message** on the card "Experimental · <kid>" (at most 
 - **Not sent later:** a kid who is not logged in does not get the message when they log in.
 
 The agent runs `notify-send` as the kid in the kid's session, like the screenshot notification; `install.sh` installs it.
+
+#### Package management
+
+Lets a kid install, remove and update programs for a while, e.g. one afternoon with a parent around, without making them an administrator. So far for **Arch-based distributions with the CachyOS Package Installer**; more tools, distributions and desktops will follow.
+
+1. **On the PC, once:** run `sudo bash setup-kid-pc.sh --packages`. It creates the group `tk-pkg` and installs two files:
+   - **a polkit rule** (`/etc/polkit-1/rules.d/40-tk-pkg.rules`): members of `tk-pkg` may install, remove and update packages from the repositories with the CachyOS Package Installer, confirming with their own password, at the PC only;
+   - **a pacman hook** (`/etc/pacman.d/hooks/00-tk-protect.hook`): no transaction may remove `timekpr-next`, `tk-agent`, `python-paho-mqtt`, `polkit` or `sudo`.
+2. **In Home Assistant:** switch on **Package management** (`package_manager`) under Experimental. The card "Experimental · <kid>" then has a switch **Package management**, a **Duration** (1 h, 2 h, 4 h, until midnight, unlimited) and a status line (`allowed until 18:00`, `off`, `pc2: not set up`).
+
+**How it works:**
+- **Switching on** adds the kid to `tk-pkg` on every PC within about a minute; at the end the kid is taken out again.
+- **The end is enforced on the PC itself,** also without Home Assistant. After a restart, the agent takes the kid out until it has heard from the add-on.
+- **Changing the duration while it is on** restarts it from now.
+
+**What stays forbidden:**
+- the AUR, because building runs any code as root;
+- replacing conflicting packages and ranking the mirrors;
+- the package manager on the command line (no sudo);
+- removing the parental controls.
+
+Anyone who may install packages can still change a lot on the PC. Only switch it on when you trust the kid with it.
+
+**To remove timekpr on purpose,** an administrator first deletes the hook: `sudo rm /etc/pacman.d/hooks/00-tk-protect.hook`.
 
 #### Remote agent update
 

@@ -42,6 +42,30 @@ cards:
     name: Active window
     icon: mdi:application-outline
     secondary_info: state
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:mushroom-template-card
+        entity: switch.tk_kid_a_packages
+        primary: Package management
+        secondary: "{{ 'on' if is_state('switch.tk_kid_a_packages', 'on') else 'off' }}"
+        icon: mdi:package-variant
+        icon_color: "{{ 'amber' if is_state('switch.tk_kid_a_packages', 'on') else 'grey' }}"
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        fill_container: true
+      - type: custom:mushroom-select-card
+        entity: select.tk_kid_a_packages_duration
+        name: Duration
+        fill_container: true
+  - type: custom:mushroom-entity-card
+    entity: sensor.tk_kid_a_packages_status
+    name: Package management
+    icon: mdi:package-variant-closed
+    secondary_info: state
   - type: entities
     show_header_toggle: false
     entities:

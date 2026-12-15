@@ -72,7 +72,8 @@ def load_options(path: str) -> dict:
 
 EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screenshot": False,
                          "screenshot_notify_kid": True, "remote_update": False,
-                         "window_title": False, "messages": False}
+                         "window_title": False, "messages": False,
+                         "package_manager": False}
 
 
 def _load_experimental(raw: object) -> dict[str, bool]:

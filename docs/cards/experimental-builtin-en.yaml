@@ -41,6 +41,15 @@ cards:
   - type: entities
     show_header_toggle: false
     entities:
+      - entity: switch.tk_kid_a_packages
+        name: Package management
+      - entity: select.tk_kid_a_packages_duration
+        name: Duration
+      - entity: sensor.tk_kid_a_packages_status
+        name: Package management
+  - type: entities
+    show_header_toggle: false
+    entities:
       - entity: text.tk_kid_a_message
         name: Message
       - entity: sensor.tk_kid_a_message_status

@@ -249,6 +249,46 @@ def message_topics(kid: str) -> list[str]:
     return [t for t, _ in message_entities(kid)]
 
 
+PACKAGE_DURATIONS = ("1h", "2h", "4h", "midnight", "unlimited")
+PACKAGE_DURATION_DEFAULT = "2h"
+PACKAGE_DURATION_LABELS = {
+    "en": {"1h": "1 h", "2h": "2 h", "4h": "4 h", "midnight": "until midnight", "unlimited": "unlimited"},
+    "de": {"1h": "1 h", "2h": "2 h", "4h": "4 h", "midnight": "bis Mitternacht", "unlimited": "unbegrenzt"},
+}
+
+
+def package_duration(label: str) -> str | None:
+    """The duration key for a select label in any language (or the key itself), else None."""
+    if label in PACKAGE_DURATIONS:
+        return label
+    return next((k for labels in PACKAGE_DURATION_LABELS.values() for k, v in labels.items() if v == label), None)
+
+
+def package_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
+    """Switch, duration and status for the kid's package management, on the parents' device
+    (option experimental.package_manager)."""
+    st = state_topic(kid)
+    labels = PACKAGE_DURATION_LABELS.get(lang, PACKAGE_DURATION_LABELS["en"])
+    out = []
+    p = _base(kid, "switch", "packages", "Package management", _parents_device(kid))
+    p.update(state_topic=st, command_topic=set_topic(kid, "packages"), value_template="{{ value_json.packages }}",
+             payload_on="ON", payload_off="OFF", state_on="ON", state_off="OFF", icon="mdi:package-variant")
+    out.append((_topic("switch", kid, "packages"), p))
+    p = _base(kid, "select", "packages_duration", "Package management duration", _parents_device(kid))
+    p.update(state_topic=st, command_topic=set_topic(kid, "packages_duration"),
+             value_template="{{ value_json.packages_duration }}", options=[labels[k] for k in PACKAGE_DURATIONS],
+             icon="mdi:timer-outline")
+    out.append((_topic("select", kid, "packages_duration"), p))
+    p = _base(kid, "sensor", "packages_status", "Package management status", _parents_device(kid))
+    p.update(state_topic=st, value_template="{{ value_json.packages_status }}", icon="mdi:package-variant-closed")
+    out.append((_topic("sensor", kid, "packages_status"), p))
+    return out
+
+
+def package_topics(kid: str) -> list[str]:
+    return [t for t, _ in package_entities(kid)]
+
+
 def session_topics(kid: str) -> list[str]:
     return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 

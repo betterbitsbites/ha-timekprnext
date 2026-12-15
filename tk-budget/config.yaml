@@ -1,5 +1,5 @@
 name: tk-budget
-version: "0.22.16"
+version: "0.22.17"
 slug: tk_budget
 description: Shared weekly screen-time budget for Timekpr-nExT clients
 url: https://github.com/betterbitsbites/ha-timekprnext
@@ -61,6 +61,7 @@ options:
     remote_update: false
     window_title: false
     messages: false
+    package_manager: false
   db_path: /data/tk-budget.db
   link_port: 8099
 schema:
@@ -126,6 +127,7 @@ schema:
     remote_update: bool
     window_title: bool
     messages: bool
+    package_manager: bool
   db_path: str
   # Port the redirect server listens on inside the add-on. Leave it at 8099; to use another port on
   # the host, change the host-side port in the add-on's Network settings instead.

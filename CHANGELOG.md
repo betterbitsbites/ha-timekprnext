@@ -2,6 +2,20 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.17 (add-on, tk-agent and setup-kid-pc.sh)
+
+**Package management for a kid (experimental).** New switch **Package management** (`package_manager`, off by default) in the add-on option section Experimental. The card "Experimental · <kid>" gets a switch **Package management**, a **Duration** (1 h, 2 h, 4 h, until midnight, unlimited) and a status line.
+
+While on, the kid may install, remove and update programs from the repositories with the **CachyOS Package Installer**, confirming with their own password.
+
+- **Not allowed:** the AUR, the command line, removing timekpr or tk-agent.
+- **The end is enforced on the PC itself,** also without Home Assistant.
+- So far for Arch-based distributions; other tools and distributions will follow. See [Package management](README.md#package-management).
+
+**Setup:**
+- **Once per PC:** `sudo bash setup-kid-pc.sh --packages`. It installs a polkit rule for the new group `tk-pkg` and a pacman hook that keeps any transaction from removing `timekpr-next`, `tk-agent`, `python-paho-mqtt`, `polkit` and `sudo`.
+- **Then:** update the agents to 0.22.17. Without the switch and without `--packages`, nothing changes.
+
 ## 0.22.16 (add-on and tk-agent)
 
 **Message to the kid (experimental).** New switch **Message to the kid** (`messages`, off by default) in the add-on option section Experimental. The card "Experimental · <kid>" gets a field **Message**, a button **Send message** and a status line. The text pops up as a critical desktop notification "Message from your parents" on every PC where the kid is logged in with a desktop.

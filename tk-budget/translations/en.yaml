@@ -72,6 +72,9 @@ configuration:
       messages:
         name: Message to the kid
         description: 'Field "Message" and button "Send message" on the parents'' device: the text pops up as a critical desktop notification on every PC where the kid is logged in. It usually stays until clicked away, but nothing reports whether it was seen; it does not show without a notification service, in gamescope or with "Do not disturb". Needs tk-agent 0.22.16 or later.'
+      package_manager:
+        name: Package management
+        description: 'Switch "Package management" with a duration on the parents'' device: while on, the kid may install, remove and update programs from the repositories with the CachyOS Package Installer (with their own password). No AUR, no command line; timekpr and tk-agent cannot be removed. Needs setup-kid-pc.sh --packages (Arch-based distributions) and tk-agent 0.22.17 or later.'
   broker_host:
     name: MQTT broker host
     description: Leave empty to use the Mosquitto add-on.

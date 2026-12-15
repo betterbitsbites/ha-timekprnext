@@ -37,6 +37,7 @@ T = {
         "settings": "Settings", "modes": {"on": "on", "off this week": "off this week", "off": "off"},
         "group_pc": "PC time", "group_play": "Playtime", "group_unlock": "Day unlock", "group_sessions": "Sessions",
         "exp_title": "Experimental · {kid}", "no_link": "No remote link right now",
+        "packages": "Package management", "packages_duration": "Duration", "packages_status": "Package management",
         "message": "Message", "send_message": "Send message", "message_status": "Message",
         "window": "Active window", "take_shot": "Take screenshot", "shot_pc": "Screenshot of", "shot_status": "Screenshot",
         "weekly_limit": "Weekly limit", "min_week": "min / week", "min_day": "min / day",
@@ -75,6 +76,7 @@ T = {
         "settings": "Einstellungen", "modes": {"on": "an", "off this week": "diese Woche aus", "off": "aus"},
         "group_pc": "PC-Zeit", "group_play": "Playtime", "group_unlock": "Tagesfreigabe", "group_sessions": "Sitzungen",
         "exp_title": "Experimentell · {kid}", "no_link": "Gerade kein Aufschalt-Link",
+        "packages": "Paketverwaltung", "packages_duration": "Dauer", "packages_status": "Paketverwaltung",
         "message": "Nachricht", "send_message": "Nachricht senden", "message_status": "Nachricht",
         "window": "Aktives Fenster", "take_shot": "Bildschirmfoto machen", "shot_pc": "Bildschirmfoto von", "shot_status": "Bildschirmfoto",
         "weekly_limit": "Wochenlimit", "min_week": "min / Woche", "min_day": "min / Tag",
@@ -108,7 +110,7 @@ def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
     from . import discovery
     payloads = (discovery.entities(kid) + discovery.session_entities(kid) + discovery.screenshot_entities(kid, [])
                 + [discovery.dashboard_entity(kid), discovery.agents_entity(kid), discovery.window_entity(kid)]
-                + discovery.message_entities(kid)
+                + discovery.message_entities(kid) + discovery.package_entities(kid)
                 + (discovery.combined_entities(kid) if phone else []))
     prefix = f"tk_{kid}_"
     return {p["unique_id"].removeprefix(prefix): p["default_entity_id"] for _, p in payloads}
@@ -178,6 +180,20 @@ def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Map
         else:
             parts.append({"type": "custom:mushroom-entity-card", "entity": win, "name": t["window"],
                           "icon": "mdi:application-outline", "secondary_info": "state"})
+    pkg_objs = ("packages", "packages_duration", "packages_status")
+    if features.get("package_manager") and all(e.has(o) for o in pkg_objs):
+        sw, dur, status = (e(o) for o in pkg_objs)
+        if style == "builtin":
+            parts.append({"type": "entities", "show_header_toggle": False, "entities": [
+                {"entity": sw, "name": t["packages"]}, {"entity": dur, "name": t["packages_duration"]},
+                {"entity": status, "name": t["packages_status"]}]})
+        else:
+            parts.append({"type": "grid", "columns": 2, "square": False, "cards": [
+                {**_switch(sw, t["packages"], "mdi:package-variant", t), "fill_container": True},
+                {"type": "custom:mushroom-select-card", "entity": dur, "name": t["packages_duration"],
+                 "fill_container": True}]})
+            parts.append({"type": "custom:mushroom-entity-card", "entity": status, "name": t["packages_status"],
+                          "icon": "mdi:package-variant-closed", "secondary_info": "state"})
     msg_objs = ("message", "send_message", "message_status")
     if features.get("messages") and all(e.has(o) for o in msg_objs):
         text, btn, status = (e(o) for o in msg_objs)

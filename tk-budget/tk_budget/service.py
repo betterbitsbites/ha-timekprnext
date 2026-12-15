@@ -52,6 +52,13 @@ MSG_TEXTS = {
            "no_session": "nicht angemeldet · {time}", "empty": "leere Nachricht"},
 }
 
+PKG_TEXTS = {
+    "en": {"off": "off", "until": "allowed until {time}", "no_end": "allowed, no end",
+           "missing": "{host}: not set up", "old": "{host}: agent before 0.22.17"},
+    "de": {"off": "aus", "until": "erlaubt bis {time}", "no_end": "erlaubt, ohne Ende",
+           "missing": "{host}: nicht eingerichtet", "old": "{host}: Agent vor 0.22.17"},
+}
+
 SHOT_TEXTS = {
     "en": {"notify": "A parent took a screenshot of your screen.", "waiting": "waiting for {host} …",
            "wait": "{host}: please wait", "no_host": "no PC known yet", "done": "{host} · {time}",
@@ -247,6 +254,12 @@ class BudgetService:
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         else:  # switched off (or never on): HA removes the sensor
             self._bus.publish(discovery.window_topic(kid), "", retain=True)
+        if self._packages_feature():
+            for topic, payload in discovery.package_entities(kid, self._lang):
+                self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        else:  # switched off (or never on): HA removes the entities
+            for topic in discovery.package_topics(kid):
+                self._bus.publish(topic, "", retain=True)
         if self._messages_on():
             for topic, payload in discovery.message_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -293,6 +306,7 @@ class BudgetService:
         self._expire(now)
         self._close_undo(now.date())
         for kid in self._kids:
+            self._expire_packages(kid, now)
             self._settle(kid, now.date())
             live = sorted(h for h, k in self._at_pc if k == kid and h not in self._offline)
             if live:  # still at the PC after midnight: no new login report comes
@@ -853,6 +867,10 @@ class BudgetService:
             self._on_bonus_set(kid, key, payload)
             self._publish(kid, force=False)
             return
+        if key in ("packages", "packages_duration"):
+            if self._packages_feature():
+                self._on_packages_set(kid, key, payload)
+            return
         if key in ("message", "message_send"):
             if self._messages_on():
                 if key == "message":
@@ -984,6 +1002,71 @@ class BudgetService:
 
     def _window_on(self) -> bool:
         return bool(self._features.get("window_title"))
+
+    # --- package management (option experimental.package_manager) -------------------------------------
+
+    def _packages_feature(self) -> bool:
+        return bool(self._features.get("package_manager"))
+
+    def _packages(self, kid: str) -> tuple[bool, int]:
+        """(switch on, end in epoch seconds or 0 = no end) as stored; off while the option is off."""
+        if not self._packages_feature() or self._store.get_setting(kid, "packages") != "ON":
+            return False, 0
+        return True, self._int_setting(kid, "packages_until", 0)
+
+    def _package_duration(self, kid: str) -> str:
+        d = self._store.get_setting(kid, "packages_duration")
+        return d if d in discovery.PACKAGE_DURATIONS else discovery.PACKAGE_DURATION_DEFAULT
+
+    def _package_end(self, kid: str) -> int:
+        now, d = self._clock.now(), self._package_duration(kid)
+        if d == "unlimited":
+            return 0
+        if d == "midnight":
+            end = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+        else:
+            end = now + timedelta(hours=int(d.removesuffix("h")))
+        return int(end.timestamp())
+
+    def _on_packages_set(self, kid: str, key: str, payload: str) -> None:
+        if key == "packages":
+            if payload not in ("ON", "OFF"):
+                log.warning("ignoring packages %r", payload)
+                return
+            if payload == "ON":
+                self._store.set_setting(kid, "packages_until", str(self._package_end(kid)))
+            self._store.set_setting(kid, "packages", payload)
+        else:
+            d = discovery.package_duration(payload)
+            if d is None:
+                log.warning("ignoring packages_duration %r", payload)
+                return
+            self._store.set_setting(kid, "packages_duration", d)
+            if self._packages(kid)[0]:  # a new duration while on: from now
+                self._store.set_setting(kid, "packages_until", str(self._package_end(kid)))
+        log.info("package management for %s: %s until %s", kid, *self._packages(kid))
+        self._publish_settings(kid)
+        self._publish(kid, force=False)
+
+    def _expire_packages(self, kid: str, now: datetime) -> None:
+        on, until = self._packages(kid)
+        if on and until and now.timestamp() >= until:
+            self._store.set_setting(kid, "packages", "OFF")
+            log.info("package management for %s ended", kid)
+            self._publish_settings(kid)
+
+    def _packages_status(self, kid: str) -> str:
+        texts = PKG_TEXTS.get(self._lang, PKG_TEXTS["en"])
+        on, until = self._packages(kid)
+        parts = [texts["off"] if not on else texts["no_end"] if not until
+                 else texts["until"].format(time=f"{datetime.fromtimestamp(until):%H:%M}")]
+        for host in self._hosts_of(kid):
+            s = self._sessions[(host, kid)]
+            if s.packages == "missing":
+                parts.append(texts["missing"].format(host=host))
+            elif s.packages == "" and on:
+                parts.append(texts["old"].format(host=host))
+        return " · ".join(parts)
 
     # --- message to the kid (option experimental.messages) --------------------------------------------
 
@@ -1198,7 +1281,8 @@ class BudgetService:
         on = self._play_on(kid)
         wanted = ";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
         s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid), play_activities=wanted,
-                     play_known=";".join(self._play_known(kid)), window_title=self._window_on())
+                     play_known=";".join(self._play_known(kid)), window_title=self._window_on(),
+                     packages=self._packages(kid)[0], packages_until=self._packages(kid)[1])
         self._bus.publish(topics.settings(kid), s.to_json(), retain=True)
 
     def _play_week_s(self, kid: str, week: str, today) -> int:
@@ -1368,6 +1452,9 @@ class BudgetService:
             "direct_reason": self._store.get_setting(kid, "direct_reason", "") or "",
             "message": self._store.get_setting(kid, "message", "") or "",
             "message_status": self._msg_status.get(kid, ""),
+            "packages": "ON" if self._packages(kid)[0] else "OFF",
+            "packages_duration": discovery.PACKAGE_DURATION_LABELS[self._lang][self._package_duration(kid)],
+            "packages_status": self._packages_status(kid),
         }, sort_keys=True)
         if not force and self._last.get(kid) == (rem_json, state_json):
             return

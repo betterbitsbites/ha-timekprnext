@@ -16,7 +16,7 @@ for style in cards.STYLES:
         print(f"wrote docs/cards/{style}-{lang}.yaml")
 # the card for the add-on option section "experimental", with every switch on
 all_on = {"remote_connect": True, "end_sessions": True, "screenshot": True, "screenshot_notify_kid": True,
-          "window_title": True, "messages": True}
+          "window_title": True, "messages": True, "package_manager": True}
 for style in cards.PARENT_STYLES:
     for lang in cards.LANGS:
         c = cards.experimental_card("kid-a", ids.get, style, lang, all_on)
