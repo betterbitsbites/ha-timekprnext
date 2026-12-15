@@ -288,3 +288,49 @@ def test_config_options_start_with_what_parents_change():
     assert keys[:3] == ["dashboard_kids", "dashboard_style", "dashboard_language"]
     assert keys[-6:] == ["db_path", "link_port", "broker_host", "broker_port", "broker_user", "broker_password"]
     assert list(cfg["options"])[0] == "dashboard_kids"
+
+
+# --- settings from the database (spec 2026-12-15-settings-page-design.md) ------------------------------
+
+from tk_budget import settings_doc as _sd  # noqa: E402
+from tk_budget.main import TECH_KEYS, load_settings, options_from_doc  # noqa: E402
+from tk_budget.store import Store  # noqa: E402
+
+FULL = {"db_path": "/data/x.db", "link_port": 8099, "broker_host": "", "dashboard_language": "de",
+        "familylink": [{"kid": "kid-a", "entity": "sensor.x"}], "pihole_url": "http://pi.hole",
+        "pihole_password": "pw", "game_lock": [{"kid": "kid-a", "pihole_client": "c", "pihole_group": "g"}]}
+
+
+def test_first_start_migrates_once_and_trims_the_options(tmp_path):
+    store = Store(str(tmp_path / "db.sqlite"))
+    posted = []
+    doc = load_settings(store, FULL, trim=posted.append)
+    assert store.get_config() == doc and doc["pihole_password"] == "pw"
+    assert posted == [{k: FULL[k] for k in TECH_KEYS if k in FULL}]
+    # the next start: the database wins, nothing is migrated or trimmed again
+    posted.clear()
+    store.set_config(_sd.apply_kid(doc, "kid-a", {"familylink": "", "game_lock": []}))
+    again = load_settings(store, {"db_path": "/data/x.db", "link_port": 8099}, trim=posted.append)
+    assert again["familylink"] == [] and posted == []
+
+
+def test_trim_failure_keeps_the_database_and_is_retried(tmp_path):
+    store = Store(str(tmp_path / "db.sqlite"))
+
+    def fail(_):
+        raise OSError("supervisor down")
+
+    load_settings(store, FULL, trim=fail)
+    assert store.get_config()["familylink"] == FULL["familylink"]
+    posted = []
+    load_settings(store, {**FULL, "familylink": []}, trim=posted.append)   # old keys still there: retry
+    assert posted and store.get_config()["familylink"] == FULL["familylink"]  # the database still wins
+
+
+def test_options_from_doc_equals_the_old_options(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps(FULL))
+    old = load_options(str(p))
+    new = options_from_doc(_sd.migrate(FULL))
+    for k, v in new.items():
+        assert old[k] == v, k

@@ -1003,6 +1003,40 @@ class BudgetService:
     def _window_on(self) -> bool:
         return bool(self._features.get("window_title"))
 
+    # --- remove a kid (page "Screen time settings") ---------------------------------------------------
+
+    def _kid_discovery_topics(self, kid: str) -> list[str]:
+        """Every discovery topic tk-budget may have announced for the kid, whatever the options are now."""
+        out = [t for t, _ in discovery.entities(kid, self._lang)]
+        out += discovery.session_topics(kid) + discovery.screenshot_topics(kid) + discovery.combined_topics(kid)
+        out += discovery.message_topics(kid) + discovery.package_topics(kid) + [discovery.window_topic(kid)]
+        out += [discovery.dashboard_entity(kid)[0], discovery.agents_entity(kid)[0]]
+        slugs = {g.slug for g in self._play_groups} | set(json.loads(self._store.get_setting(kid, PLAY_SLUGS_KEY) or "[]"))
+        out += [discovery.play_group_topic(kid, s) for s in sorted(slugs)]
+        return list(dict.fromkeys(out))
+
+    @_locked
+    def remove_kid(self, kid: str) -> None:
+        """Forget a kid: its entities in HA, every retained message about it (also the PCs' reports,
+        else the next start would bring it back) and its data. A PC that still has the kid as a
+        timekpr user brings it back with its next report."""
+        hosts = set(self._store.hosts_of(kid)) | {h for h, k in self._sessions if k == kid}
+        for topic in self._kid_discovery_topics(kid):
+            self._bus.publish(topic, "", retain=True)
+        for topic in (topics.remaining(kid), topics.settings(kid), discovery.state_topic(kid),
+                      discovery.dashboard_topic(kid)):
+            self._bus.publish(topic, "", retain=True)
+        for host in sorted(hosts):
+            for topic in (topics.usage(host, kid), topics.sessions(host, kid), topics.applied(host, kid)):
+                self._bus.publish(topic, "", retain=True)
+        self._store.delete_kid(kid)
+        if kid in self._kids:
+            self._kids.remove(kid)
+        for key in [k for k in self._sessions if k[1] == kid]:
+            del self._sessions[key]
+        self._last.pop(kid, None)
+        log.info("removed kid %s (PCs: %s)", kid, ", ".join(sorted(hosts)) or "none")
+
     # --- package management (option experimental.package_manager) -------------------------------------
 
     def _packages_feature(self) -> bool:

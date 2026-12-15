@@ -18,13 +18,14 @@ from typing import Mapping
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
-from . import cards, dashboard, discovery
+from . import cards, dashboard, discovery, settings_doc
 from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .game_lock import GameLockWorker, Target, target_from_option
 from .pihole import PiHole
 from .play_groups import parse_play_groups
+from .settings_doc import DEFAULT_LINK_BASE_URL, EXPERIMENTAL_DEFAULTS
 from .links import LinkServer
 from .service import BudgetService
 from .store import Store
@@ -42,22 +43,38 @@ def _blank_to_none(v: object) -> str | None:
     return s or None
 
 
-def load_options(path: str) -> dict:
+# options that stay on the add-on's configuration page: what it needs to start
+TECH_KEYS = ("db_path", "link_port", "broker_host", "broker_port", "broker_user", "broker_password")
+
+
+def read_raw_options(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
-        opts = json.load(f)
+        return json.load(f)
+
+
+def load_options(path: str) -> dict:
+    """All options parsed, the technical ones and (from add-ons before 0.23.0) the settings."""
+    opts = read_raw_options(path)
     return {
         "broker_host": _blank_to_none(opts.get("broker_host")),
         "broker_port": int(opts.get("broker_port") or 1883),
         "broker_user": _blank_to_none(opts.get("broker_user")),
         "broker_password": _blank_to_none(opts.get("broker_password")),
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
+        "link_port": int(opts.get("link_port") or 8099),
+        **options_from_doc(opts),
+    }
+
+
+def options_from_doc(opts: Mapping) -> dict:
+    """The settings (document of the page "Screen time settings", or old options) parsed."""
+    return {
         "familylink": _load_familylink(opts.get("familylink")),
         "game_lock": _load_game_lock(opts.get("game_lock")),
         "pihole_url": str(opts.get("pihole_url") or "").strip(),
         "pihole_password": str(opts.get("pihole_password") or ""),
         "pihole_verify_tls": opts.get("pihole_verify_tls") is True,
         "play_groups": parse_play_groups(opts.get("play_groups")),
-        "link_port": int(opts.get("link_port") or 8099),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
         "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
         "dashboard_style": _one_of(opts.get("dashboard_style"), cards.PARENT_STYLES),
@@ -70,10 +87,40 @@ def load_options(path: str) -> dict:
     }
 
 
-EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screenshot": False,
-                         "screenshot_notify_kid": True, "remote_update": False,
-                         "window_title": False, "messages": False,
-                         "package_manager": False}
+def load_settings(store: Store, raw: Mapping, trim) -> dict:
+    """The settings document: from the database; on the first start of 0.23.0 from the old options
+    (or the defaults). While the add-on options still hold old settings, `trim(options)` asks the
+    Supervisor to keep only the technical ones; a failure is logged and retried on the next start."""
+    doc = store.get_config()
+    if doc is None:
+        doc = settings_doc.migrate(dict(raw))
+        store.set_config(doc)
+        log.info("settings taken over from the add-on options; edit them on the page \"Screen time settings\"")
+    if any(k in raw for k in settings_doc.DOC_KEYS):
+        try:
+            trim({k: raw[k] for k in TECH_KEYS if k in raw})
+            log.info("add-on options trimmed to %s", ", ".join(k for k in TECH_KEYS if k in raw))
+        except Exception as e:
+            log.warning("could not trim the add-on options (%s); they are ignored, the page's settings count", e)
+    return doc
+
+
+SUPERVISOR_OPTIONS_URL = "http://supervisor/addons/self/options"
+
+
+def supervisor_trim(env: Mapping[str, str]):
+    def trim(options: dict) -> None:
+        token = env.get("SUPERVISOR_TOKEN")
+        if not token:
+            raise OSError("SUPERVISOR_TOKEN is not set")
+        req = urllib.request.Request(SUPERVISOR_OPTIONS_URL, data=json.dumps({"options": options}).encode(),
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read().decode("utf-8") or "{}")
+        if body.get("result") != "ok":
+            raise OSError(body.get("message") or "Supervisor refused")
+    return trim
 
 
 def _load_experimental(raw: object) -> dict[str, bool]:
@@ -121,7 +168,6 @@ def _dashboard_kids(raw: object) -> list[str]:
     return out
 
 
-DEFAULT_LINK_BASE_URL = "http://homeassistant.local:8199"
 
 
 def _link_base_url(v: object) -> str:

@@ -7,6 +7,7 @@ resent report can never lower or rewrite statistics.
 from __future__ import annotations
 
 import sqlite3
+import json
 import threading
 
 _SCHEMA = """
@@ -60,7 +61,13 @@ CREATE TABLE IF NOT EXISTS forgiven (
     PRIMARY KEY (kid, lim, period));
 CREATE TABLE IF NOT EXISTS returns (
     kid TEXT NOT NULL, day TEXT NOT NULL, returned_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
+CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+# tables with a kid column: "Remove kid" empties them for that kid
+_KID_TABLES = ("settings", "adjustments", "day_adjustments", "usage", "daily", "play_usage", "play_daily",
+               "play_adjustments", "play_day_adjustments", "bonus_bookings", "learn_grants", "redeems",
+               "rollovers", "forgiven", "returns")
 
 _REQUEST_COLS = "id, kid, kind, minutes, reason, created, expires, state, decided_by, granted_min, notified"
 
@@ -85,6 +92,31 @@ class Store:
     def kids(self) -> list[str]:
         with self._lock:
             return [r[0] for r in self._db.execute("SELECT kid FROM kids ORDER BY kid")]
+
+    def get_config(self) -> dict | None:
+        """The settings document of the page "Screen time settings"; None before the first start."""
+        row = self._one("SELECT value FROM config WHERE key='settings'", ())
+        return json.loads(row[0]) if row else None
+
+    def set_config(self, doc: dict) -> None:
+        self._exec("INSERT INTO config (key, value) VALUES ('settings', ?) "
+                   "ON CONFLICT (key) DO UPDATE SET value=excluded.value", (json.dumps(doc, sort_keys=True),))
+
+    def hosts_of(self, kid: str) -> list[str]:
+        """Every PC that ever reported usage for the kid."""
+        with self._lock:
+            rows = self._db.execute("SELECT host FROM usage WHERE kid=? UNION SELECT host FROM daily WHERE kid=? "
+                                    "UNION SELECT host FROM play_usage WHERE kid=?", (kid, kid, kid))
+            return sorted(r[0] for r in rows if not r[0].startswith("_"))
+
+    def delete_kid(self, kid: str) -> None:
+        """Everything stored about a kid ("Remove kid"); a PC that reports the kid again starts afresh."""
+        with self._lock:
+            with self._db:
+                self._db.execute("DELETE FROM request_messages WHERE request_id IN "
+                                 "(SELECT id FROM requests WHERE kid=?)", (kid,))
+                for table in (*_KID_TABLES, "requests", "kids"):
+                    self._db.execute(f"DELETE FROM {table} WHERE kid=?", (kid,))  # noqa: S608 - fixed names
 
     def get_setting(self, kid: str, key: str, default: str | None = None) -> str | None:
         row = self._one("SELECT value FROM settings WHERE kid=? AND key=?", (kid, key))
