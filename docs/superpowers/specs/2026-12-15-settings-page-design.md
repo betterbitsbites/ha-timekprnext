@@ -69,7 +69,7 @@ A PC that reports the kid again brings them back. This is for test users and PCs
 
 - **Database table `config`:** one JSON document in the format of the old options, including the `kid` fields, so the existing parsers stay.
 - **First start of the new version:** the document comes from the old options in `/data/options.json`, or the defaults for a new install.
-- **Then the add-on asks the Supervisor to trim its options** to the technical ones (`POST /addons/self/options`; needs `hassio_api: true`). They then disappear from the configuration page.
+- **Then the add-on asks the Supervisor to trim its options** to the technical ones (`POST /addons/self/options`; open to every add-on, no `hassio_api` needed). They then disappear from the configuration page.
 - **If trimming fails,** the document still wins; the add-on logs it and tries again on the next start.
 - **Old keys stay in the schema as optional,** so the Supervisor still hands them over for the migration; a later release removes them.
 
@@ -90,3 +90,8 @@ A PC that reports the kid again brings them back. This is for test users and PCs
 - The exact look (plain, HA-like colours, readable on a phone).
 - The order within sections.
 - Error texts.
+
+## Notes from building it
+
+- The Supervisor drops options that are no longer in `config.yaml`'s schema when it writes `/data/options.json`, so on the first start of 0.23.0 the old settings are read from `GET /addons/self/info` (the stored options, unchecked; open to every add-on). If the Supervisor cannot be reached then, nothing is stored and the next start tries again; the add-on runs with the defaults meanwhile. The old keys are therefore not kept in the schema.
+- A save restarts the add-on's process in place (`os.execv`, the container keeps running) about a second after the answer, so every part reads the new settings; the page reloads its data after a few seconds.

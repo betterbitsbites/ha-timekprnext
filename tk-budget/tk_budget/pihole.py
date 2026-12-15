@@ -110,6 +110,25 @@ class PiHole:
                 except PiHoleError:
                     pass
 
+    def choices(self) -> dict:
+        """Groups and clients for the settings page's choices: {"groups": [names], "clients": [{client, label}]}."""
+        sid = self._login()
+        try:
+            groups = [str(g.get("name")) for g in self._get("/groups", "groups", sid) if g.get("name")]
+            clients = []
+            for c in self._get("/clients", "clients", sid):
+                if not c.get("client"):
+                    continue
+                parts = [str(c[k]).strip() for k in ("client", "name", "comment") if str(c.get(k) or "").strip()]
+                clients.append({"client": str(c["client"]), "label": " · ".join(dict.fromkeys(parts))})
+            return {"groups": groups, "clients": clients}
+        finally:
+            if sid:
+                try:
+                    self._call("DELETE", "/auth", sid)
+                except PiHoleError:
+                    pass
+
     def _set_group(self, client: str, group: str, member: bool, sid: str) -> list[str]:
         groups = self._get("/groups", "groups", sid)
         gid = next((g.get("id") for g in groups if str(g.get("name", "")).strip().lower() == group.strip().lower()), None)

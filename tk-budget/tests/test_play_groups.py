@@ -41,10 +41,9 @@ def test_slugs():
     assert PlayGroup("My Game-2", ("x",), False).slug == "my_game_2"
 
 
-def test_defaults_are_the_config_yaml_options():
-    cfg = yaml.safe_load((ROOT / "config.yaml").read_text())
-    assert parse_play_groups(cfg["options"]["play_groups"]) == DEFAULT_PLAY_GROUPS
-    assert cfg["schema"]["play_groups"] == [{"name": "str", "masks": "str", "default": "bool?"}]
+def test_defaults_are_the_settings_defaults():
+    from tk_budget.settings_doc import migrate
+    assert parse_play_groups(migrate({})["play_groups"]) == DEFAULT_PLAY_GROUPS
     assert [g.default for g in DEFAULT_PLAY_GROUPS] == [True, True, False, True, True, True]
 
 

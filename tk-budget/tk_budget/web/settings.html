@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen time settings</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fafafa; --card: #fff; --fg: #212121; --muted: #727272;
+          --line: #e0e0e0; --accent: #03a9f4; --err: #db4437; --ok: #0f9d58; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111; --card: #1c1c1c; --fg: #e1e1e1; --muted: #9b9b9b; --line: #333; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 Roboto, "Noto Sans", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  header { padding: 16px 20px 0; }
+  h1 { font-size: 22px; font-weight: 400; margin: 0 0 12px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding: 0 20px; }
+  #tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px;
+                 font: inherit; color: var(--muted); cursor: pointer; }
+  #tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  main { max-width: 860px; padding: 16px 20px 80px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+  h2 { font-size: 16px; font-weight: 500; margin: 0 0 4px; }
+  p.hint { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+  label { display: block; margin: 8px 0; }
+  label > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+  label.check { display: flex; gap: 8px; align-items: center; }
+  label.check > span { display: inline; color: var(--fg); font-size: 15px; margin: 0; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 8px; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; }
+  textarea { min-height: 54px; font-family: ui-monospace, monospace; font-size: 13px; }
+  .row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .row .head { display: flex; gap: 8px; align-items: center; }
+  .row .head b { flex: 1; font-weight: 500; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  button.small { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+                 border: 1px solid var(--line); background: var(--card); color: inherit; }
+  button.primary { font: inherit; padding: 8px 18px; border-radius: 8px; border: 0; cursor: pointer;
+                   background: var(--accent); color: #fff; }
+  button.danger { font: inherit; padding: 8px 18px; border-radius: 8px; cursor: pointer;
+                  border: 1px solid var(--err); color: var(--err); background: none; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
+  .msg { font-size: 14px; }
+  .msg.err { color: var(--err); } .msg.ok { color: var(--ok); }
+  .bad { outline: 2px solid var(--err); }
+</style>
+</head>
+<body>
+<header><h1 id="title">Screen time settings</h1></header>
+<nav id="tabs"></nav>
+<main id="main"><p class="hint" id="loading">…</p></main>
+<datalist id="sensors"></datalist>
+<datalist id="pihole-clients"></datalist>
+<datalist id="pihole-groups"></datalist>
+<script>
+"use strict";
+const T = {
+  en: {
+    title: "Screen time settings", general: "General", save: "Save", saved: "Saved. The add-on applies it within a few seconds.",
+    reloading: "Reloading …", failed: "Not saved", add: "Add", remove: "Remove", up: "↑", down: "↓",
+    dashboard: "Dashboard", dashboard_hint: "The add-on's dashboard \"Screen time\" and the kids' own dashboards.",
+    style: "Card style", style_builtin: "Home Assistant cards", style_mushroom: "Mushroom (from HACS)",
+    language: "Language of dashboards and texts", dtitle: "Dashboard title (empty: Screen time)",
+    kid_dashboard: "One dashboard per kid with only its own card",
+    telegram: "Telegram", telegram_hint: "Parents who get the kids' requests (HA's telegram_bot integration must allow these chat ids). Without parents, requests are refused.",
+    pname: "Name", pid: "Telegram user id", bot: "Bot config entry id (only with several Telegram bots)",
+    pihole: "Pi-hole", pihole_hint: "For game lock entries with Pi-hole (Pi-hole v6). App password from Pi-hole's Settings → Web interface / API.",
+    purl: "Address, e.g. http://pi.hole", ppw: "App password", ppw_set: "set; leave empty to keep it", ptls: "Check the TLS certificate",
+    groups: "Play groups", groups_hint: "Kinds of games that count as PlayTime; each kid gets a switch \"Play: <name>\". Masks: timekpr process masks, separated by ;.",
+    gname: "Name", gmasks: "Masks", gdefault: "On for new kids",
+    links: "Remote links", links_hint: "How dashboards reach this add-on's redirect links (HA host and port 8199). Empty: path only.",
+    lbase: "Base URL",
+    experimental: "Experimental", experimental_hint: "Features that reach into the kid's PC. Off = not visible anywhere.",
+    exp: { remote_connect: "Remote connect links", end_sessions: "End sessions", screenshot: "Screenshot on demand",
+           screenshot_notify_kid: "Tell the kid about a screenshot", remote_update: "Update agents remotely",
+           window_title: "Active window", messages: "Message to the kid", package_manager: "Package management" },
+    pcs: "PCs", no_pcs: "not reported by a PC yet (only in the settings)",
+    familylink: "Family Link", familylink_hint: "Phone time from a Google Family Link sensor counts into the daily total.",
+    fsensor: "Sensor entity (empty: none)",
+    lock: "Game lock", lock_hint: "What happens when the kid's playtime or time is up, undone when time is back. In this order.",
+    type: "Type", t_entity: "Switch an entity", t_action: "Call an action", t_pihole: "Pi-hole group",
+    entity: "Entity, e.g. switch.games_allowed", owl: "On when locked (a rule that blocks games); off: off when locked",
+    action: "Action, e.g. script.block_games", data: "Data as JSON; \"$locked\" = true when locked, \"$unlocked\" = false",
+    client: "Pi-hole client (IP, name or comment)", group: "Pi-hole group", when: "When",
+    w_both: "both ways", w_locked: "only when locked", w_unlocked: "only when unlocked",
+    pihole_off: "Pi-hole: ", entry: "Entry",
+    remove_kid: "Remove kid", remove_hint: "Deletes this kid's data, settings and entities in Home Assistant. A PC that still has the user brings the kid back.",
+    remove_ask: "Remove {kid} with all data? This cannot be undone.", removed: "Removed.",
+  },
+  de: {
+    title: "Bildschirmzeit-Einstellungen", general: "Allgemein", save: "Speichern", saved: "Gespeichert. Das Add-on übernimmt es in wenigen Sekunden.",
+    reloading: "Lädt neu …", failed: "Nicht gespeichert", add: "Hinzufügen", remove: "Entfernen", up: "↑", down: "↓",
+    dashboard: "Dashboard", dashboard_hint: "Das Dashboard „Screen time“ des Add-ons und die eigenen Dashboards der Kinder.",
+    style: "Kartenstil", style_builtin: "Home-Assistant-Karten", style_mushroom: "Mushroom (aus HACS)",
+    language: "Sprache von Dashboards und Texten", dtitle: "Titel des Dashboards (leer: Screen time)",
+    kid_dashboard: "Ein Dashboard pro Kind mit nur seiner eigenen Karte",
+    telegram: "Telegram", telegram_hint: "Eltern, die die Anfragen der Kinder bekommen (die telegram_bot-Integration in HA muss diese Chat-IDs erlauben). Ohne Eltern werden Anfragen abgelehnt.",
+    pname: "Name", pid: "Telegram-Benutzer-ID", bot: "Config-Entry-ID des Bots (nur bei mehreren Telegram-Bots)",
+    pihole: "Pi-hole", pihole_hint: "Für Spielsperren-Einträge mit Pi-hole (Pi-hole v6). App-Passwort aus Pi-hole: Settings → Web interface / API.",
+    purl: "Adresse, z. B. http://pi.hole", ppw: "App-Passwort", ppw_set: "gesetzt; leer lassen, um es zu behalten", ptls: "TLS-Zertifikat prüfen",
+    groups: "Spielgruppen", groups_hint: "Arten von Spielen, die als Spielzeit zählen; jedes Kind bekommt einen Schalter „Play: <Name>“. Masken: timekpr-Prozessmasken, getrennt durch ;.",
+    gname: "Name", gmasks: "Masken", gdefault: "Für neue Kinder an",
+    links: "Fernzugriff-Links", links_hint: "Wie Dashboards die Links dieses Add-ons erreichen (HA-Rechner und Port 8199). Leer: nur der Pfad.",
+    lbase: "Basis-URL",
+    experimental: "Experimentell", experimental_hint: "Funktionen, die in den PC des Kindes reichen. Aus = nirgends sichtbar.",
+    exp: { remote_connect: "Fernzugriff-Links", end_sessions: "Sitzungen beenden", screenshot: "Bildschirmfoto auf Anfrage",
+           screenshot_notify_kid: "Kind über Bildschirmfoto informieren", remote_update: "Agents aus der Ferne aktualisieren",
+           window_title: "Aktives Fenster", messages: "Nachricht an das Kind", package_manager: "Paketverwaltung" },
+    pcs: "PCs", no_pcs: "noch von keinem PC gemeldet (nur in den Einstellungen)",
+    familylink: "Family Link", familylink_hint: "Handyzeit aus einem Google-Family-Link-Sensor zählt in die Tagessumme.",
+    fsensor: "Sensor-Entität (leer: keine)",
+    lock: "Spielsperre", lock_hint: "Was passiert, wenn Spielzeit oder Zeit des Kindes aufgebraucht ist; rückgängig, wenn wieder Zeit da ist. In dieser Reihenfolge.",
+    type: "Art", t_entity: "Entität schalten", t_action: "Aktion aufrufen", t_pihole: "Pi-hole-Gruppe",
+    entity: "Entität, z. B. switch.games_allowed", owl: "Bei Sperre an (eine Regel, die Spiele sperrt); aus: bei Sperre aus",
+    action: "Aktion, z. B. script.block_games", data: "Daten als JSON; „$locked“ = true bei Sperre, „$unlocked“ = false",
+    client: "Pi-hole-Client (IP, Name oder Kommentar)", group: "Pi-hole-Gruppe", when: "Wann",
+    w_both: "in beide Richtungen", w_locked: "nur beim Sperren", w_unlocked: "nur beim Entsperren",
+    pihole_off: "Pi-hole: ", entry: "Eintrag",
+    remove_kid: "Kind entfernen", remove_hint: "Löscht die Daten, Einstellungen und Entitäten dieses Kindes in Home Assistant. Ein PC, der den Benutzer noch hat, bringt das Kind zurück.",
+    remove_ask: "{kid} mit allen Daten entfernen? Das lässt sich nicht rückgängig machen.", removed: "Entfernt.",
+  },
+};
+let t = T.en, data = null, current = decodeURIComponent(location.hash.slice(1)) || "_general", pihole = null;
+
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "on") for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === "text") e.textContent = v;
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+};
+const field = (label, input) => el("label", {}, el("span", { text: label }), input);
+const text = (value, attrs = {}) => el("input", { type: "text", value: value ?? "", ...attrs });
+const check = (label, checked) => {
+  const i = el("input", { type: "checkbox" }); i.checked = !!checked;
+  return [el("label", { class: "check" }, i, el("span", { text: label })), i];
+};
+const select = (value, options) => {
+  const s = el("select", {}, options.map(([v, l]) => el("option", { value: v, text: l })));
+  s.value = value; return s;
+};
+const section = (title, hint, ...body) => el("section", {}, el("h2", { text: title }), hint ? el("p", { class: "hint", text: hint }) : null, ...body);
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" },
+                                body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { field: j.field });
+  return j;
+}
+
+async function load() {
+  const cfg = await api("GET", "api/config");
+  data = cfg; t = T[cfg.lang] || T.en;
+  document.documentElement.lang = cfg.lang;
+  document.title = t.title; document.getElementById("title").textContent = t.title;
+  if (current !== "_general" && !(current in data.view.kids)) current = "_general";
+  tabs(); show();
+  api("GET", "api/sensors").then(j => fill("sensors", j.sensors.map(s => [s, s]))).catch(() => {});
+}
+
+function fill(id, items) {
+  document.getElementById(id).replaceChildren(...items.map(([v, l]) => el("option", { value: v, label: l })));
+}
+
+function tabs() {
+  const nav = document.getElementById("tabs");
+  const names = [["_general", t.general], ...Object.keys(data.view.kids).map(k => [k, k])];
+  nav.replaceChildren(...names.map(([k, l]) => el("button", { class: k === current ? "on" : "", text: l,
+    on: { click: () => { current = k; history.replaceState(null, "", "#" + encodeURIComponent(k)); tabs(); show(); } } })));
+}
+
+function saveBar(onSave) {
+  const msg = el("span", { class: "msg" });
+  const btn = el("button", { class: "primary", text: t.save });
+  btn.addEventListener("click", async () => {
+    document.querySelectorAll(".bad").forEach(x => x.classList.remove("bad"));
+    btn.disabled = true; msg.className = "msg"; msg.textContent = "…";
+    try {
+      await onSave();
+      msg.className = "msg ok"; msg.textContent = t.saved;
+      setTimeout(reloadSoon, 2500);
+    } catch (e) {
+      msg.className = "msg err"; msg.textContent = `${t.failed}: ${e.field ? e.field + ": " : ""}${e.message}`;
+      const bad = e.field && document.querySelector(`[data-field="${e.field}"]`);
+      if (bad) { bad.classList.add("bad"); bad.scrollIntoView({ block: "center" }); }
+    } finally { btn.disabled = false; }
+  });
+  return el("div", { class: "bar" }, btn, msg);
+}
+
+async function reloadSoon(tries = 0) {
+  try { await load(); } catch { if (tries < 20) setTimeout(() => reloadSoon(tries + 1), 1000); }
+}
+
+// rows of a list (parents, play groups, game lock entries): add, remove, move
+function listEditor(items, render, blank, prefix) {
+  const box = el("div");
+  const draw = () => box.replaceChildren(...items.map((item, i) => {
+    const head = el("div", { class: "head" }, el("b", { text: `${i + 1}` }),
+      el("button", { class: "small", text: t.up, on: { click: () => { if (i) { [items[i - 1], items[i]] = [items[i], items[i - 1]]; draw(); } } } }),
+      el("button", { class: "small", text: t.down, on: { click: () => { if (i < items.length - 1) { [items[i + 1], items[i]] = [items[i], items[i + 1]]; draw(); } } } }),
+      el("button", { class: "small", text: t.remove, on: { click: () => { items.splice(i, 1); draw(); } } }));
+    return el("div", { class: "row", "data-field": `${prefix}.${i}` }, head, render(item, draw));
+  }), el("button", { class: "small", text: t.add, on: { click: () => { items.push(blank()); draw(); } } }));
+  draw();
+  return box;
+}
+
+function bind(input, obj, key, kind = "value") {
+  input.addEventListener(kind === "checked" ? "change" : "input", () => { obj[key] = input[kind]; });
+  return input;
+}
+
+function general() {
+  const g = structuredClone(data.view.general);
+  g.pihole_password = "";
+  const style = bind(select(g.dashboard_style, [["builtin", t.style_builtin], ["mushroom", t.style_mushroom]]), g, "dashboard_style");
+  const lang = bind(select(g.dashboard_language, [["en", "English"], ["de", "Deutsch"]]), g, "dashboard_language");
+  const [kdl, kd] = check(t.kid_dashboard, g.kid_dashboard); bind(kd, g, "kid_dashboard", "checked");
+  const [tlsl, tls] = check(t.ptls, g.pihole_verify_tls); bind(tls, g, "pihole_verify_tls", "checked");
+  const pw = bind(el("input", { type: "password", autocomplete: "new-password",
+                                placeholder: g.pihole_has_password ? t.ppw_set : "" }), g, "pihole_password");
+  g.experimental = g.experimental || {};
+  const exp = data.experimental_keys.map(k => {
+    const [l, i] = check(t.exp[k] || k, g.experimental[k]);
+    i.addEventListener("change", () => { g.experimental[k] = i.checked; });
+    return l;
+  });
+  return [
+    section(t.dashboard, t.dashboard_hint, el("div", { class: "grid" }, field(t.style, style), field(t.language, lang)),
+            field(t.dtitle, bind(text(g.dashboard_title), g, "dashboard_title")), kdl),
+    section(t.telegram, t.telegram_hint,
+            listEditor(g.parents, p => el("div", { class: "grid" },
+              field(t.pname, bind(text(p.name), p, "name")), field(t.pid, bind(text(p.telegram_id, { inputmode: "numeric" }), p, "telegram_id"))),
+              () => ({ name: "", telegram_id: "" }), "parents"),
+            field(t.bot, bind(text(g.telegram_config_entry_id), g, "telegram_config_entry_id"))),
+    section(t.pihole, t.pihole_hint, el("div", { "data-field": "pihole_url" }, field(t.purl, bind(text(g.pihole_url), g, "pihole_url"))),
+            field(t.ppw, pw), tlsl),
+    section(t.groups, t.groups_hint,
+            listEditor(g.play_groups, pg => {
+              const [dl, d] = check(t.gdefault, pg.default); bind(d, pg, "default", "checked");
+              return el("div", {}, field(t.gname, bind(text(pg.name), pg, "name")),
+                        field(t.gmasks, bind(el("textarea", { text: pg.masks || "" }), pg, "masks")), dl);
+            }, () => ({ name: "", masks: "", default: true }), "play_groups")),
+    section(t.links, t.links_hint, el("div", { "data-field": "link_base_url" }, field(t.lbase, bind(text(g.link_base_url), g, "link_base_url")))),
+    section(t.experimental, t.experimental_hint, ...exp),
+    saveBar(() => api("PUT", "api/general", g)),
+  ];
+}
+
+function lockEntry(e, redraw) {
+  const kind = e.pihole_client !== undefined || e.pihole_group !== undefined ? "pihole" : e.action !== undefined ? "action" : "entity";
+  const type = select(kind, [["entity", t.t_entity], ["action", t.t_action], ["pihole", t.t_pihole]]);
+  type.addEventListener("change", () => {
+    for (const k of ["entity", "on_when_locked", "action", "data", "pihole_client", "pihole_group"]) delete e[k];
+    if (type.value === "entity") e.entity = "";
+    if (type.value === "action") { e.action = ""; e.data = ""; }
+    if (type.value === "pihole") { e.pihole_client = ""; e.pihole_group = ""; e.when = "both"; loadPihole(); }
+    redraw();
+  });
+  const when = bind(select(e.when || "both", [["both", t.w_both], ["locked", t.w_locked], ["unlocked", t.w_unlocked]]), e, "when");
+  let body;
+  if (kind === "entity") {
+    const [l, i] = check(t.owl, e.on_when_locked); bind(i, e, "on_when_locked", "checked");
+    body = [field(t.entity, bind(text(e.entity), e, "entity")), l];
+  } else if (kind === "action") {
+    body = [field(t.action, bind(text(e.action), e, "action")), field(t.data, bind(el("textarea", { text: e.data || "" }), e, "data"))];
+  } else {
+    loadPihole();
+    body = [el("div", { class: "grid" },
+      field(t.client, bind(text(e.pihole_client, { list: "pihole-clients" }), e, "pihole_client")),
+      field(t.group, bind(text(e.pihole_group, { list: "pihole-groups" }), e, "pihole_group"))),
+      pihole && pihole.error ? el("p", { class: "hint", text: t.pihole_off + pihole.error }) : null];
+  }
+  return el("div", {}, el("div", { class: "grid" }, field(t.type, type), field(t.when, when)), ...body);
+}
+
+async function loadPihole() {
+  if (pihole) return;
+  pihole = { error: "" };
+  try {
+    pihole = await api("GET", "api/pihole");
+    fill("pihole-clients", pihole.clients.map(c => [c.client, c.label]));
+    fill("pihole-groups", pihole.groups.map(g => [g, g]));
+  } catch (e) { pihole = { error: e.message, clients: [], groups: [] }; }
+}
+
+function kid(name) {
+  const k = structuredClone(data.view.kids[name]);
+  const remove = el("button", { class: "danger", text: t.remove_kid, on: { click: async () => {
+    if (!confirm(t.remove_ask.replace("{kid}", name))) return;
+    try { await api("DELETE", "api/kid/" + encodeURIComponent(name)); current = "_general"; setTimeout(reloadSoon, 2500); }
+    catch (e) { alert(`${t.failed}: ${e.message}`); }
+  } } });
+  return [
+    section(t.pcs, null, el("p", { text: k.hosts.length ? k.hosts.join(", ") : t.no_pcs })),
+    section(t.familylink, t.familylink_hint,
+            el("div", { "data-field": "familylink" }, field(t.fsensor, bind(text(k.familylink, { list: "sensors" }), k, "familylink")))),
+    section(t.lock, t.lock_hint, listEditor(k.game_lock, lockEntry, () => ({ entity: "", when: "both" }), "game_lock")),
+    saveBar(() => api("PUT", "api/kid/" + encodeURIComponent(name), { familylink: k.familylink, game_lock: k.game_lock })),
+    section(t.remove_kid, t.remove_hint, remove),
+  ];
+}
+
+function show() {
+  document.getElementById("main").replaceChildren(...(current === "_general" ? general() : kid(current)));
+}
+
+load().catch(e => { document.getElementById("loading").textContent = e.message; });
+</script>
+</body>
+</html>

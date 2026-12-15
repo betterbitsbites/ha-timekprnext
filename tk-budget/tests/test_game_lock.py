@@ -194,19 +194,9 @@ def test_game_lock_option_parsing(tmp_path):
     assert load_options(str(p))["game_lock"] == {}
 
 
-def test_config_yaml_and_translations_have_game_lock():
-    text = (ROOT / "config.yaml").read_text()
-    assert "  game_lock: []\n" in text
-    assert ("  game_lock:\n    - kid: str\n      entity: str?\n      on_when_locked: bool?\n"
-            "      action: str?\n      data: str?\n      pihole_client: str?\n      pihole_group: str?\n"
-            "      when: list(both|locked|unlocked)?\n") in text
-    assert "  pihole_url: str?\n  pihole_password: password?\n  pihole_verify_tls: bool?\n" in text
-    # shown in the configuration without "Show unused optional configuration options"
-    assert '  game_lock: []\n  pihole_url: ""\n  pihole_password: ""\n  pihole_verify_tls: false\n' in text
-    for lang in ("en", "de"):
-        tr = (ROOT / "translations" / f"{lang}.yaml").read_text()
-        assert "  game_lock:\n    name:" in tr and "on_when_locked" in tr and "$locked" in tr
-        assert "pihole_client" in tr and "  pihole_url:\n" in tr and "  pihole_password:\n" in tr
+def test_settings_page_explains_game_lock_data():
+    page = (ROOT / "tk_budget" / "web" / "settings.html").read_text()
+    assert page.count("$locked") >= 2 and "pihole_client" in page and "api/pihole" in page
 
 
 class Svc:

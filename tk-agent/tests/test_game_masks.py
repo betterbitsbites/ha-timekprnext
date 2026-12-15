@@ -5,14 +5,18 @@ Matched the way timekpr (and tk_agent.playing) does: the mask anchored with ^...
 
 from pathlib import Path
 
+import importlib.util
+import sys
+
 import pytest
-import yaml
 
 from tk_agent.playing import find_playing, parse_activities
 
-CONFIG = Path(__file__).resolve().parents[2] / "tk-budget/config.yaml"
-GROUPS = yaml.safe_load(CONFIG.read_text())["options"]["play_groups"]
-ACTIVITIES = parse_activities(";".join(f"{m}[{g['name']}]" for g in GROUPS for m in g["masks"].split(";")))
+_spec = importlib.util.spec_from_file_location(
+    "budget_play_groups", Path(__file__).resolve().parents[2] / "tk-budget/tk_budget/play_groups.py")
+_mod = sys.modules["budget_play_groups"] = importlib.util.module_from_spec(_spec)  # for @dataclass
+_spec.loader.exec_module(_mod)
+ACTIVITIES = parse_activities(";".join(a for g in _mod.DEFAULT_PLAY_GROUPS for a in g.activities()))
 
 
 @pytest.mark.parametrize("exe, playing", [

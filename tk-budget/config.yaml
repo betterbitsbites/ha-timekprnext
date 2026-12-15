@@ -22,112 +22,19 @@ ports:
   "8099/tcp": 8199
 ports_description:
   "8099/tcp": Remote-connect redirect links for the dashboard
+# The page "Screen time settings" in HA's sidebar (administrators only) holds the settings, with a tab
+# General and one per kid; 8099 inside the add-on is the link server.
+ingress: true
+ingress_port: 8097
+panel_icon: mdi:timer-cog-outline
+panel_title: Screen time settings
+panel_admin: true
 options:
-  dashboard_kids: []
-  dashboard_style: builtin
-  dashboard_language: en
-  kid_dashboard: false
-  parents: []
-  familylink: []
-  game_lock: []
-  pihole_url: ""
-  pihole_password: ""
-  pihole_verify_tls: false
-  play_groups:
-    - name: Minecraft
-      masks: '.*java.*;.*minecraft.*;.*Minecraft.*;.*(L|l)unar.*;.*(B|b)adlion.*;.*(N|n)o(R|r)isk.*;.*(P|p)rism(L|l)auncher.*;.*multimc.*;.*MultiMC.*;.*(P|p)oly(M|m)(C|c).*;.*(F|f)eather.*;.*(M|m)odrinth.*;.*(G|g)(D|d)(L|l)auncher.*;.*mcpelauncher.*;.*(C|c)urse(F|f)orge.*'
-      default: true
-    - name: Steam
-      masks: '.*/ubuntu12_32/reaper'
-      default: true
-    - name: Wine
-      masks: '.*/wine(64)?(-preloader)?'
-      default: false
-    - name: Emulators
-      masks: '.*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt|melonDS|(C|c)emu|rpcs3|xemu)'
-      default: true
-    - name: Roblox
-      masks: '.*/sober'
-      default: true
-    - name: gamescope
-      masks: '.*/gamescope'
-      default: true
-  link_base_url: http://homeassistant.local:8199
-  experimental:
-    remote_connect: false
-    end_sessions: false
-    screenshot: false
-    screenshot_notify_kid: true
-    remote_update: false
-    window_title: false
-    messages: false
-    package_manager: false
   db_path: /data/tk-budget.db
   link_port: 8099
 schema:
-  # "Start on dashboard": kids (Linux user names) whose switch "On dashboard" starts on; new kids start
-  # off. The switch puts the kid's card on the add-on's own dashboard "Screen time" (/screen-time),
-  # which tk-budget creates and keeps current; edits there are overwritten.
-  dashboard_kids:
-    - str
-  # builtin = Home Assistant's own cards; mushroom = needs Mushroom from HACS
-  dashboard_style: list(builtin|mushroom)
-  dashboard_language: list(en|de)
-  dashboard_title: str?
-  # Also one dashboard per kid (/<kid>-tk-budget) with only the kid's own card: no templates, so it
-  # works for a restricted ha-rbac user (see README "Kid access with ha-rbac").
-  kid_dashboard: bool
-  # Parents who get the kid's requests in Telegram (HA's telegram_bot integration must be set up and
-  # allow these chat ids). The first answer counts. Empty: requests are refused.
-  parents:
-    - name: str
-      telegram_id: int
-  # Only with several Telegram bots in HA: the config entry id of the bot to use.
-  telegram_config_entry_id: str?
-  # Kids with a Google Family Link sensor (phone time), e.g. kid: kid-a, entity: sensor.<child>_daily_screen_time
-  familylink:
-    - kid: str
-      entity: str
-  # What happens when a kid's play or total time is up, undone when time is back. Several entries
-  # per kid; each has an entity or an action. entity: off when time is up (a rule that ALLOWS games),
-  # with on_when_locked: true on instead (a rule or group that BLOCKS games). action: e.g.
-  # script.pihole_clients_set_group, data: JSON; "$locked" = true when time is up, "$unlocked" = false.
-  # when: locked / unlocked = only in that direction (e.g. pfsense.kill_states after a rule, on lock).
-  # A kid's entries run in this order.
-  # Kinds of games that count as PlayTime; each kid gets a switch "Play: <name>" per group. masks:
-  # timekpr process masks, separated by ;, matched against the program's path. default: the switch
-  # state for a kid that has none yet.
-  play_groups:
-    - name: str
-      masks: str
-      default: bool?
-  game_lock:
-    - kid: str
-      entity: str?
-      on_when_locked: bool?
-      action: str?
-      data: str?
-      pihole_client: str?
-      pihole_group: str?
-      when: list(both|locked|unlocked)?
-  # Pi-hole v6 for game_lock entries with pihole_client: address and app password
-  pihole_url: str?
-  pihole_password: password?
-  pihole_verify_tls: bool?
-  # How dashboards reach this add-on's redirect links (HA host name or IP and the host-side port).
-  # Sensor "Presence" then carries full links, so dashboard cards need no host name. Empty: path only.
-  link_base_url: str?
-  # Features that reach into the kid's PC; each off = not visible anywhere. Option names only:
-  # entities and topics never say "experimental", so a feature can leave this section later.
-  experimental:
-    remote_connect: bool
-    end_sessions: bool
-    screenshot: bool
-    screenshot_notify_kid: bool
-    remote_update: bool
-    window_title: bool
-    messages: bool
-    package_manager: bool
+  # Everything else is on the page "Screen time settings" (HA sidebar). Until 0.22.17 these settings
+  # were options here; the first start of 0.23.0 takes them over and removes them from this page.
   db_path: str
   # Port the redirect server listens on inside the add-on. Leave it at 8099; to use another port on
   # the host, change the host-side port in the add-on's Network settings instead.

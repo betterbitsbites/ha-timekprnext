@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import threading
 import time
 import urllib.request
-from typing import Mapping
+from typing import Callable, Mapping
 
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
@@ -28,6 +29,7 @@ from .play_groups import parse_play_groups
 from .settings_doc import DEFAULT_LINK_BASE_URL, EXPERIMENTAL_DEFAULTS
 from .links import LinkServer
 from .service import BudgetService
+from .settings_web import SettingsApi, SettingsServer
 from .store import Store
 from .telegram import TelegramWorker
 
@@ -52,9 +54,8 @@ def read_raw_options(path: str) -> dict:
         return json.load(f)
 
 
-def load_options(path: str) -> dict:
-    """All options parsed, the technical ones and (from add-ons before 0.23.0) the settings."""
-    opts = read_raw_options(path)
+def tech_options(opts: Mapping) -> dict:
+    """The options left on the add-on's configuration page: broker, database, link port."""
     return {
         "broker_host": _blank_to_none(opts.get("broker_host")),
         "broker_port": int(opts.get("broker_port") or 1883),
@@ -62,8 +63,13 @@ def load_options(path: str) -> dict:
         "broker_password": _blank_to_none(opts.get("broker_password")),
         "db_path": opts.get("db_path") or "/data/tk-budget.db",
         "link_port": int(opts.get("link_port") or 8099),
-        **options_from_doc(opts),
     }
+
+
+def load_options(path: str) -> dict:
+    """All options parsed, the technical ones and (from add-ons before 0.23.0) the settings."""
+    opts = read_raw_options(path)
+    return {**tech_options(opts), **options_from_doc(opts)}
 
 
 def options_from_doc(opts: Mapping) -> dict:
@@ -87,25 +93,81 @@ def options_from_doc(opts: Mapping) -> dict:
     }
 
 
-def load_settings(store: Store, raw: Mapping, trim) -> dict:
+def load_settings(store: Store, raw: Mapping, trim, fetch_raw=None) -> dict:
     """The settings document: from the database; on the first start of 0.23.0 from the old options
-    (or the defaults). While the add-on options still hold old settings, `trim(options)` asks the
-    Supervisor to keep only the technical ones; a failure is logged and retried on the next start."""
+    (or the defaults). `fetch_raw()` gives the stored add-on options unchecked (the Supervisor's
+    /addons/self/info: options.json only has what config.yaml's schema still knows). While they hold
+    old settings, `trim(options)` asks the Supervisor to keep only the technical ones. Failures are
+    logged and retried on the next start; without the old options nothing is stored."""
+    current = dict(raw)
+    fetched = False
+    if fetch_raw is not None:
+        try:
+            current = {**current, **fetch_raw()}
+            fetched = True
+        except Exception as e:
+            log.warning("could not read the add-on options from the Supervisor (%s)", e)
     doc = store.get_config()
     if doc is None:
-        doc = settings_doc.migrate(dict(raw))
+        if fetch_raw is not None and not fetched:
+            log.error("settings not taken over yet (Supervisor not reachable); defaults for now, "
+                      "retried on the next start")
+            return settings_doc.migrate(current)
+        doc = settings_doc.migrate(current)
         store.set_config(doc)
         log.info("settings taken over from the add-on options; edit them on the page \"Screen time settings\"")
-    if any(k in raw for k in settings_doc.DOC_KEYS):
+    if any(k in current for k in settings_doc.DOC_KEYS):
         try:
-            trim({k: raw[k] for k in TECH_KEYS if k in raw})
-            log.info("add-on options trimmed to %s", ", ".join(k for k in TECH_KEYS if k in raw))
+            trim({k: current[k] for k in TECH_KEYS if k in current})
+            log.info("add-on options trimmed to %s", ", ".join(k for k in TECH_KEYS if k in current))
         except Exception as e:
             log.warning("could not trim the add-on options (%s); they are ignored, the page's settings count", e)
     return doc
 
 
+SUPERVISOR_INFO_URL = "http://supervisor/addons/self/info"
+
+
+def supervisor_options(env: Mapping[str, str], fetch: Fetch | None = None):
+    """The add-on's stored options, unchecked (allowed for every add-on, no hassio_api needed)."""
+    def options() -> dict:
+        token = env.get("SUPERVISOR_TOKEN")
+        if not token:
+            raise OSError("SUPERVISOR_TOKEN is not set")
+        body = json.loads((fetch or _urllib_fetch)(SUPERVISOR_INFO_URL, {"Authorization": f"Bearer {token}"}))
+        opts = (body.get("data") or {}).get("options") if body.get("result") == "ok" else None
+        if not isinstance(opts, dict):
+            raise OSError(body.get("message") or "no options in the answer")
+        return opts
+    return options
+
+
 SUPERVISOR_OPTIONS_URL = "http://supervisor/addons/self/options"
+SUPERVISOR_STATES_URL = "http://supervisor/core/api/states"
+INGRESS_PORT = 8097  # config.yaml ingress_port; 8099 is the link server
+
+
+def ha_sensors(env: Mapping[str, str], fetch: Fetch = None) -> Callable[[], list[str]]:
+    """The sensor entity ids in HA, for the page's Family Link choice."""
+    def sensors() -> list[str]:
+        token = env.get("SUPERVISOR_TOKEN")
+        if not token:
+            return []
+        states = json.loads((fetch or _urllib_fetch)(SUPERVISOR_STATES_URL, {"Authorization": f"Bearer {token}"}))
+        return [s["entity_id"] for s in states if str(s.get("entity_id", "")).startswith("sensor.")]
+    return sensors
+
+
+def reexec(bus) -> None:
+    """Start the add-on's process afresh (the container keeps running), so every part reads the saved
+    settings. MQTT is closed first, so HA does not see the add-on go offline."""
+    log.info("reloading with the new settings")
+    try:
+        bus.stop()
+    except Exception:
+        log.exception("closing MQTT failed")
+    logging.shutdown()
+    os.execv(sys.executable, [sys.executable, "-m", "tk_budget.main"])
 
 
 def supervisor_trim(env: Mapping[str, str]):
@@ -305,12 +367,28 @@ def start_game_lock(opts: Mapping, env: Mapping[str, str], service) -> GameLockW
     return worker
 
 
+def start_settings_page(store: Store, service, bus) -> SettingsServer | None:
+    """The page "Screen time settings" in HA's sidebar (ingress); a save reloads the add-on's process."""
+    api = SettingsApi(store, service, on_change=lambda: threading.Timer(1.0, reexec, (bus,)).start(),
+                      pihole=PiHole, sensors=ha_sensors(os.environ))
+    srv = SettingsServer(api, INGRESS_PORT)
+    try:
+        srv.start()
+    except OSError as e:
+        log.error("settings page disabled: cannot listen on port %s (%s)", INGRESS_PORT, e)
+        return None
+    return srv
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    opts = load_options(OPTIONS_PATH)
+    raw = read_raw_options(OPTIONS_PATH)
+    opts = tech_options(raw)
     broker = resolve_broker(opts, os.environ)
     log.info("using MQTT broker %s:%s as %s", broker["host"], broker["port"], broker["username"] or "(anonymous)")
     store = Store(opts["db_path"])
+    opts.update(options_from_doc(load_settings(store, raw, supervisor_trim(os.environ),
+                                               supervisor_options(os.environ))))
     bus = PahoBus(broker["host"], broker["port"], broker["username"], broker["password"],
                   client_id="tk-budget", will_topic=discovery.STATUS_TOPIC, will_payload="offline")
     phone = opts["familylink"]
@@ -321,6 +399,7 @@ def main() -> None:
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])
+    start_settings_page(store, service, bus)
     AgentUpdates(bus, opts["dashboard_language"]).start(enabled=opts["experimental"]["remote_update"])
     start_dashboard(opts, os.environ, bus, service)
     start_telegram(opts, os.environ, service)

@@ -123,10 +123,9 @@ def test_link_base_url_option(tmp_path):
     assert load_options(str(p))["link_base_url"] == ""
 
 
-def test_config_yaml_has_link_base_url():
-    from pathlib import Path
-    text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert "link_base_url: http://homeassistant.local:8199" in text and "link_base_url: str?" in text
+def test_link_base_url_default_is_the_host_port():
+    assert DEFAULT_LINK_BASE_URL == "http://homeassistant.local:8199"
+    assert _sd.migrate({})["link_base_url"] == DEFAULT_LINK_BASE_URL
 
 
 # --- "Add to dashboard" --------------------------------------------------------------------------
@@ -147,17 +146,9 @@ def test_dashboard_options(tmp_path):
     assert (o["dashboard_style"], o["dashboard_language"]) == ("builtin", "en")
 
 
-def test_config_yaml_dashboard_options_and_translations():
+def test_dockerfile_has_websocket_client():
     from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    text = (root / "config.yaml").read_text()
-    for line in ("dashboard_kids: []", "dashboard_style: builtin", "dashboard_language: en",
-                 "dashboard_style: list(builtin|mushroom)", "dashboard_language: list(en|de)",
-                 "dashboard_title: str?"):
-        assert line in text
-    assert "name: Start on dashboard" in (root / "translations" / "en.yaml").read_text()
-    assert "dashboard_kids:" in (root / "translations" / "de.yaml").read_text()
-    assert "websocket-client" in (root / "Dockerfile").read_text()
+    assert "websocket-client" in (Path(__file__).resolve().parents[1] / "Dockerfile").read_text()
 
 
 def test_parent_options(tmp_path):
@@ -175,17 +166,10 @@ def test_parent_options(tmp_path):
     assert (o["telegram_config_entry_id"], o["kid_dashboard"]) == ("01JABC", True)
 
 
-def test_config_yaml_bonus_options_and_version():
+def test_config_yaml_version():
     from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    text = (root / "config.yaml").read_text()
+    text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
     assert 'version: "0.22.17"' in text
-    for line in ("parents: []", "kid_dashboard: false", "telegram_config_entry_id: str?", "kid_dashboard: bool",
-                 "telegram_id: int"):
-        assert line in text, line
-    for lang in ("en", "de"):
-        tr = (root / "translations" / f"{lang}.yaml").read_text()
-        assert "  parents:" in tr and "  kid_dashboard:" in tr and "  telegram_config_entry_id:" in tr
 
 
 def test_start_telegram_needs_parents_and_token():
@@ -223,20 +207,15 @@ def test_experimental_only_true_counts(tmp_path):
                    "screenshot_notify_kid": False, "remote_update": True, "window_title": False, "messages": False, "package_manager": False}
 
 
-def test_config_yaml_experimental():
+def test_experimental_defaults_and_page_labels():
     from pathlib import Path
-
-    import yaml
-    root = Path(__file__).resolve().parents[1]
-    cfg = yaml.safe_load((root / "config.yaml").read_text())
-    assert cfg["options"]["experimental"] == {"remote_connect": False, "end_sessions": False,
-                                              "screenshot": False, "screenshot_notify_kid": True,
-                                              "remote_update": False, "window_title": False, "messages": False, "package_manager": False}
-    assert cfg["schema"]["experimental"] == {k: "bool" for k in EXPERIMENTAL_KEYS}
-    for lang in ("en", "de"):
-        tr = yaml.safe_load((root / "translations" / f"{lang}.yaml").read_text())["configuration"]["experimental"]
-        assert tr["name"] and tr["description"]
-        assert all(tr["fields"][k]["name"] and tr["fields"][k]["description"] for k in EXPERIMENTAL_KEYS)
+    assert EXPERIMENTAL_DEFAULTS == {"remote_connect": False, "end_sessions": False, "screenshot": False,
+                                     "screenshot_notify_kid": True, "remote_update": False, "window_title": False,
+                                     "messages": False, "package_manager": False}
+    assert list(EXPERIMENTAL_DEFAULTS) == EXPERIMENTAL_KEYS
+    page = (Path(__file__).resolve().parents[1] / "tk_budget" / "web" / "settings.html").read_text()
+    for k in EXPERIMENTAL_KEYS:
+        assert page.count(f" {k}: ") == 2, k   # an English and a German label
 
 
 class DashService:
@@ -273,27 +252,27 @@ def test_dashboard_needs_the_supervisor_token():
     assert main.start_dashboard(opts, {}, InMemoryBus(), svc) is None and svc.listener is None
 
 
-def test_remote_option_text_names_rustdesk():
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    for lang in ("en", "de"):
-        assert "RustDesk" in (root / "translations" / f"{lang}.yaml").read_text()
-
-
-def test_config_options_start_with_what_parents_change():
+def test_config_yaml_only_technical_options_and_the_page():
+    """From 0.23.0 the add-on's configuration holds only the technical options; the rest is on the
+    page "Screen time settings" (ingress)."""
     from pathlib import Path
     import yaml
-    cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text())
-    keys = list(cfg["schema"])
-    assert keys[:3] == ["dashboard_kids", "dashboard_style", "dashboard_language"]
-    assert keys[-6:] == ["db_path", "link_port", "broker_host", "broker_port", "broker_user", "broker_password"]
-    assert list(cfg["options"])[0] == "dashboard_kids"
+    root = Path(__file__).resolve().parents[1]
+    cfg = yaml.safe_load((root / "config.yaml").read_text())
+    assert tuple(cfg["schema"]) == TECH_KEYS
+    assert cfg["options"] == {"db_path": "/data/tk-budget.db", "link_port": 8099}
+    assert (cfg["ingress"], cfg["ingress_port"], cfg["panel_title"]) == (True, INGRESS_PORT, "Screen time settings")
+    assert cfg["panel_icon"].startswith("mdi:") and cfg["panel_admin"] is True and "hassio_api" not in cfg
+    for lang in ("en", "de"):
+        tr = yaml.safe_load((root / "translations" / f"{lang}.yaml").read_text())["configuration"]
+        assert set(tr) == set(TECH_KEYS)
 
 
 # --- settings from the database (spec 2026-12-15-settings-page-design.md) ------------------------------
 
 from tk_budget import settings_doc as _sd  # noqa: E402
-from tk_budget.main import TECH_KEYS, load_settings, options_from_doc  # noqa: E402
+from tk_budget.main import INGRESS_PORT, TECH_KEYS, load_settings, options_from_doc  # noqa: E402
+from tk_budget.settings_doc import DEFAULT_LINK_BASE_URL, EXPERIMENTAL_DEFAULTS  # noqa: E402
 from tk_budget.store import Store  # noqa: E402
 
 FULL = {"db_path": "/data/x.db", "link_port": 8099, "broker_host": "", "dashboard_language": "de",
@@ -334,3 +313,76 @@ def test_options_from_doc_equals_the_old_options(tmp_path):
     new = options_from_doc(_sd.migrate(FULL))
     for k, v in new.items():
         assert old[k] == v, k
+
+
+def test_migration_reads_the_options_from_the_supervisor(tmp_path):
+    """From 0.23.0 options.json has only the technical options; the old settings come from
+    /addons/self/info, which returns the stored options unchecked."""
+    store = Store(str(tmp_path / "db.sqlite"))
+    posted = []
+    doc = load_settings(store, {"db_path": "/data/x.db", "link_port": 8099}, trim=posted.append,
+                        fetch_raw=lambda: FULL)
+    assert doc["familylink"] == FULL["familylink"] and store.get_config() == doc
+    assert posted == [{"db_path": "/data/x.db", "link_port": 8099, "broker_host": ""}]
+
+
+def test_supervisor_unreachable_on_the_first_start_stores_nothing(tmp_path):
+    store = Store(str(tmp_path / "db.sqlite"))
+
+    def down():
+        raise OSError("no supervisor")
+
+    doc = load_settings(store, {"db_path": "/data/x.db"}, trim=lambda o: None, fetch_raw=down)
+    assert store.get_config() is None and doc["game_lock"] == []   # defaults for now, retried next start
+
+
+def test_trim_only_while_old_settings_are_stored(tmp_path):
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.set_config(_sd.migrate({}))
+    posted = []
+    load_settings(store, {"db_path": "/d"}, trim=posted.append, fetch_raw=lambda: {"db_path": "/d", "link_port": 8099})
+    assert posted == []
+
+
+def test_supervisor_options_reads_info():
+    from tk_budget.main import supervisor_options
+    seen = []
+
+    def fetch(url, headers):
+        seen.append((url, headers))
+        return json.dumps({"result": "ok", "data": {"options": {"familylink": []}}}).encode()
+
+    assert supervisor_options({"SUPERVISOR_TOKEN": "t"}, fetch)() == {"familylink": []}
+    assert seen == [("http://supervisor/addons/self/info", {"Authorization": "Bearer t"})]
+    with pytest.raises(OSError):
+        supervisor_options({}, fetch)()
+    with pytest.raises(OSError):
+        supervisor_options({"SUPERVISOR_TOKEN": "t"}, lambda u, h: b'{"result": "error", "message": "no"}')()
+
+
+def test_ha_sensors_lists_sensor_entities():
+    from tk_budget.main import ha_sensors
+    states = [{"entity_id": "sensor.kid_a_daily_screen_time"}, {"entity_id": "switch.x"}, {"state": "1"}]
+    assert ha_sensors({"SUPERVISOR_TOKEN": "t"}, lambda u, h: json.dumps(states).encode())() == \
+        ["sensor.kid_a_daily_screen_time"]
+    assert ha_sensors({}, None)() == []
+
+
+def test_reexec_closes_mqtt_and_restarts_the_process(monkeypatch):
+    import sys as _sys
+    from tk_budget import main
+    calls = []
+
+    class Bus:
+        def stop(self):
+            calls.append("stop")
+
+    monkeypatch.setattr(main.os, "execv", lambda exe, argv: calls.append(argv))
+    main.reexec(Bus())
+    assert calls == ["stop", [_sys.executable, "-m", "tk_budget.main"]]
+
+
+def test_settings_page_port_taken_is_logged_not_fatal(monkeypatch, tmp_path):
+    from tk_budget import main
+    monkeypatch.setattr(main.SettingsServer, "start", lambda self: (_ for _ in ()).throw(OSError("in use")))
+    assert main.start_settings_page(Store(str(tmp_path / "db.sqlite")), object(), object()) is None

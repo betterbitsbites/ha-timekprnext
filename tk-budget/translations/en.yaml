@@ -1,80 +1,10 @@
 configuration:
   db_path:
     name: Database
-    description: Keep /data/tk-budget.db (statistics live there and are kept with add-on backups).
-  familylink:
-    name: Google Family Link
-    description: 'Optional, phone time from the Google Family Link integration. Add one entry per kid: kid = the Linux user name (as in the device "Screen time <kid>"), entity = the kid''s Family Link sensor with today''s screen time (Settings → Entities, search "daily_screen_time").'
-  play_groups:
-    name: Play groups
-    description: 'Kinds of games that count as PlayTime. Each kid gets a switch "Play: <name>" per group; the agents set the masks of the groups that are on in timekpr, and keep masks you entered in timekpr yourself. name = letters, digits, space, _ and -; it is shown by the sensor "Playing". masks = timekpr process masks separated by ;, matched against the program''s path (e.g. .*/gamescope). default = the switch state for a kid that has none yet. Wine is off by default: it counts every Windows program, not only games.'
-  game_lock:
-    name: Game lock
-    description: 'Optional, what happens when a kid''s play time or total time is used up; it is undone when time is available. Several entries per kid, each with an entity OR an action. kid = the Linux user name. entity = a switch that goes OFF when time is up: right for a rule that ALLOWS games (e.g. a pfSense allow rule). For a rule or group that BLOCKS games, also set on_when_locked: true, then it goes ON when time is up. action = any HA action, e.g. script.pihole_clients_set_group; data = its data as JSON in one line, where "$locked" becomes true when time is up and false when it is back ("$unlocked" the other way round), e.g. {"client": "<kid-pc>", "group": "block-games", "enable": "$locked"}. when = locked or unlocked runs an entry only in that direction: firewall rules only affect new connections, so add pfsense.kill_states with when: locked after the rule, to end running game connections. A kid''s entries run in their order. Switched only on these transitions, so a manual change stays until the next one. Pi-hole example: see the README, Game lock. Pi-hole built in: pihole_client = the kid''s PC as Pi-hole knows it (IP address, host name or comment of the client entry) and pihole_group = the group that blocks games (e.g. block-games); the PC is in the group while time is up. Needs pihole_url and pihole_password below; no entity, action or data then.'
-  pihole_url:
-    name: Pi-hole address
-    description: 'Only for game lock entries with pihole_client: the address of Pi-hole v6, e.g. http://192.168.1.2 or http://pi.hole (without /admin).'
-  pihole_password:
-    name: Pi-hole app password
-    description: 'Pi-hole → Settings → Web interface / API → "Configure app password". Leave empty if Pi-hole has no password.'
-  pihole_verify_tls:
-    name: Check Pi-hole's certificate
-    description: Only for an https address. Off (default) accepts Pi-hole's own self-signed certificate.
+    description: 'Keep /data/tk-budget.db (statistics and settings live there and are kept with add-on backups). All other settings are on the page "Screen time settings" in the sidebar.'
   link_port:
     name: Link port (inside the add-on)
     description: Leave at 8099; change the host-side port under Network instead.
-  link_base_url:
-    name: Link address
-    description: How your devices reach this add-on's remote links, e.g. http://homeassistant.local:8199. Empty = path only.
-  dashboard_kids:
-    name: Start on dashboard
-    description: 'Each kid has a switch "On dashboard" (device "Screen time <kid> · Parents") that puts its card on the dashboard "Screen time", created and kept current by the add-on; manual edits there are overwritten. New kids start with the switch off; kids listed here (Linux user names, e.g. kid-a) start with it on. After that only the switch counts.'
-  dashboard_style:
-    name: Card style
-    description: builtin = Home Assistant's own cards; mushroom = needs Mushroom (HACS).
-  dashboard_language:
-    name: Card language
-    description: 'Language of the cards and of the texts tk-budget publishes: en or de.'
-  dashboard_title:
-    name: Dashboard title
-    description: Empty = "Screen time" or "Bildschirmzeit" by card language.
-  kid_dashboard:
-    name: Dashboard per kid
-    description: Also create /<kid>-tk-budget with only the kid's own card (no templates, works with ha-rbac).
-  parents:
-    name: Parents (Telegram)
-    description: 'Optional. Name and numeric Telegram user id of each parent who may answer the kid''s requests (the id e.g. from @userinfobot in Telegram). The first answer counts. HA''s Telegram bot integration must be set up with these ids as allowed chat ids. Empty = kid requests are refused.'
-  telegram_config_entry_id:
-    name: Telegram bot entry
-    description: 'Only with several Telegram bots in Home Assistant: the config entry id of the one to use. Find it in Developer tools → Template with {{ config_entry_id(''<an entity of that bot>'') }}.'
-  experimental:
-    name: Experimental
-    description: Features that reach into the kid's PC. Each one is off by default and then not visible anywhere; switched on, it appears in the card "Experimental" on the parents' dashboard (never on the kid's).
-    fields:
-      remote_connect:
-        name: Remote connect links
-        description: 'Links to open the kid''s desktop remotely: RustDesk while it runs on the PC, else RDP (Wayland) or VNC (X11). Set up with setup-kid-pc.sh --remote.'
-      end_sessions:
-        name: End sessions
-        description: Buttons "End inactive" and "Log out everywhere". Logging out loses unsaved work.
-      screenshot:
-        name: Screenshot on demand
-        description: One picture of the kid's screen per button press, nothing stored. Needs tk-agent 0.6.0 or later on the PC. Works on KDE Plasma and other X11 desktops, not on GNOME (Wayland).
-      screenshot_notify_kid:
-        name: Tell the kid about a screenshot
-        description: The kid gets a desktop notification after each screenshot. Off = no notification.
-      remote_update:
-        name: Update agents remotely
-        description: 'Button "Update agents" in the card "Kids": every PC that is on and runs another agent version downloads this add-on version''s release from GitHub and installs it (as root). Needs tk-agent 0.22.6 or later and internet on the PC; agents installed with makepkg are left alone.'
-      window_title:
-        name: Active window
-        description: 'Sensor "Active window" on the parents'' device: the title and program of the window the kid has in front, on KDE Plasma (Wayland and X11) and other X11 desktops; not on GNOME with Wayland. Read about every 45 s while the kid''s session is in use. Titles can show private things (chats, searches): only switch it on if the kids know. Needs tk-agent 0.22.12 or later.'
-      messages:
-        name: Message to the kid
-        description: 'Field "Message" and button "Send message" on the parents'' device: the text pops up as a critical desktop notification on every PC where the kid is logged in. It usually stays until clicked away, but nothing reports whether it was seen; it does not show without a notification service, in gamescope or with "Do not disturb". Needs tk-agent 0.22.16 or later.'
-      package_manager:
-        name: Package management
-        description: 'Switch "Package management" with a duration on the parents'' device: while on, the kid may install, remove and update programs from the repositories with the CachyOS Package Installer (with their own password). No AUR, no command line; timekpr and tk-agent cannot be removed. Needs setup-kid-pc.sh --packages (Arch-based distributions) and tk-agent 0.22.17 or later.'
   broker_host:
     name: MQTT broker host
     description: Leave empty to use the Mosquitto add-on.

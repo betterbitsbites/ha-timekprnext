@@ -153,3 +153,12 @@ def test_unknown_client_names_only_a_few_similar_ones():
     assert len(msg.split("similar: ")[1].split(" (")[0].split(", ")) <= 5
     with pytest.raises(PiHoleError, match=r"no similar name \(41 clients\)"):
         ph(fake).set_group("zzzzzzzzzzzz", "block-games", True)
+
+
+def test_choices_for_the_settings_page():
+    fake = FakePiHole()
+    c = ph(fake).choices()
+    assert c["groups"] == ["Default", "block-games"]
+    assert c["clients"] == [{"client": "192.168.1.96", "label": "192.168.1.96 · pc1.lan · pc1"},
+                            {"client": "pc2.lan", "label": "pc2.lan"}]
+    assert fake.logged_out == 1
