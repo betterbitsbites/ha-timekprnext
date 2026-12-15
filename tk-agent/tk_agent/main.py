@@ -15,6 +15,7 @@ from . import __version__
 from .agent import Agent
 from .config import load
 from .meter import UsageMeter
+from .packages import PackageAccess
 from .playing import ProcScanner
 from .screenshot import Capturer
 from .sessions import Loginctl, RustdeskProbe
@@ -41,7 +42,7 @@ def main() -> None:
     agent = Agent(cfg, bus, Timekpra(),
                   lambda name: UsageMeter(os.path.join(cfg.state_dir, f"{name}.json"), clock), clock, Loginctl(), ProcScanner(), Capturer(),
                   rustdesk=RustdeskProbe(cfg.rustdesk_port).available,
-                  updater=Updater(os.path.join(cfg.state_dir, "update")))
+                  updater=Updater(os.path.join(cfg.state_dir, "update")), packages=PackageAccess())
     agent.start()
     log.info("tk-agent %s on %s running for all timekpr users", __version__, cfg.host_id)
     while True:

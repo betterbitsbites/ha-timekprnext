@@ -198,3 +198,14 @@ def test_action_message():
     old = Action.from_json('{"op":"logout","ts":"x"}')        # add-ons before 0.22.16
     assert (old.title, old.text) == ("", "")
     assert Cmd.from_json('{"op":"message"}').op == "message"
+
+
+def test_settings_and_sessions_packages():
+    s = Settings(time_up_action="lock", packages=True, packages_until=1800000000)
+    assert Settings.from_json(s.to_json()) == s
+    old = Settings.from_json('{"time_up_action":"lock"}')          # add-ons before 0.22.17
+    assert (old.packages, old.packages_until) == (False, 0)
+    with pytest.raises(ValueError):
+        Settings(time_up_action="lock", packages_until=-1)
+    assert Sessions.from_json('{"count":1,"locked":0}').packages == ""   # agents before 0.22.17
+    assert Sessions(count=1, locked=0, packages="missing").packages == "missing"

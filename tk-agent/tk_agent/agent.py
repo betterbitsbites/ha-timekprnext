@@ -52,6 +52,7 @@ from .config import Config
 from .meter import UsageMeter
 from .activities import merge_activities
 from .playing import find_playing, parse_activities
+from .packages import PackageAccess
 from .sessions import GRAPHICAL, Session, connect_url, inactive, primary
 from .timekpra import LOCKOUT_TYPES
 
@@ -141,8 +142,14 @@ class Agent:
                  sessions: SessionsLike | None = None, procs: ProcsLike | None = None,
                  capturer: CapturerLike | None = None,
                  spawn: Callable[[Callable[[], None]], None] | None = None,
-                 rustdesk: Callable[[], bool] | None = None, updater: UpdaterLike | None = None) -> None:
+                 rustdesk: Callable[[], bool] | None = None, updater: UpdaterLike | None = None,
+                 packages: PackageAccess | None = None) -> None:
         self.cfg = cfg
+        # package management (add-on option experimental.package_manager): user -> (on, until epoch s,
+        # 0 = no end) from the settings; a user without settings since the start is taken out
+        self._packages = packages
+        self._pkg_wanted: dict[str, tuple[bool, int]] = {}
+        self._pkg_state: dict[str, str] = {}
         self._updater = updater  # remote update on request (add-on option experimental.remote_update)
         self._updating = False  # one update at a time
         self._rustdesk = rustdesk or (lambda: False)  # RustDesk answers here: links switch to it
@@ -214,6 +221,7 @@ class Agent:
     def tick(self) -> None:
         self._refresh_users()
         for user in self._users:
+            self._apply_packages(user)
             try:
                 logged_in = self._tick_user(user)
             except Exception:
@@ -221,6 +229,17 @@ class Agent:
                 continue
             if logged_in:
                 self._ack(user)
+
+    def _apply_packages(self, user: str) -> None:
+        if self._packages is None:
+            return
+        on, until = self._pkg_wanted.get(user, (False, 0))
+        if on and until and self._clock.now().timestamp() >= until:
+            on = False  # the end, enforced here also without Home Assistant
+        try:
+            self._pkg_state[user] = self._packages.set(user, on)
+        except Exception:
+            log.exception("package management for %s failed", user)
 
     def _ack(self, user: str) -> None:
         snap = self._snap[user]
@@ -473,7 +492,8 @@ class Agent:
         window, app = self._window(user, p)
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
                           kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]
-                          playing=self._playing(user) if live else "", window=window, window_app=app)
+                          playing=self._playing(user) if live else "", window=window, window_app=app,
+                          packages=self._pkg_state.get(user, ""))
         if self._sess_sent.get(user) != report:
             self._bus.publish(topics.sessions(self.cfg.host_id, user), report.to_json(), retain=True)
             self._sess_sent[user] = report
@@ -570,6 +590,7 @@ class Agent:
             self._acts_wanted[user] = acts
             self.wake.set()
         self._window_on[user] = s.window_title
+        self._pkg_wanted[user] = (s.packages, s.packages_until)
 
     @_locked
     def _on_own_usage(self, topic: str, payload: str) -> None:

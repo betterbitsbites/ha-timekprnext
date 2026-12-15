@@ -114,9 +114,13 @@ class Settings(_Payload):
     play_activities: str = ""
     play_known: str = ""
     window_title: bool = False  # read the kid's active window (add-on option experimental.window_title)
+    # package management with a GUI tool (option experimental.package_manager): the parents' switch,
+    # and its end in epoch seconds (0 = no end); the agent enforces the end itself
+    packages: bool = False
+    packages_until: int = 0
 
     def __post_init__(self) -> None:
-        _non_negative(rev=self.rev)
+        _non_negative(rev=self.rev, packages_until=self.packages_until)
 
 
 @dataclass(frozen=True)
@@ -155,6 +159,9 @@ class Sessions(_Payload):
     playing: str = ""
     window: str = ""
     window_app: str = ""
+    # the kid's package management on this PC: "on" / "off", "missing" (not set up with
+    # setup-kid-pc.sh --packages), "" (agent before 0.22.17)
+    packages: str = ""
 
     def __post_init__(self) -> None:
         _non_negative(count=self.count, locked=self.locked)

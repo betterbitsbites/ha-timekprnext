@@ -585,7 +585,7 @@ def test_sessions_published_retained_once_and_on_change(senv):
     agent.tick()
     assert json.loads(bus.retained[topics.sessions(HOST, KID)]) == {
         "count": 1, "locked": 1, "state": "locked", "kind": "wayland", "connect": "", "playing": "",
-        "window": "", "window_app": ""}
+        "window": "", "window_app": "", "packages": ""}
     assert [r for t, _, r in bus.published if t == topics.sessions(HOST, KID)] == [True]
     assert published_sessions(bus) == [(1, 1)]
     fs.by_user[USER] = [sess("5", locked=True), sess("8")]
