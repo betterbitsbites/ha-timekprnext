@@ -69,6 +69,9 @@ configuration:
       window_title:
         name: Aktives Fenster
         description: 'Sensor „Active window“ auf dem Eltern-Gerät: Titel und Programm des Fensters, das das Kind vorne hat, unter KDE Plasma (Wayland und X11) und anderen X11-Desktops; nicht unter GNOME mit Wayland. Gelesen etwa alle 45 s, solange die Sitzung des Kindes benutzt wird. Titel können Privates zeigen (Chats, Suchen): nur einschalten, wenn die Kinder Bescheid wissen. Braucht tk-agent 0.22.12 oder neuer.'
+      messages:
+        name: Nachricht an das Kind
+        description: 'Feld „Message“ und Knopf „Send message“ auf dem Eltern-Gerät: Der Text erscheint als kritische Desktop-Benachrichtigung auf jedem PC, an dem das Kind angemeldet ist. Meist bleibt sie, bis sie weggeklickt wird, aber ob sie gesehen wurde, meldet niemand zurück; ohne Benachrichtigungsdienst, in gamescope oder bei „Nicht stören“ erscheint sie nicht. Braucht tk-agent 0.22.16 oder neuer.'
   broker_host:
     name: MQTT-Broker
     description: Leer lassen, dann wird das Mosquitto-Add-on benutzt.

@@ -45,6 +45,13 @@ _KIND_LABELS = {"wayland": "Wayland", "x11": "X11", "tty": "Text"}
 
 SHOT_TIMEOUT_S = 15
 SHOT_MIN_GAP_S = 10
+MSG_TEXTS = {
+    "en": {"title": "Message from your parents", "sent": "sent to {hosts} · {time}",
+           "no_session": "not logged in · {time}", "empty": "empty message"},
+    "de": {"title": "Nachricht von deinen Eltern", "sent": "gesendet an {hosts} · {time}",
+           "no_session": "nicht angemeldet · {time}", "empty": "leere Nachricht"},
+}
+
 SHOT_TEXTS = {
     "en": {"notify": "A parent took a screenshot of your screen.", "waiting": "waiting for {host} …",
            "wait": "{host}: please wait", "no_host": "no PC known yet", "done": "{host} · {time}",
@@ -130,6 +137,7 @@ class BudgetService:
         self._dashboard_listener: Callable[[], None] = lambda: None
         self._game_lock_listener: Callable[[str, bool], None] = lambda kid, locked: None
         self._game_lock: dict[str, bool] = {}  # kid -> last published lock state
+        self._msg_status: dict[str, str] = {}  # kid -> status of the last message (never stored)
         self._timer = timer  # timer(seconds, fn): the screenshot's "no answer"
         self._shot_hosts: dict[str, list[str]] = {}  # kid -> hosts in the announced select
         self._shot_host: dict[str, str] = {}  # kid -> host picked in the select
@@ -239,6 +247,12 @@ class BudgetService:
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         else:  # switched off (or never on): HA removes the sensor
             self._bus.publish(discovery.window_topic(kid), "", retain=True)
+        if self._messages_on():
+            for topic, payload in discovery.message_entities(kid):
+                self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+        else:  # switched off (or never on): HA removes the entities
+            for topic in discovery.message_topics(kid):
+                self._bus.publish(topic, "", retain=True)
         if kid in self._phone_kids:
             for topic, payload in discovery.combined_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -839,6 +853,14 @@ class BudgetService:
             self._on_bonus_set(kid, key, payload)
             self._publish(kid, force=False)
             return
+        if key in ("message", "message_send"):
+            if self._messages_on():
+                if key == "message":
+                    self._store.set_setting(kid, "message", payload.strip()[:discovery.MESSAGE_MAX])
+                else:
+                    self._send_message(kid)
+                self._publish(kid, force=False)
+            return
         if key == "weekly_total_min":
             try:
                 minutes = int(float(payload))
@@ -962,6 +984,28 @@ class BudgetService:
 
     def _window_on(self) -> bool:
         return bool(self._features.get("window_title"))
+
+    # --- message to the kid (option experimental.messages) --------------------------------------------
+
+    def _messages_on(self) -> bool:
+        return bool(self._features.get("messages"))
+
+    def _send_message(self, kid: str) -> None:
+        """A critical notification on every PC where the kid has a desktop session; nothing comes back,
+        so the status says where it was sent, not whether it was seen."""
+        texts = MSG_TEXTS.get(self._lang, MSG_TEXTS["en"])
+        text = (self._store.get_setting(kid, "message", "") or "").strip()[:discovery.MESSAGE_MAX]
+        now = self._clock.now()
+        hosts = [h for h in self._hosts_of(kid) if self._logged_in(kid, h)]
+        if not text:
+            self._msg_status[kid] = texts["empty"]
+        elif not hosts:
+            self._msg_status[kid] = texts["no_session"].format(time=f"{now:%H:%M}")
+        else:
+            self._bus.publish(topics.action(kid), Action(op="message", ts=now.isoformat(), title=texts["title"],
+                                                         text=text).to_json(), retain=False)
+            self._msg_status[kid] = texts["sent"].format(hosts=", ".join(hosts), time=f"{now:%H:%M}")
+        log.info("message for %s: %s", kid, self._msg_status[kid])
 
     def _shots_on(self) -> bool:
         return bool(self._features.get("screenshot"))
@@ -1322,6 +1366,8 @@ class BudgetService:
             "request_reason": self._store.get_setting(kid, "request_reason", "") or "",
             "direct_minutes": self._int_setting(kid, "direct_minutes", 30),
             "direct_reason": self._store.get_setting(kid, "direct_reason", "") or "",
+            "message": self._store.get_setting(kid, "message", "") or "",
+            "message_status": self._msg_status.get(kid, ""),
         }, sort_keys=True)
         if not force and self._last.get(kid) == (rem_json, state_json):
             return

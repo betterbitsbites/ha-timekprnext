@@ -471,6 +471,7 @@ Some tools reach further into the kid's PC than the time budget does. They sit i
 | Screenshot on demand | `screenshot` | One picture of the kid's screen per button press, see [Screenshots](#screenshots). Needs tk-agent 0.6.0 on the PC. |
 | Tell the kid about a screenshot | `screenshot_notify_kid` | On by default: the kid gets a desktop notification after each screenshot. |
 | Active window | `window_title` | Sensor "Active window": title and program of the window the kid has in front, see [Active window](#active-window). Needs tk-agent 0.22.12 on the PC. |
+| Message to the kid | `messages` | Field "Message" and button "Send message": the text pops up on the kid's desktop, see [Message to the kid](#message-to-the-kid). Needs tk-agent 0.22.16 on the PC. |
 | Update agents remotely | `remote_update` | Button "Update agents" in the card "Kids" on the parents' dashboard, see [Remote agent update](#remote-agent-update). Needs tk-agent 0.22.6 on the PC. |
 
 The buttons and the screenshot belong to the HA device **"Screen time <kid> · Parents"**, not to "Screen time <kid>", so a kid with [read access via ha-rbac](#kid-access-with-ha-rbac) cannot see or press them. Entity ids keep their names (`button.tk_<kid>_logout`, ...); "experimental" is only the stage of a feature, so nothing has to be renamed when one becomes a regular feature.
@@ -506,6 +507,17 @@ The sensor **Active window** (`sensor.tk_<kid>_active_window`, on the parents' d
 | KDE Plasma (Wayland and X11) | yes | a small KWin script over the session bus; its answer comes back through the journal |
 | other X11 desktops (Openbox, Xfce, ...) | yes, not verified | `xprop` (installed by `install.sh`) |
 | GNOME on Wayland, wlroots (Sway, Hyprland) | no | — |
+
+#### Message to the kid
+
+Type a short text into **Message** on the card "Experimental · <kid>" (at most 255 characters, e.g. "Dinner in 10 minutes") and press **Send message**. On every PC where the kid is logged in with a desktop, it pops up as a critical notification "Message from your parents". The status line says where it went (`sent to pc1 · 17:40`) or why not (`not logged in · 17:40`, `empty message`). The text stays in the field for the next time.
+
+- **For information only:** nothing reports back whether the kid saw it. The status says where it was sent, not that it arrived.
+- **How long it stays:** critical notifications stay until clicked away on KDE Plasma, GNOME, Cinnamon, Xfce and with mako, dunst or swaync; other notification services may let them expire.
+- **When it does not show:** without a notification service (a bare window manager such as i3), in games running in gamescope (Steam Big Picture), with "Do not disturb" on (then it only lands in the notification list), and on PCs that are off. Over a fullscreen game it usually shows on Wayland desktops, but not always on X11. A locked screen shows it after unlocking, if the desktop keeps it.
+- **Not sent later:** a kid who is not logged in does not get the message when they log in.
+
+The agent runs `notify-send` as the kid in the kid's session, like the screenshot notification; `install.sh` installs it.
 
 #### Remote agent update
 

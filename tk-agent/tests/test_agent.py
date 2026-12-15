@@ -1395,6 +1395,13 @@ class FakeCapturer:
     window = ("Krunker.io – Mozilla Firefox", "firefox")
     windows_read = 0
 
+    messages = None
+
+    def message(self, kid, session, title, text):
+        if self.messages is None:
+            self.messages = []
+        self.messages.append((kid, session.id, title, text))
+
     def active_window(self, kid, session):
         self.windows_read += 1
         return self.window
@@ -1712,3 +1719,29 @@ def test_active_window_change_is_published(shot_env):
     cap.window = ("Minecraft 1.21", "java")
     agent.tick()
     assert last_sessions(bus).window == "Minecraft 1.21"
+
+
+# --- message to the kid (add-on option experimental.messages) -----------------------------------------
+
+def send_message(bus, clock, text="Dinner in 10 minutes", ts=None):
+    a = Action(op="message", ts=ts or clock.now().isoformat(), title="Message from your parents", text=text)
+    bus.publish(topics.action(KID), a.to_json())
+
+
+def test_message_shown_in_the_kids_session(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    send_message(bus, clock)
+    assert cap.messages is None            # not in the MQTT callback: in its own job
+    jobs.pop()()
+    assert cap.messages == [(USER, "2", "Message from your parents", "Dinner in 10 minutes")]
+    assert agent._sessions.ended_users == []   # not taken for an "end inactive"
+
+
+def test_message_old_or_without_graphical_session_is_dropped(shot_env):
+    agent, bus, clock, cap, jobs = shot_env
+    send_message(bus, clock, ts=(clock.now() - timedelta(minutes=5)).isoformat())
+    agent._sessions.by_user[USER] = []
+    send_message(bus, clock)
+    for job in jobs:
+        job()
+    assert cap.messages is None

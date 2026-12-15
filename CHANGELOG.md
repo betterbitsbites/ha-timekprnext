@@ -2,6 +2,15 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.22.16 (add-on and tk-agent)
+
+**Message to the kid (experimental).** New switch **Message to the kid** (`messages`, off by default) in the add-on option section Experimental. The card "Experimental · <kid>" gets a field **Message**, a button **Send message** and a status line. The text pops up as a critical desktop notification "Message from your parents" on every PC where the kid is logged in with a desktop.
+
+- It is for information only: nothing reports back whether the kid saw it, and it does not show without a notification service, in gamescope or with "Do not disturb". See [Message to the kid](README.md#message-to-the-kid).
+- New entities on the parents' device: `text.tk_<kid>_message`, `button.tk_<kid>_send_message`, `sensor.tk_<kid>_message_status`.
+
+Update the agents to 0.22.16 for the messages (agents before ignore them with a warning in their log). Without the switch, nothing changes.
+
 ## 0.22.15 (add-on; tk-agent only the version)
 
 **The bars show this week's adjustment.** Next to the minutes left, a bracket says what this week's (or today's) allowance differs from the saved limit, e.g. `Week · min left 810 (+30)` after two "+15" this week. It covers ±15, grants and learning time; without a bracket the saved limit applies unchanged. So the cards show at a glance what is only for this week, and the settings "min / week" what applies from next week on.

@@ -97,6 +97,7 @@ class CapturerLike(Protocol):
     def capture(self, kid: str, session: Session | None) -> tuple[bool, str, str]: ...
     def notify(self, kid: str, session: Session | None, text: str) -> None: ...
     def active_window(self, kid: str, session: Session | None) -> tuple[str, str]: ...
+    def message(self, kid: str, session: Session | None, title: str, text: str) -> None: ...
 
 
 class SessionsLike(Protocol):
@@ -605,6 +606,9 @@ class Agent:
         if abs(age) > ACTION_MAX_AGE_S:
             log.warning("ignoring stale action %s for %s (ts %s)", a.op, user, a.ts)
             return
+        if a.op == "message":
+            self._show_message(user, a.title, a.text)
+            return
         try:
             if a.op == "logout":
                 self._sessions.terminate_user(user)
@@ -617,6 +621,23 @@ class Agent:
         except Exception as e:
             log.warning("action %s for %s failed: %s", a.op, user, e)
         self._sess_sent.pop(user, None)  # republish on the next tick
+
+    def _show_message(self, user: str, title: str, text: str) -> None:
+        """A parent's message as a critical notification in the kid's graphical session; nothing is
+        reported back (add-on option experimental.messages)."""
+        if self._capturer is None or self._sessions is None:
+            return
+        try:
+            session = primary([s for s in self._sessions.sessions(user) if s.state != "closing"])
+        except Exception as e:
+            log.warning("message for %s not shown: %s", user, e)
+            return
+        if session is None or session.type not in GRAPHICAL:
+            log.info("message for %s not shown: no graphical session", user)
+            return
+        capturer = self._capturer
+        self._spawn(lambda: capturer.message(user, session, title, text))  # never block the MQTT thread
+        log.info("message for %s shown", user)
 
     def _on_screenshot(self, topic: str, payload: str) -> None:
         user = topic.split("/")[2]

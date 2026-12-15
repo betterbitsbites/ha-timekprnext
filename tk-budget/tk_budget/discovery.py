@@ -223,6 +223,32 @@ def window_topic(kid: str) -> str:
     return _topic("sensor", kid, "active_window")
 
 
+MESSAGE_MAX = 255  # HA's text entity allows at most 255 characters
+
+
+def message_entities(kid: str) -> list[tuple[str, dict]]:
+    """Text, button and status for a message to the kid, on the parents' device (option
+    experimental.messages). The text keeps its value for the next send."""
+    st = state_topic(kid)
+    out = []
+    p = _base(kid, "text", "message", "Message", _parents_device(kid))
+    p.update(state_topic=st, command_topic=set_topic(kid, "message"), value_template="{{ value_json.message }}",
+             max=MESSAGE_MAX, icon="mdi:message-text-outline")
+    out.append((_topic("text", kid, "message"), p))
+    p = _base(kid, "button", "send_message", "Send message", _parents_device(kid))
+    p.update(command_topic=set_topic(kid, "message_send"), payload_press="PRESS", icon="mdi:message-arrow-right")
+    out.append((_topic("button", kid, "send_message"), p))
+    p = _base(kid, "sensor", "message_status", "Message status", _parents_device(kid))
+    p.update(state_topic=st, value_template="{{ value_json.message_status or 'none' }}",
+             icon="mdi:message-badge-outline")
+    out.append((_topic("sensor", kid, "message_status"), p))
+    return out
+
+
+def message_topics(kid: str) -> list[str]:
+    return [t for t, _ in message_entities(kid)]
+
+
 def session_topics(kid: str) -> list[str]:
     return [_topic("button", kid, obj) for obj, *_ in _SESSION_BUTTONS]
 

@@ -118,3 +118,26 @@ def test_failed_helper_gives_nothing(tmp_path):
     cap, _keep = make(tmp_path, runner)
     assert cap.active_window("kid-a", sess()) == ("", "")
     assert [c[0] for c in runner.calls] == ["setpriv"]
+
+
+# --- Capturer.message (a parent's message) ------------------------------------------------------------
+
+def test_message_is_a_critical_notification_as_the_kid(tmp_path):
+    runner = Runner()
+    cap, _keep = make(tmp_path, runner, tools=("notify-send",))
+    cap.message("kid-a", sess(), "Message from your parents", "-n dinner")
+    (argv,) = runner.calls
+    assert argv[0] == "setpriv"
+    tail = argv[argv.index("notify-send"):]
+    assert tail[:3] == ["notify-send", "-u", "critical"]
+    assert tail[-3:] == ["--", "Message from your parents", "-n dinner"]   # text never read as an option
+
+
+def test_message_without_notify_send_or_display_does_nothing(tmp_path):
+    runner = Runner()
+    cap, _keep = make(tmp_path, runner, tools=())
+    cap.message("kid-a", sess(), "t", "x")
+    cap, _keep = make(tmp_path / "b", runner, tools=("notify-send",), sockets=())
+    cap.message("kid-a", sess(), "t", "x")
+    cap.message("kid-a", None, "t", "x")
+    assert runner.calls == []

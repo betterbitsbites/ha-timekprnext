@@ -41,6 +41,23 @@ cards:
   - type: entities
     show_header_toggle: false
     entities:
+      - entity: text.tk_kid_a_message
+        name: Message
+      - entity: sensor.tk_kid_a_message_status
+        name: Message
+      - type: buttons
+        entities:
+          - entity: button.tk_kid_a_send_message
+            name: Send message
+            icon: mdi:message-arrow-right
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.tk_kid_a_send_message
+  - type: entities
+    show_header_toggle: false
+    entities:
       - entity: select.tk_kid_a_screenshot_host
         name: Screenshot of
       - entity: sensor.tk_kid_a_screenshot_status

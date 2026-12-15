@@ -13,8 +13,8 @@ if TYPE_CHECKING:  # typing.Self is Python 3.11+; Ubuntu 22.04 ships 3.10
     from typing import Self
 
 EventType = Literal["time_low", "time_up", "login", "logout"]
-CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout", "screenshot"]
-ActionOp = Literal["end_inactive", "logout"]
+CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout", "screenshot", "message"]
+ActionOp = Literal["end_inactive", "logout", "message"]
 UpdateState = Literal["started", "failed", "skipped"]
 _TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
@@ -164,8 +164,13 @@ class Sessions(_Payload):
 
 @dataclass(frozen=True)
 class Action(_Payload):
+    """An action on the kid's sessions on every PC. op "message": show `title`/`text` as a critical
+    desktop notification (add-on option experimental.messages; nothing is reported back)."""
+
     op: ActionOp
     ts: str
+    title: str = ""
+    text: str = ""
 
 
 @dataclass(frozen=True)

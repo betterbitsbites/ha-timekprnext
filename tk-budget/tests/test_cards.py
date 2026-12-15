@@ -344,7 +344,7 @@ def test_mushroom_switches_say_on_off_in_the_card_language(lang, on, off):
 # --- experimental card ----------------------------------------------------------------------------
 
 ALL_ON = {"remote_connect": True, "end_sessions": True, "screenshot": True, "screenshot_notify_kid": True,
-          "window_title": True}
+          "window_title": True, "messages": True}
 
 
 def exp(style, lang, **features):

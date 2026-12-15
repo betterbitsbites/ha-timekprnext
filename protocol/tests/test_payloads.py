@@ -190,3 +190,11 @@ def test_agent_update_payloads():
     assert AgentUpdateResult.from_json(r.to_json()) == r
     with pytest.raises(ValueError):
         AgentUpdateResult.from_json('{"tag": "v0.22.6", "state": "bogus"}')
+
+
+def test_action_message():
+    a = Action(op="message", ts="2026-12-15T17:40:00", title="Message from your parents", text="Dinner in 10 minutes")
+    assert Action.from_json(a.to_json()) == a
+    old = Action.from_json('{"op":"logout","ts":"x"}')        # add-ons before 0.22.16
+    assert (old.title, old.text) == ("", "")
+    assert Cmd.from_json('{"op":"message"}').op == "message"

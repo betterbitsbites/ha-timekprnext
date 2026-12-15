@@ -246,6 +246,24 @@ class Capturer:
         if rc != 0:
             log.warning("notify-send for %s failed (exit %s)", kid, rc)
 
+    def message(self, kid: str, session: Session | None, title: str, text: str) -> None:
+        """A parent's message as a critical notification (stays until clicked away on most desktops);
+        failures are only logged."""
+        if session is None:
+            return
+        if not self._which("notify-send"):
+            log.warning("notify-send missing: message for %s not shown", kid)
+            return
+        found = self._target(kid, session)
+        if found is None:
+            log.warning("message for %s not shown: no display found", kid)
+            return
+        acct, env = found
+        argv = ["notify-send", "-u", "critical", "-a", "Screen time", "-i", "dialog-information", "--", title, text]
+        rc, _ = self._run(self._as_kid(kid, acct, env, argv), NOTIFY_TIMEOUT_S)
+        if rc != 0:
+            log.warning("notify-send of a message for %s failed (exit %s)", kid, rc)
+
     def _win_failed(self, kid: str, why: str) -> tuple[str, str]:
         if (kid, why) not in self._win_warned:  # every tick would repeat it
             self._win_warned.add((kid, why))
