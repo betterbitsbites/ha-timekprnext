@@ -85,7 +85,9 @@ On every tick, per kid:
 
 ### Polkit sees the group change without a new login
 
-Expected, because polkit reads the user's groups on every check. **To verify** on the test PC.
+Verified on 2026-12-15 on a CachyOS test PC.
+- About a minute after the switch, at the agent's next tick, the kid installed and removed a package without a new login.
+- Removing `timekpr-next` was refused by the hook with its message.
 
 ## Non-goals (this step)
 
