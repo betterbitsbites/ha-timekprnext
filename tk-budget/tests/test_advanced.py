@@ -102,3 +102,15 @@ def test_cards_leave_out_what_is_not_there():
         assert ("status" if style == "kid" else "remaining_total") in text
         for obj in ("remaining_play", "bonus_book", "unlock_day", "play_plus_15", "daily_play_limit"):
             assert obj not in text, (style, obj)
+
+
+def test_screenshots_get_a_wide_column_and_open_full_size():
+    from tk_budget import dashboard
+    ids = cards.default_ids(KID)
+    shot = cards.experimental_card(KID, ids.get, "builtin", "en", {"screenshot": True})
+    pic = next(c for c in shot["cards"] if c["type"] == "picture-entity")
+    assert pic["tap_action"] == {"action": "more-info"}
+    registry = [{"entity_id": e, "unique_id": f"tk_{KID}_{o}", "platform": "mqtt"} for o, e in ids.items()]
+    config, _ = dashboard.build_config(registry, [KID], "builtin", "en", "Screen time", features={"screenshot": True})
+    kid_sections = [s for s in config["views"][0]["sections"] if s.get("column_span") == 2]
+    assert len(kid_sections) == 1

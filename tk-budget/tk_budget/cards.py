@@ -225,7 +225,9 @@ def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Map
             parts.append({"type": "custom:mushroom-entity-card", "entity": status, "name": t["shot_status"],
                           "icon": "mdi:camera-outline", "secondary_info": "state"})
         # no name or state on the picture: the status line above says which PC and when
-        parts.append({"type": "picture-entity", "entity": img, "show_name": False, "show_state": False})
+        # a tap opens it full size in HA's dialog (pinch to zoom on a phone)
+        parts.append({"type": "picture-entity", "entity": img, "show_name": False, "show_state": False,
+                      "tap_action": {"action": "more-info"}})
     if not parts:
         return None
     head = ({"type": "heading", "heading": title, "icon": "mdi:flask-outline"} if style == "builtin"

@@ -119,7 +119,9 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
     footer: list = [{"type": "markdown", "content": hint}]
     if button:
         footer.append({"type": "tile", "entity": button, "vertical": False})
-    sections = [{"type": "grid", "cards": [{**c, "grid_options": {"columns": "full"}}]} for c in view_cards]
+    # with screenshots a kid's column is twice as wide, so the picture is readable on a wide screen
+    span = {"column_span": 2} if (features or {}).get("screenshot") else {}
+    sections = [{"type": "grid", **span, "cards": [{**c, "grid_options": {"columns": "full"}}]} for c in view_cards]
     overview = kids_overview(registry, everyone, lang, features)
     sections = ([overview] if overview else []) + sections + [
         {"type": "grid", "column_span": MAX_COLUMNS, "cards": footer}]
