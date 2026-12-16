@@ -61,7 +61,8 @@ _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_bu
 _FEATURE_OBJECTS = {
     "play_time": {"play_week_paused", "play_week_mode", "playing", "play_limit_active", "weekly_play_budget",
                   "daily_play_active", "daily_play_limit", "play_today", "remaining_play", "play_week_left_pct",
-                  "play_today_left_pct", "play_plus_15", "play_minus_15"},
+                  "play_today_left_pct", "play_plus_15", "play_minus_15",
+                  "weekly_play_min", "daily_play_min"},  # setting keys of the same feature
     "day_unlock": {"day_unlock", "day_unlock_free_min", "unlock_day", "relock_day", "day_locked",
                    "request", "request_kind", "request_send", "request_withdraw"},
     "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",

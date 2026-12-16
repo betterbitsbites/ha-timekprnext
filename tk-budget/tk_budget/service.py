@@ -438,6 +438,9 @@ class BudgetService:
         now = self._clock.now()
         if not self._parents:
             return self._refuse(kid, "refused_parents")
+        if not self._on("day_unlock" if kind == "unlock" else "bonus"):
+            log.info("%s: %s request refused, its feature is off", kid, kind)
+            return
         locked = self._snapshot(kid, now.date()).locked
         if kind == "unlock":
             if not locked:
@@ -871,6 +874,9 @@ class BudgetService:
             self._store.add_adjustment_s(kid, self._week(), c.minutes * 60)
             self._store.add_day_adjustment_s(kid, self._clock.now().date().isoformat(), c.minutes * 60)
         elif c.op == "adjust_play":
+            if not self._on("play_time"):
+                log.info("%s: play time is off, ignoring %s", kid, c.op)
+                return
             self._add_play(kid, c.minutes * 60)
         elif c.op == "screenshot":
             if not self._shots_on():
@@ -893,6 +899,9 @@ class BudgetService:
         parts = topic.split("/")
         kid, key = parts[1], parts[3]
         if kid not in self._kids:
+            return
+        if self._advanced is not None and not discovery.kept(key, self._advanced):
+            log.info("%s: %s belongs to an advanced feature that is off; ignored", kid, key)
             return
         if key == "screenshot_host":
             if self._shots_on() and payload in self._hosts_of(kid):

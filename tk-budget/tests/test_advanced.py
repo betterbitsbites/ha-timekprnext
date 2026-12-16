@@ -114,3 +114,26 @@ def test_screenshots_get_a_wide_column_and_open_full_size():
     config, _ = dashboard.build_config(registry, [KID], "builtin", "en", "Screen time", features={"screenshot": True})
     kid_sections = [s for s in config["views"][0]["sections"] if s.get("column_span") == 2]
     assert len(kid_sections) == 1
+
+
+def test_commands_of_switched_off_features_are_refused(basic):
+    bus, store, svc = basic
+    bus.publish(discovery.set_topic(KID, "weekly_play_min"), "120")
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    bus.publish(discovery.set_topic(KID, "bonus_book"), "PRESS")
+    assert store.get_setting(KID, "weekly_play_min") is None
+    assert not store.get_setting(KID, "unlocked_day")
+    assert store.bonus_balance_s(KID) == 0
+
+
+def test_requests_need_their_feature(tmp_path):
+    from test_bonus_service import PARENTS
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    svc = BudgetService(bus, store, FixedClock(MONDAY), parents=PARENTS,
+                        advanced={**ALL_OFF, "day_unlock": True})
+    svc.start()
+    bus.publish(discovery.set_topic(KID, "request_kind"), "redeem")
+    bus.publish(discovery.set_topic(KID, "request_send"), "PRESS")
+    assert store.latest_request(KID) is None         # bonus is off: no bonus requests
