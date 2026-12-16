@@ -4,7 +4,7 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 ## 0.24.1 (setup-kid-pc.sh; add-on and tk-agent only the version)
 
-**RustDesk from the package sources.** `setup-kid-pc.sh --rustdesk` installs RustDesk from the distribution's package sources when they offer 1.5.5 or later, e.g. CachyOS, so updates come with the system. Otherwise it uses the RustDesk 1.5.5 release from GitHub as before. A RustDesk before 1.5.5 is updated, because only from 1.5.5 on does it show the screen without someone at the PC.
+**RustDesk from the package sources.** `setup-kid-pc.sh --rustdesk` installs RustDesk from the distribution's package sources when they offer 1.5.4 or later, e.g. CachyOS, so updates come with the system. Otherwise it uses the RustDesk 1.5.5 release from GitHub as before. A RustDesk before 1.5.4 is updated, because only from 1.5.4 on does it show the screen without someone at the PC.
 
 **Fixes "conflicting files" for rustdesk on system updates (Arch-based).** The release package's install script copies `rustdesk.desktop`, `rustdesk-link.desktop` and the service unit outside pacman. A newer `rustdesk` from the sources then stops the whole system update. Run `sudo bash setup-kid-pc.sh --rustdesk` again: it removes those copies and switches to the package from the sources. RustDesk's password and settings stay.
 

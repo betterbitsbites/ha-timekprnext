@@ -851,7 +851,7 @@ set_up_krdp() {
 }
 
 # RustDesk from the distribution's package sources when they offer RUSTDESK_MIN or later (e.g.
-# CachyOS), otherwise from its release packages, pinned and checked. From 1.5.5 on the Linux package
+# CachyOS), otherwise from its release packages, pinned and checked. From 1.5.4 on the Linux package
 # shows the screen with no one at the PC (X11 and Wayland), once `allow-drm-capture` is on. Parents connect directly in the home network (direct
 # IP access, no RustDesk server); the agent's link switches to rustdesk:// while the port answers.
 RUSTDESK_VERSION=1.5.5
@@ -862,7 +862,7 @@ RUSTDESK_SHA256_fedora=0173b9749837c4a8cd6cf76de70788702d190189fbbb14b88cdcaf9ab
 RUSTDESK_FILE_arch="rustdesk-$RUSTDESK_VERSION-0-x86_64.pkg.tar.zst"
 RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045a3501
 RUSTDESK_PORT=21118
-RUSTDESK_MIN=1.5.5  # from here RustDesk shows the screen without someone at the PC (unattended access)
+RUSTDESK_MIN=1.5.4  # from here RustDesk shows the screen without someone at the PC (unattended access)
 RUSTDESK_PW_CMD="sudo rustdesk --password '<new-password>'"
 
 # version_lt A B: true if version A is older than B

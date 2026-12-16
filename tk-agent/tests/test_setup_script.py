@@ -892,17 +892,17 @@ def installed_rustdesk(tmp_path):
     (tmp_path / "root/usr/share/rustdesk/rustdesk").touch()
 
 
-@pytest.mark.parametrize("version", ["1.5.3", "1.5.4"])
+@pytest.mark.parametrize("version", ["1.5.2", "1.5.3"])
 def test_rustdesk_rerun_updates_a_version_before_unattended_access(tmp_path, version):
-    """Before 1.5.5 RustDesk shows no screen without someone at the PC: the pinned release replaces it."""
+    """Before 1.5.4 RustDesk shows no screen without someone at the PC: the pinned release replaces it."""
     installed_rustdesk(tmp_path)
     p = rd(tmp_path, version=version, stdin="\n")
     assert "apt-get install -y ./rustdesk-1.5.5-x86_64.deb" in calls(tmp_path)
     assert f"RustDesk {version} is installed" in p.stdout and "rd=1" in p.stdout
 
 
-@pytest.mark.parametrize("version", ["1.5.5", "1.6.0", ""])
-def test_rustdesk_rerun_keeps_1_5_5_or_later_and_an_unknown_version(tmp_path, version):
+@pytest.mark.parametrize("version", ["1.5.4", "1.6.0", ""])
+def test_rustdesk_rerun_keeps_1_5_4_or_later_and_an_unknown_version(tmp_path, version):
     installed_rustdesk(tmp_path)
     rd(tmp_path, version=version, stdin="\n")
     assert not [c for c in calls(tmp_path) if c.startswith(("curl", "apt-get install"))]
@@ -937,15 +937,15 @@ def _rd_with_repo(tmp_path, family, v, code="REMOTE=yes; RUSTDESK=yes; set_up_re
 
 @pytest.mark.parametrize("family", ["arch", "debian", "fedora"])
 def test_rustdesk_from_the_package_sources_when_they_have_it(tmp_path, family):
-    p = _rd_with_repo(tmp_path, family, "1.5.6")
+    p = _rd_with_repo(tmp_path, family, "1.5.4")
     assert "rd=1" in p.stdout, p.stdout + p.stderr
     log = calls(tmp_path)
     assert REPO_INSTALL[family] in log
     assert not [c for c in log if c.startswith("curl")]
-    assert "installing RustDesk 1.5.6 from the distribution's package sources" in p.stdout
+    assert "installing RustDesk 1.5.4 from the distribution's package sources" in p.stdout
 
 
-@pytest.mark.parametrize("family,v", [("arch", "1.4.1"), ("debian", "1.5.4"), ("fedora", "1.5.4")])
+@pytest.mark.parametrize("family,v", [("arch", "1.4.1"), ("debian", "1.5.3"), ("fedora", "1.5.3")])
 def test_rustdesk_too_old_in_the_sources_takes_the_release(tmp_path, family, v):
     p = _rd_with_repo(tmp_path, family, v)
     assert "rd=1" in p.stdout, p.stdout + p.stderr
