@@ -50,11 +50,55 @@ BUDGET_OK=0
 
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     C_OK=$'\e[32m' C_SKIP=$'\e[33m' C_FAIL=$'\e[31m' C_HEAD=$'\e[1m' C_END=$'\e[0m'
+    C_STAGE=$'\e[1;36m' C_DIM=$'\e[2m'
 else
-    C_OK="" C_SKIP="" C_FAIL="" C_HEAD="" C_END=""
+    C_OK="" C_SKIP="" C_FAIL="" C_HEAD="" C_END="" C_STAGE="" C_DIM=""
 fi
 
-head1() { printf '\n%s== %s ==%s\n' "$C_HEAD" "$*" "$C_END"; }
+head1() { printf '\n%s▸ %s%s\n' "$C_HEAD" "$*" "$C_END"; }
+RULE="────────────────────────────────────────────────────────────"
+
+banner() {
+    printf '%s╭%s╮%s\n' "$C_STAGE" "$RULE" "$C_END"
+    printf '%s│%s  %-58s%s│%s\n' "$C_STAGE" "$C_END" "ha-timekprnext - set up a kid's PC" "$C_STAGE" "$C_END"
+    printf '%s│%s  %-58s%s│%s\n' "$C_STAGE" "$C_END" "screen time from Home Assistant (setup $SETUP_VERSION)" "$C_STAGE" "$C_END"
+    printf '%s╰%s╯%s\n' "$C_STAGE" "$RULE" "$C_END"
+    printf '  %s1 Basic%s        day and week time (always)\n' "$C_HEAD" "$C_END"
+    printf '  %s2 Advanced%s     play time, day unlock, bonus, …: switched on in Home Assistant\n' "$C_HEAD" "$C_END"
+    printf '  %s3 Experimental%s remote access, package management (optional)\n' "$C_HEAD" "$C_END"
+    printf '  %sEvery question has a default in [brackets]: Enter takes it.%s\n' "$C_DIM" "$C_END"
+}
+
+# stage N TITLE NOTE: the start of one of the three steps
+stage() {
+    printf '\n%s%s%s\n%s Step %s/3 · %s%s  %s%s%s\n%s%s%s\n' "$C_STAGE" "$RULE" "$C_END" "$C_STAGE" "$1" "$2" "$C_END" \
+        "$C_DIM" "$3" "$C_END" "$C_STAGE" "$RULE" "$C_END"
+}
+
+# choose_experimental: one menu for the experimental parts still to be asked (--yes: none)
+choose_experimental() {
+    [[ "$REMOTE" == ask || "$PACKAGES" == ask ]] || return 0
+    if [[ "$YES" == 1 ]]; then
+        [[ "$REMOTE" == ask ]] && REMOTE=no
+        [[ "$PACKAGES" == ask ]] && PACKAGES=no
+        return 0
+    fi
+    printf 'Experimental parts for this PC (each also needs its switch in the add-on: Screen time settings → Features):\n'
+    [[ "$REMOTE" == ask ]] && printf '  1) %-20s %s\n' "Remote access" "RustDesk, VNC or RDP into the kid's desktop"
+    [[ "$PACKAGES" == ask ]] && printf '  2) %-20s %s\n' "Package management" "the kid installs programs while a parent allows it"
+    local a n
+    read -r -p "Numbers to set up, e.g. 1 2 (Enter = none): " a || a=""
+    [[ "$REMOTE" == ask ]] && REMOTE=no
+    [[ "$PACKAGES" == ask ]] && PACKAGES=no
+    for n in ${a//,/ }; do
+        case "$n" in
+            1) [[ "$REMOTE" == no ]] && REMOTE=yes ;;
+            2) [[ "$PACKAGES" == no ]] && PACKAGES=yes ;;
+            *) info "ignoring $n" ;;
+        esac
+    done
+    return 0
+}
 info() { printf '       %s\n' "$*"; }
 ok() { printf '%s[ OK ]%s %s\n' "$C_OK" "$C_END" "$*"; }
 skip() { printf '%s[SKIP]%s %s\n' "$C_SKIP" "$C_END" "$*"; }
@@ -1260,7 +1304,9 @@ exit_code() { [[ "$ESSENTIAL_FAILED" == 0 ]] && echo 0 || echo 1; }
 main() {
     parse_args "$@"
     check_system
-    printf 'Setting up this PC for ha-timekprnext (%s).\n' "$README_URL"
+    banner
+    printf '  %s%s%s\n' "$C_DIM" "$README_URL" "$C_END"
+    stage 1 "Basic" "timekpr, the kids, the agent and Home Assistant"
     resolve_source || { summary; exit 1; }
     install_timekpr || { summary; exit 1; }
     choose_kids || { summary; exit 1; }
@@ -1269,6 +1315,11 @@ main() {
     ask_connection
     write_config || { summary; exit 1; }
     test_connection
+    stage 2 "Advanced" "nothing to do on this PC"
+    info "Play time, day unlock, bonus, phone time and game lock are switched on in Home Assistant:"
+    info "Screen time settings (sidebar) → Features. This PC already counts play time for them."
+    stage 3 "Experimental" "optional, for curious parents"
+    choose_experimental
     set_up_remote
     set_up_packages
     summary

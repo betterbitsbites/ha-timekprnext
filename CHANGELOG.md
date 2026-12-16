@@ -2,6 +2,20 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.25.0 (add-on and setup-kid-pc.sh; tk-agent only the version)
+
+**Basic, advanced and experimental features.** The add-on starts with day and week time only; everything else is switched on when you need it. Page **Screen time settings** → General → **Features**.
+
+- **Basic, always on:** PC time per day and per week, ±15 minutes, what happens when time is up.
+- **Advanced, switch each on:** play time, day unlock, bonus, phone time (Family Link), game lock. Switched off, a feature has no entities, no dashboard parts and no effect.
+- **Experimental:** as before, now in the same section.
+- **Your install keeps everything:** an install from before 0.25.0 has every advanced feature on. Switch off what you do not use; its entities and dashboard parts go.
+- The settings page shows the sections of the features that are on, and fits a phone better.
+
+**Dashboards on the phone.** The parents' card has the ±15 buttons two per row. With screenshots on, the kid's column is twice as wide on a big screen, and a tap opens the picture full size (pinch to zoom on a phone).
+
+**setup-kid-pc.sh: clear steps.** A banner, then three steps: 1 Basic (timekpr, kids, agent, Home Assistant), 2 Advanced (nothing to do on the PC, switched on in Home Assistant), 3 Experimental with one menu for remote access and package management (`1 2`, Enter = none).
+
 ## 0.24.3 (add-on and setup-kid-pc.sh; tk-agent only the version)
 
 **Withdraw day unlock: the 2 minutes to save now cover games.** Until now play time went to 0 right away, so timekpr ended a running game and the game lock (Pi-hole, pfSense) came on at once: the game could not be saved. Now play time and the game lock follow the same 2 minutes.

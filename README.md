@@ -193,6 +193,21 @@ Worth knowing:
 
 ## Features in detail
 
+### Basic, advanced and experimental features
+
+The add-on starts simple. Page **Screen time settings** → tab **General** → **Features**:
+
+| Category | What | On |
+|---|---|---|
+| **Basic** | PC time per day and per week, ±15 minutes, what happens when time is up | always |
+| **Advanced** | **Play time** (own limits for games, play groups), **Day unlock**, **Bonus** (account, requests, learning time), **Phone time** (Family Link), **Game lock** | switch each one on |
+| **Experimental** | tools that reach into the kid's PC, see [Experimental features](#experimental-features) | switch each one on |
+
+- A new install has the basics only. An install from before 0.25.0 keeps every advanced feature on.
+- A switched-off feature has no entities in Home Assistant, no part on any dashboard, and no effect: e.g. without **Play time** timekpr gets no play limit and no play groups, without **Day unlock** no day is gated.
+- After a save, the page shows the settings of the features that are on (Telegram for bonus and day unlock, play groups, Pi-hole and game lock, Family Link).
+- The sections below marked "(optional)" are advanced features.
+
 ### Dashboard
 
 **On dashboard (recommended).** Each kid has a switch **On dashboard**: on top of the dashboard "Screen time", the card **Kids** has a tile per kid that switches it with a tap and shows the tk-agent version on the kid's PCs (the same switch is on the device "Screen time <kid-user> · Parents"). New kids start with it off, so test accounts or siblings stay off the dashboard until you pick them; after that only the switch counts. tk-budget creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per kid whose switch is on and keeps it current; a switch change updates it at once, and a kid switched off loses its card and its kid dashboard. With every switch off the dashboard stays, without cards. new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). On the page **Screen time settings**, tab **General** → **Dashboard**:
@@ -423,7 +438,7 @@ The sensor "Presence" says where the kid is logged in, e.g. `pc1: active (Waylan
 
 ### Experimental features
 
-Some tools reach further into the kid's PC than the time budget does. They sit in the section **Experimental** of the tab **General** on the page **Screen time settings**, each switch **off** by default. Off means the feature is not visible anywhere: no entities, no links, and tk-budget refuses the action. Switched on, it appears in its own card **"Experimental · <kid>"** on the parents' dashboard, right after the kid's card; the kid's own card and dashboard never show it.
+Some tools reach further into the kid's PC than the time budget does. They sit in the part **Experimental** of the section **Features** on the tab **General** on the page **Screen time settings**, each switch **off** by default. Off means the feature is not visible anywhere: no entities, no links, and tk-budget refuses the action. Switched on, it appears in its own card **"Experimental · <kid>"** on the parents' dashboard, right after the kid's card; the kid's own card and dashboard never show it.
 
 | Switch | Key | What it does |
 |---|---|---|

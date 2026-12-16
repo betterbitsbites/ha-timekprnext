@@ -1323,3 +1323,34 @@ def test_apt_protect_allows_upgrades_and_other_removals():
 def test_dnf_protected_list():
     lines = [ln.strip() for ln in (PKG_DIR / "tk-protect.conf").read_text().splitlines()]
     assert [ln for ln in lines if ln and not ln.startswith("#")] == ["timekpr-next", "python3-paho-mqtt", "polkit", "sudo"]
+
+
+# --- clear menus: basic, advanced, experimental (2026-12-17) -----------------------------------------
+
+@pytest.mark.parametrize("answer,want", [("\n", "r=no p=no"), ("2\n", "r=no p=yes"), ("1 2\n", "r=yes p=yes"),
+                                         ("1,2\n", "r=yes p=yes"), ("x 1\n", "r=yes p=no")])
+def test_experimental_menu(tmp_path, answer, want):
+    p = call(tmp_path, 'REMOTE=ask; PACKAGES=ask; choose_experimental; echo "r=$REMOTE p=$PACKAGES"', stdin=answer)
+    assert want in p.stdout, p.stdout
+    assert "1) Remote access" in p.stdout and "2) Package management" in p.stdout
+
+
+def test_experimental_menu_with_yes_or_options_asks_nothing(tmp_path):
+    p = call(tmp_path, 'YES=1; REMOTE=ask; PACKAGES=ask; choose_experimental; echo "r=$REMOTE p=$PACKAGES"')
+    assert "r=no p=no" in p.stdout and "1) Remote access" not in p.stdout
+    p = call(tmp_path, 'REMOTE=yes; PACKAGES=no; choose_experimental; echo "r=$REMOTE p=$PACKAGES"')
+    assert "r=yes p=no" in p.stdout and "1) Remote access" not in p.stdout
+
+
+def test_stage_and_banner(tmp_path):
+    p = call(tmp_path, 'banner; stage 2 "Advanced" "optional"')
+    assert "ha-timekprnext" in p.stdout and "kid's PC" in p.stdout
+    assert "Step 2/3 · Advanced" in p.stdout and "optional" in p.stdout
+
+
+def test_main_runs_the_three_stages_in_order():
+    body = SCRIPT.read_text().split("\nmain() {", 1)[1]
+    order = [body.index(s) for s in ("banner", "stage 1", "choose_kids", "stage 2", "stage 3",
+                                     "choose_experimental", "set_up_remote", "set_up_packages")]
+    order.append(body.index("    summary\n"))
+    assert order == sorted(order)
