@@ -1016,6 +1016,16 @@ def test_rustdesk_keeps_a_unit_in_etc_a_package_owns(tmp_path):
     assert (tmp_path / "root/etc/systemd/system/rustdesk.service").exists()
 
 
+def test_rustdesk_from_the_sources_counts_as_installed(tmp_path):
+    """Arch's own package has /usr/bin/rustdesk and /usr/lib/rustdesk/, no /usr/share/rustdesk/rustdesk."""
+    (tmp_path / "root/usr/bin").mkdir(parents=True)
+    (tmp_path / "root/usr/bin/rustdesk").touch()
+    p = rd(tmp_path, family="arch", stdin="\n")
+    assert "RustDesk 1.5.5 is installed (kept as it is)" in p.stdout, p.stdout
+    assert "[FAIL]" not in p.stdout and "rd=1" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith(("curl", "pacman -S", "pacman -U"))]
+
+
 def test_rustdesk_without_password_stays_open_in_the_checklist(tmp_path):
     p = rd(tmp_path, code="YES=1; REMOTE=yes; RUSTDESK=yes; set_up_remote; KIDS=(kid-a); summary")
     summ = p.stdout.split("Summary")[1]

@@ -1017,7 +1017,7 @@ set_up_rustdesk() {
         fail "RustDesk: set up here for x86_64 only; nothing installed"
         return 1
     fi
-    if [[ -e "$ROOT/usr/share/rustdesk/rustdesk" ]]; then
+    if [[ -e "$ROOT/usr/share/rustdesk/rustdesk" || -e "$ROOT/usr/bin/rustdesk" ]]; then  # release package; package from the sources
         installed=1
         local have
         have="$(rustdesk --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)"

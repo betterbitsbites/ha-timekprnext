@@ -2,9 +2,11 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## 0.24.3 (add-on; tk-agent only the version)
+## 0.24.3 (add-on and setup-kid-pc.sh; tk-agent only the version)
 
 **Withdraw day unlock: the 2 minutes to save now cover games.** Until now play time went to 0 right away, so timekpr ended a running game and the game lock (Pi-hole, pfSense) came on at once: the game could not be saved. Now play time and the game lock follow the same 2 minutes.
+
+**setup-kid-pc.sh: RustDesk from the package sources counts as installed.** Arch's own `rustdesk` (and CachyOS's) keeps its program in `/usr/lib/rustdesk/`, not in `/usr/share/rustdesk/` like the release package. A run after the switch took RustDesk for missing and asked for a new password every time; now it keeps RustDesk and its password as they are.
 
 ## 0.24.2 (setup-kid-pc.sh; add-on and tk-agent only the version)
 
