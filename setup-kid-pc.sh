@@ -850,9 +850,9 @@ set_up_krdp() {
     fi
 }
 
-# RustDesk from its release packages (no distribution ships it), pinned and checked. Since 1.5.4
-# every Linux package captures the screen through DRM, so it works on X11 and Wayland with no one
-# at the PC, once `allow-drm-capture` is on. Parents connect directly in the home network (direct
+# RustDesk from the distribution's package sources when they offer RUSTDESK_MIN or later (e.g.
+# CachyOS), otherwise from its release packages, pinned and checked. From 1.5.5 on the Linux package
+# shows the screen with no one at the PC (X11 and Wayland), once `allow-drm-capture` is on. Parents connect directly in the home network (direct
 # IP access, no RustDesk server); the agent's link switches to rustdesk:// while the port answers.
 RUSTDESK_VERSION=1.5.5
 RUSTDESK_FILE_debian="rustdesk-$RUSTDESK_VERSION-x86_64.deb"
@@ -862,6 +862,7 @@ RUSTDESK_SHA256_fedora=0173b9749837c4a8cd6cf76de70788702d190189fbbb14b88cdcaf9ab
 RUSTDESK_FILE_arch="rustdesk-$RUSTDESK_VERSION-0-x86_64.pkg.tar.zst"
 RUSTDESK_SHA256_arch=f77ae8e958b41cc395b74c5f64536761e961cb19c421642fae3fd443045a3501
 RUSTDESK_PORT=21118
+RUSTDESK_MIN=1.5.5  # from here RustDesk shows the screen without someone at the PC (unattended access)
 RUSTDESK_PW_CMD="sudo rustdesk --password '<new-password>'"
 
 # version_lt A B: true if version A is older than B
@@ -873,8 +874,60 @@ rustdesk_url() {
     printf 'https://github.com/rustdesk/rustdesk/releases/download/%s/%s\n' "$RUSTDESK_VERSION" "$(rustdesk_file)"
 }
 
+# rustdesk_repo_version: the RustDesk version the distribution's package sources offer, empty if none
+rustdesk_repo_version() {
+    local v=""
+    case "$FAMILY" in
+        arch) v="$(pacman -Si rustdesk 2>/dev/null | awk '/^Version/{sub(/^[^:]*: */, ""); print; exit}')" ;;
+        debian) v="$(apt-cache madison rustdesk 2>/dev/null | awk -F'|' 'NR==1{gsub(/ /,"",$2); print $2}')" ;;
+        fedora) v="$(dnf -q repoquery --available --latest-limit 1 --qf '%{version}\n' rustdesk 2>/dev/null | head -n1)" ;;
+    esac
+    v="${v#*:}"                         # epoch
+    [[ "$FAMILY" == fedora ]] || v="${v%-*}"   # package release (pacman, Debian revision)
+    printf '%s' "$v" | grep -oE '^[0-9]+(\.[0-9]+)+' | head -n1
+}
+
+# rustdesk_release_copies: files the release package's install script copied outside pacman (Arch)
+rustdesk_release_copies() {
+    local f
+    for f in usr/share/applications/rustdesk.desktop usr/share/applications/rustdesk-link.desktop \
+             etc/systemd/system/rustdesk.service; do
+        [[ -e "$ROOT/$f" ]] && ! pacman -Qo "/$f" >/dev/null 2>&1 && printf '%s\n' "$f"
+    done
+}
+
+# install_rustdesk_from_repo VERSION: install from the package sources (updates come with the system)
+install_rustdesk_from_repo() {
+    local f
+    info "installing RustDesk $1 from the distribution's package sources"
+    if [[ "$FAMILY" == arch ]]; then
+        # the release package's copies would make pacman stop with "conflicting files"
+        for f in $(rustdesk_release_copies); do
+            [[ "$f" == etc/* ]] || rm -f "$ROOT/$f"
+        done
+    fi
+    [[ "$FAMILY" == debian ]] && apt-get update -q
+    if ! pkg_install rustdesk; then
+        fail "RustDesk: the package manager could not install rustdesk"
+        return 1
+    fi
+    # the package's own unit replaces the copy the release package made
+    if [[ -e "$ROOT/usr/lib/systemd/system/rustdesk.service" && -e "$ROOT/etc/systemd/system/rustdesk.service" ]] \
+            && { [[ "$FAMILY" != arch ]] || ! pacman -Qo /etc/systemd/system/rustdesk.service >/dev/null 2>&1; }; then
+        rm -f "$ROOT/etc/systemd/system/rustdesk.service"
+        systemctl daemon-reload
+    fi
+}
+
 install_rustdesk() {
-    local file sha_var dir sum local_pkg="" c rc=0
+    local file sha_var dir sum local_pkg="" c rc=0 repo
+    repo="$(rustdesk_repo_version)"
+    if [[ -n "$repo" ]] && ! version_lt "$repo" "$RUSTDESK_MIN"; then
+        install_rustdesk_from_repo "$repo"
+        return
+    fi
+    [[ -n "$repo" ]] && info "the package sources offer RustDesk $repo, before $RUSTDESK_MIN: taking the release instead"
+    info "installing RustDesk $RUSTDESK_VERSION from its release on GitHub"
     file="$(rustdesk_file)"
     if [[ -z "$file" ]]; then
         fail "RustDesk: unknown distribution; install RustDesk $RUSTDESK_VERSION yourself, then run again"
@@ -954,15 +1007,19 @@ set_up_rustdesk() {
         installed=1
         local have
         have="$(rustdesk --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)"
-        if [[ -n "$have" ]] && version_lt "$have" 1.5.4; then
-            info "RustDesk $have is installed: before 1.5.4 it shows no screen without someone at the PC;"
-            info "updating to $RUSTDESK_VERSION (its settings and password stay)"
+        if [[ -n "$have" ]] && version_lt "$have" "$RUSTDESK_MIN"; then
+            info "RustDesk $have is installed: before $RUSTDESK_MIN it shows no screen without someone at the PC;"
+            info "updating it (its settings and password stay)"
+            install_rustdesk || return 1
+        elif [[ "$FAMILY" == arch && -n "$(rustdesk_release_copies)" ]] \
+                && [[ -n "$(rustdesk_repo_version)" ]] && ! version_lt "$(rustdesk_repo_version)" "$RUSTDESK_MIN"; then
+            info "moving RustDesk to the package from the distribution's sources, so system updates do not"
+            info "stop at the files the release package copied (its settings and password stay)"
             install_rustdesk || return 1
         else
             skip "RustDesk ${have:+$have }is installed (kept as it is)"
         fi
     else
-        info "installing RustDesk $RUSTDESK_VERSION from its release on GitHub"
         install_rustdesk || return 1
     fi
     if ! command -v rustdesk >/dev/null; then

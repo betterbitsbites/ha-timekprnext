@@ -892,19 +892,100 @@ def installed_rustdesk(tmp_path):
     (tmp_path / "root/usr/share/rustdesk/rustdesk").touch()
 
 
-def test_rustdesk_rerun_updates_a_version_before_drm_capture(tmp_path):
-    """Before 1.5.4 RustDesk has no DRM capture: the pinned release replaces it."""
+@pytest.mark.parametrize("version", ["1.5.3", "1.5.4"])
+def test_rustdesk_rerun_updates_a_version_before_unattended_access(tmp_path, version):
+    """Before 1.5.5 RustDesk shows no screen without someone at the PC: the pinned release replaces it."""
     installed_rustdesk(tmp_path)
-    p = rd(tmp_path, version="1.5.3", stdin="\n")
+    p = rd(tmp_path, version=version, stdin="\n")
     assert "apt-get install -y ./rustdesk-1.5.5-x86_64.deb" in calls(tmp_path)
-    assert "RustDesk 1.5.3 is installed" in p.stdout and "rd=1" in p.stdout
+    assert f"RustDesk {version} is installed" in p.stdout and "rd=1" in p.stdout
 
 
-@pytest.mark.parametrize("version", ["1.5.4", "1.6.0", ""])
-def test_rustdesk_rerun_keeps_1_5_4_or_later_and_an_unknown_version(tmp_path, version):
+@pytest.mark.parametrize("version", ["1.5.5", "1.6.0", ""])
+def test_rustdesk_rerun_keeps_1_5_5_or_later_and_an_unknown_version(tmp_path, version):
     installed_rustdesk(tmp_path)
     rd(tmp_path, version=version, stdin="\n")
     assert not [c for c in calls(tmp_path) if c.startswith(("curl", "apt-get install"))]
+
+
+# --- RustDesk from the distribution's package sources when they have it (2026-12-16) ---------------
+
+REPO_STUBS = {
+    "arch": ("pacman", 'case "$1" in -Si) echo "Version         : 1:{v}-1";; -Qo) exit 1;; esac'),
+    "debian": ("apt-cache", 'echo "  rustdesk | {v} | http://<mirror>/repo stable/main amd64 Packages"'),
+    "fedora": ("dnf", '[[ "$*" == *repoquery* ]] && echo {v}; true'),
+}
+REPO_INSTALL = {"arch": "pacman -S --needed --noconfirm rustdesk", "debian": "apt-get install -y rustdesk",
+                "fedora": "dnf install -y rustdesk"}
+
+
+def _rd_with_repo(tmp_path, family, v, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", **kw):
+    """rd() with the package source answering version `v` (stubbed after rd's own stubs)."""
+    name, body = REPO_STUBS[family]
+    for n in ("apt-get", "dnf", "pacman", "systemctl", "modprobe", "sleep"):
+        stub(tmp_path, n)
+    stub(tmp_path, name, body.format(v=v))
+    stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
+    stub(tmp_path, "rustdesk", '[[ $# -eq 2 && "$1" == --option ]] && echo Y; '
+                               '[[ "$1" == --password ]] && echo "Done!"; [[ "$1" == --get-id ]] && echo 1; true')
+    (tmp_path / "root/etc/systemd/system").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "root/etc/systemd/system/rustdesk.service").write_text("[Service]\n")
+    return call(tmp_path, f'FAMILY={family}; RUSTDESK_SHA256_{family}={PKG_SHA}; {code}; '
+                          'echo "rc=$ESSENTIAL_FAILED remote=$REMOTE_DONE rd=$RUSTDESK_DONE"',
+                env={"TK_RUSTDESK_PASSWORD": "rdpw1234"}, **kw)
+
+
+@pytest.mark.parametrize("family", ["arch", "debian", "fedora"])
+def test_rustdesk_from_the_package_sources_when_they_have_it(tmp_path, family):
+    p = _rd_with_repo(tmp_path, family, "1.5.6")
+    assert "rd=1" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert REPO_INSTALL[family] in log
+    assert not [c for c in log if c.startswith("curl")]
+    assert "installing RustDesk 1.5.6 from the distribution's package sources" in p.stdout
+
+
+@pytest.mark.parametrize("family,v", [("arch", "1.4.1"), ("debian", "1.5.4"), ("fedora", "1.5.4")])
+def test_rustdesk_too_old_in_the_sources_takes_the_release(tmp_path, family, v):
+    p = _rd_with_repo(tmp_path, family, v)
+    assert "rd=1" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert [c for c in log if c.startswith("curl")] and REPO_INSTALL[family] not in log
+
+
+def test_rustdesk_arch_rerun_moves_a_release_install_to_the_sources(tmp_path):
+    """The release package's install script copies desktop files and the unit outside pacman; a
+    newer package from the sources then fails with "conflicting files"."""
+    installed_rustdesk(tmp_path)
+    apps = tmp_path / "root/usr/share/applications"
+    apps.mkdir(parents=True)
+    for f in ("rustdesk.desktop", "rustdesk-link.desktop"):
+        (apps / f).write_text("[Desktop Entry]\n")
+    lib = tmp_path / "root/usr/lib/systemd/system"
+    lib.mkdir(parents=True)
+    (lib / "rustdesk.service").write_text("[Service]\n")    # the package from the sources has its unit
+    p = _rd_with_repo(tmp_path, "arch", "1.5.6", stdin="\n")
+    assert "rd=1" in p.stdout, p.stdout + p.stderr
+    assert not (apps / "rustdesk.desktop").exists() and not (apps / "rustdesk-link.desktop").exists()
+    assert not (tmp_path / "root/etc/systemd/system/rustdesk.service").exists()
+    log = calls(tmp_path)
+    assert "pacman -S --needed --noconfirm rustdesk" in log
+    assert log.index("pacman -S --needed --noconfirm rustdesk") < log.index("systemctl daemon-reload")
+    assert "moving RustDesk to the package from the distribution's sources" in p.stdout
+
+
+def test_rustdesk_arch_rerun_keeps_files_pacman_owns(tmp_path):
+    installed_rustdesk(tmp_path)
+    apps = tmp_path / "root/usr/share/applications"
+    apps.mkdir(parents=True)
+    (apps / "rustdesk.desktop").write_text("[Desktop Entry]\n")
+    for n in ("apt-get", "dnf", "systemctl", "modprobe", "sleep"):
+        stub(tmp_path, n)
+    stub(tmp_path, "pacman", 'case "$1" in -Si) echo "Version : 1.5.6-1";; -Qo) exit 0;; esac')
+    stub(tmp_path, "rustdesk", '[[ $# -eq 2 && "$1" == --option ]] && echo Y; true')
+    p = call(tmp_path, 'FAMILY=arch; REMOTE=yes; RUSTDESK=yes; set_up_remote', stdin="\n")
+    assert (apps / "rustdesk.desktop").exists()
+    assert "pacman -S --needed --noconfirm rustdesk" not in calls(tmp_path), p.stdout
 
 
 def test_rustdesk_without_password_stays_open_in_the_checklist(tmp_path):

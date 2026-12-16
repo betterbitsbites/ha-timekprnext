@@ -169,7 +169,7 @@ def test_parent_options(tmp_path):
 def test_config_yaml_version():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.24.0"' in text
+    assert 'version: "0.24.1"' in text
 
 
 def test_start_telegram_needs_parents_and_token():
