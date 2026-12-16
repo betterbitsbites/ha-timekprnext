@@ -1102,10 +1102,48 @@ def test_packages_existing_group_not_created_again(tmp_path):
     assert "done=1" in p.stdout and not [c for c in calls(tmp_path) if c.startswith("groupadd")]
 
 
-def test_packages_other_distributions_change_nothing(tmp_path):
-    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="debian")
-    assert "done=0" in p.stdout and "Arch" in p.stdout
+def test_packages_unknown_family_changes_nothing(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="unknown")
+    assert "done=0" in p.stdout and "Arch, Debian/Ubuntu and Fedora" in p.stdout
     assert not (tmp_path / RULES).exists() and calls(tmp_path) == []
+
+
+APT_CONF = "root/etc/apt/apt.conf.d/50tk-protect"
+APT_HOOK = "root/usr/local/lib/ha-timekprnext/apt-protect"
+DNF_LIST = "root/etc/dnf/protected.d/tk-protect.conf"
+
+
+def test_packages_debian_installs_rule_and_apt_hook(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="debian")
+    assert "done=1" in p.stdout, p.stdout + p.stderr
+    assert "groupadd -r tk-pkg" in calls(tmp_path)
+    assert "org.freedesktop.packagekit.package-install" in (tmp_path / RULES).read_text()
+    assert "/usr/local/lib/ha-timekprnext/apt-protect" in (tmp_path / APT_CONF).read_text()
+    assert oct((tmp_path / APT_HOOK).stat().st_mode & 0o777) == "0o755"
+    assert not (tmp_path / HOOK).exists() and not (tmp_path / DNF_LIST).exists()
+
+
+def test_packages_fedora_installs_rule_and_protected_list(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="fedora")
+    assert "done=1" in p.stdout, p.stdout + p.stderr
+    assert "timekpr-next" in (tmp_path / DNF_LIST).read_text()
+    assert (tmp_path / RULES).exists() and not (tmp_path / APT_CONF).exists() and not (tmp_path / HOOK).exists()
+
+
+def test_packages_names_the_gui_tool(tmp_path):
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="fedora")
+    assert "neither Discover nor GNOME Software is installed" in p.stdout
+    stub(tmp_path, "plasma-discover")
+    p = packages(tmp_path, "PACKAGES=yes; set_up_packages", family="fedora")
+    assert "neither Discover" not in p.stdout and "Discover" in p.stdout
+
+
+def test_packages_rerun_overwrites_files(tmp_path):
+    packages(tmp_path, "PACKAGES=yes; set_up_packages", family="debian")
+    (tmp_path / APT_CONF).write_text("old")
+    stub(tmp_path, "getent", "echo tk-pkg:x:990:")
+    call(tmp_path, f'FAMILY=debian; SRC="{REPO}"; PACKAGES=yes; set_up_packages')
+    assert "apt-protect" in (tmp_path / APT_CONF).read_text()
 
 
 def test_packages_off_with_yes_and_asked_default_no(tmp_path):

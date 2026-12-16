@@ -108,8 +108,8 @@ Options:
                       for X11 and krdp for Plasma)
   --rustdesk          remote access with RustDesk (X11 and Wayland; direct access in the home network)
   --no-remote         do not ask about remote access
-  --packages          let parents allow a kid to manage packages with the CachyOS Package Installer
-                      (switch "Package management" in Home Assistant; Arch-based distributions only)
+  --packages          let parents allow a kid to install programs with Discover or GNOME Software
+                      (switch "Package management" in Home Assistant; Arch, Debian/Ubuntu, Fedora)
   --no-packages       do not ask about package management
   --broker HOST       MQTT broker (default: homeassistant.local, or the value in /etc/tk-agent.conf)
   --port N            MQTT port (default: 1883)
@@ -1071,12 +1071,13 @@ set_up_remote() {
 
 # --- package management -------------------------------------------------------------------------------
 
-# A polkit rule lets members of group tk-pkg install, remove and update repository packages with the
-# CachyOS Package Installer; tk-agent adds a kid to the group while the parents' switch is on. A pacman
-# hook keeps any transaction from removing the parental controls. Only the membership changes later.
+# A polkit rule lets members of group tk-pkg install, remove and update software from the configured
+# sources with KDE Discover or GNOME Software (PackageKit, Flatpak) and, on Arch, the CachyOS Package
+# Installer; tk-agent adds a kid to the group while the parents' switch is on. A protection per package
+# manager keeps any transaction from removing the parental controls. Only the membership changes later.
 set_up_packages() {
     if [[ "$PACKAGES" == ask ]]; then
-        if [[ "$YES" != 1 ]] && ask_yn "Let parents allow a kid to install programs (CachyOS Package Installer, switch in Home Assistant)?" n; then
+        if [[ "$YES" != 1 ]] && ask_yn "Let parents allow a kid to install programs (Discover or GNOME Software, switch in Home Assistant)?" n; then
             PACKAGES=yes
         else
             PACKAGES=no
@@ -1084,22 +1085,40 @@ set_up_packages() {
     fi
     [[ "$PACKAGES" == yes ]] || return 0
     head1 "Package management"
-    if [[ "$FAMILY" != arch ]]; then
-        skip "package management: only Arch-based distributions so far (nothing changed)"
-        return 0
-    fi
+    local src="$SRC/tk-agent/packaging/packages" protect
+    case "$FAMILY" in
+        arch) protect="pacman hook" ;;
+        debian) protect="apt hook" ;;
+        fedora) protect="dnf protected packages" ;;
+        *) skip "package management: only Arch, Debian/Ubuntu and Fedora so far (nothing changed)"
+           return 0 ;;
+    esac
     if ! getent group tk-pkg >/dev/null 2>&1; then
         groupadd -r tk-pkg || { fail "package management: cannot create group tk-pkg"; return 0; }
     fi
-    local src="$SRC/tk-agent/packaging/packages"
-    if ! install -D -m 644 "$src/40-tk-pkg.rules" "$ROOT/etc/polkit-1/rules.d/40-tk-pkg.rules" \
-            || ! install -D -m 644 "$src/00-tk-protect.hook" "$ROOT/etc/pacman.d/hooks/00-tk-protect.hook"; then
-        fail "package management: cannot install the polkit rule and the pacman hook"
+    local ok_=1
+    install -D -m 644 "$src/40-tk-pkg.rules" "$ROOT/etc/polkit-1/rules.d/40-tk-pkg.rules" || ok_=0
+    case "$FAMILY" in
+        arch) install -D -m 644 "$src/00-tk-protect.hook" "$ROOT/etc/pacman.d/hooks/00-tk-protect.hook" || ok_=0 ;;
+        debian) install -D -m 755 "$src/apt-protect" "$ROOT/usr/local/lib/ha-timekprnext/apt-protect" \
+                    && install -D -m 644 "$src/50tk-protect" "$ROOT/etc/apt/apt.conf.d/50tk-protect" || ok_=0 ;;
+        fedora) install -D -m 644 "$src/tk-protect.conf" "$ROOT/etc/dnf/protected.d/tk-protect.conf" || ok_=0 ;;
+    esac
+    if [[ "$ok_" != 1 ]]; then
+        fail "package management: cannot install the polkit rule and the $protect"
         return 0
     fi
-    ok "package management: polkit rule for group tk-pkg, pacman hook protecting timekpr-next and tk-agent"
-    command -v cachyos-pi >/dev/null 2>&1 \
-        || info "the CachyOS Package Installer is not installed: pacman -S cachyos-packageinstaller"
+    ok "package management: polkit rule for group tk-pkg, $protect protecting timekpr-next and tk-agent"
+    local tools=()
+    command -v plasma-discover >/dev/null 2>&1 && tools+=("Discover")
+    command -v gnome-software >/dev/null 2>&1 && tools+=("GNOME Software")
+    [[ "$FAMILY" == arch ]] && command -v cachyos-pi >/dev/null 2>&1 && tools+=("CachyOS Package Installer")
+    if [[ ${#tools[@]} -eq 0 ]]; then
+        info "neither Discover nor GNOME Software is installed; the kid needs one of them (with PackageKit)"
+    else
+        info "the kid installs programs with: $(IFS=,; echo "${tools[*]}" | sed 's/,/, /g')"
+    fi
+    info "Snap packages stay locked: snapd cannot tell store snaps from local ones"
     PACKAGES_DONE=1
 }
 
