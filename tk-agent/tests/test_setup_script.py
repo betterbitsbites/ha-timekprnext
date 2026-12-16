@@ -751,9 +751,11 @@ PKG_SHA = hashlib.sha256(PKG_BYTES.encode()).hexdigest()
 
 
 def rd(tmp_path, code="REMOTE=yes; RUSTDESK=yes; set_up_remote", family="debian", direct="Y", sha=PKG_SHA,
-       unit=True, password_says="Done!", version="1.5.5", **kw):
+       unit=True, password_says="Done!", version="1.5.5", stubs=None, **kw):
     for name in ("apt-get", "dnf", "pacman", "systemctl", "modprobe", "sleep"):
         stub(tmp_path, name)
+    for name, body in (stubs or {}).items():
+        stub(tmp_path, name, body)
     stub(tmp_path, "curl", f'printf {PKG_BYTES} > "${{@: -1}}"')
     stub(tmp_path, "rustdesk", f'[[ $# -eq 2 && "$1" == --option ]] && echo {direct}; '
                                f'[[ "$1" == --password ]] && echo "{password_says}"; '
@@ -986,6 +988,32 @@ def test_rustdesk_arch_rerun_keeps_files_pacman_owns(tmp_path):
     p = call(tmp_path, 'FAMILY=arch; REMOTE=yes; RUSTDESK=yes; set_up_remote', stdin="\n")
     assert (apps / "rustdesk.desktop").exists()
     assert "pacman -S --needed --noconfirm rustdesk" not in calls(tmp_path), p.stdout
+
+
+@pytest.mark.parametrize("family,owner", [("arch", "pacman"), ("debian", "dpkg"), ("fedora", "rpm")])
+def test_rustdesk_rerun_drops_a_stale_unit_copy_over_the_package_unit(tmp_path, family, owner):
+    """Installed from the sources already: the old copy in /etc still overrides the package's unit."""
+    installed_rustdesk(tmp_path)
+    lib = tmp_path / "root/usr/lib/systemd/system"
+    lib.mkdir(parents=True)
+    (lib / "rustdesk.service").write_text("[Service]\n")
+    # nobody owns the copy in /etc; the sources offer nothing newer
+    p = rd(tmp_path, family=family, stdin="\n", stubs={owner: "exit 1"})
+    assert "rd=1" in p.stdout, p.stdout + p.stderr
+    assert not (tmp_path / "root/etc/systemd/system/rustdesk.service").exists()
+    assert "removing the old copy /etc/systemd/system/rustdesk.service" in p.stdout
+    log = calls(tmp_path)
+    assert log.index("systemctl daemon-reload") < log.index("systemctl restart rustdesk")
+
+
+def test_rustdesk_keeps_a_unit_in_etc_a_package_owns(tmp_path):
+    installed_rustdesk(tmp_path)
+    lib = tmp_path / "root/usr/lib/systemd/system"
+    lib.mkdir(parents=True)
+    (lib / "rustdesk.service").write_text("[Service]\n")
+    rd(tmp_path, family="debian", stdin="\n",
+       stubs={"dpkg": "echo 'rustdesk: /etc/systemd/system/rustdesk.service'"})
+    assert (tmp_path / "root/etc/systemd/system/rustdesk.service").exists()
 
 
 def test_rustdesk_without_password_stays_open_in_the_checklist(tmp_path):

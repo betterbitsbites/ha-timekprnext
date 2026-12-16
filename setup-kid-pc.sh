@@ -896,6 +896,26 @@ rustdesk_release_copies() {
     done
 }
 
+# owned_by_package PATH: true if a package of the system owns PATH
+owned_by_package() {
+    case "$FAMILY" in
+        arch) pacman -Qo "$1" >/dev/null 2>&1 ;;
+        debian) dpkg -S "$1" >/dev/null 2>&1 ;;
+        fedora) rpm -qf "$1" >/dev/null 2>&1 ;;
+        *) return 0 ;;
+    esac
+}
+
+# drop_stale_rustdesk_unit: a copy in /etc that no package owns overrides the package's own unit
+drop_stale_rustdesk_unit() {
+    local etc=etc/systemd/system/rustdesk.service
+    if [[ -e "$ROOT/usr/lib/systemd/system/rustdesk.service" && -e "$ROOT/$etc" ]] && ! owned_by_package "/$etc"; then
+        info "removing the old copy /$etc: the package brings its own unit"
+        rm -f "$ROOT/$etc"
+        systemctl daemon-reload
+    fi
+}
+
 # install_rustdesk_from_repo VERSION: install from the package sources (updates come with the system)
 install_rustdesk_from_repo() {
     local f
@@ -910,12 +930,6 @@ install_rustdesk_from_repo() {
     if ! pkg_install rustdesk; then
         fail "RustDesk: the package manager could not install rustdesk"
         return 1
-    fi
-    # the package's own unit replaces the copy the release package made
-    if [[ -e "$ROOT/usr/lib/systemd/system/rustdesk.service" && -e "$ROOT/etc/systemd/system/rustdesk.service" ]] \
-            && { [[ "$FAMILY" != arch ]] || ! pacman -Qo /etc/systemd/system/rustdesk.service >/dev/null 2>&1; }; then
-        rm -f "$ROOT/etc/systemd/system/rustdesk.service"
-        systemctl daemon-reload
     fi
 }
 
@@ -1026,6 +1040,7 @@ set_up_rustdesk() {
         fail "RustDesk: the rustdesk command is missing after the installation"
         return 1
     fi
+    drop_stale_rustdesk_unit
     # the packages install the service in their scripts; put it in place if one did not
     if [[ ! -e "$ROOT/etc/systemd/system/rustdesk.service" && ! -e "$ROOT/usr/lib/systemd/system/rustdesk.service" ]]; then
         for f in "$ROOT/usr/share/rustdesk/files/rustdesk.service" "$ROOT/usr/share/rustdesk/files/systemd/rustdesk.service"; do

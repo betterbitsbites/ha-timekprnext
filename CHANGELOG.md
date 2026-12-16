@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.24.2 (setup-kid-pc.sh; add-on and tk-agent only the version)
+
+**RustDesk: the old service file no longer overrides the package's own.** The release package from GitHub left a copy of the service in `/etc/systemd/system/rustdesk.service`, and that copy keeps overriding the one a package from the sources brings in `/usr/lib/systemd/system/`. Every run of `setup-kid-pc.sh --rustdesk` now removes the copy in `/etc` when no package owns it and the package has its own. This also covers a PC already updated by hand, e.g. after a system update.
+
 ## 0.24.1 (setup-kid-pc.sh; add-on and tk-agent only the version)
 
 **RustDesk from the package sources.** `setup-kid-pc.sh --rustdesk` installs RustDesk from the distribution's package sources when they offer 1.5.4 or later, e.g. CachyOS, so updates come with the system. Otherwise it uses the RustDesk 1.5.5 release from GitHub as before. A RustDesk before 1.5.4 is updated, because only from 1.5.4 on does it show the screen without someone at the PC.
