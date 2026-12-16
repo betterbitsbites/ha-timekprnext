@@ -23,11 +23,12 @@ EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screen
 # the old option names; everything else (broker, db_path, link_port) stays an add-on option
 DOC_KEYS = ("dashboard_kids", "dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard",
             "parents", "telegram_config_entry_id", "familylink", "game_lock", "pihole_url", "pihole_password",
-            "pihole_verify_tls", "play_groups", "link_base_url", "experimental")
+            "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients")
 GENERAL_KEYS = ("dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard", "parents",
                 "telegram_config_entry_id", "pihole_url", "pihole_password", "pihole_verify_tls", "play_groups",
-                "link_base_url", "experimental")
-_ENTRY_KEYS = ("entity", "on_when_locked", "action", "data", "pihole_client", "pihole_group", "when")
+                "link_base_url", "experimental", "pc_clients")
+_ENTRY_KEYS = ("entity", "on_when_locked", "action", "data", "pihole_group", "pihole_pc", "pihole_clients", "when")
+_PIHOLE_KEYS = ("pihole_group", "pihole_pc", "pihole_clients")
 _SENSOR_RE = re.compile(r"sensor\.[a-z0-9_]+")
 _URL_RE = re.compile(r"https?://[^\s/]+(/\S*)?")
 
@@ -54,6 +55,7 @@ def migrate(raw: dict) -> dict:
     doc.setdefault("pihole_url", "")
     doc.setdefault("pihole_password", "")
     doc.setdefault("pihole_verify_tls", False)
+    doc.setdefault("pc_clients", {})
     doc.setdefault("play_groups", _default_play_groups())
     doc.setdefault("link_base_url", DEFAULT_LINK_BASE_URL)
     exp = doc.get("experimental") if isinstance(doc.get("experimental"), dict) else {}
@@ -71,12 +73,26 @@ def view(doc: dict, kids, hosts) -> dict:
     kid (from the PCs and from the document) with its Family Link sensor, game lock entries and PCs."""
     general = {k: copy.deepcopy(doc.get(k)) for k in GENERAL_KEYS if k != "pihole_password"}
     general["pihole_has_password"] = bool(doc.get("pihole_password"))
+    general["pc_clients"] = general.get("pc_clients") or {}
+    general["pc_hosts"] = sorted({h for hs in hosts.values() for h in hs})
     out = {}
     for kid in sorted(set(kids) | set(kids_in(doc))):
         fl = next((e.get("entity", "") for e in doc.get("familylink", []) if e.get("kid") == kid), "")
-        lock = [{k: e[k] for k in _ENTRY_KEYS if k in e} for e in doc.get("game_lock", []) if e.get("kid") == kid]
+        lock = [_entry_view(e) for e in doc.get("game_lock", []) if e.get("kid") == kid]
         out[kid] = {"familylink": fl, "game_lock": lock, "hosts": list(hosts.get(kid, []))}
     return {"general": general, "kids": out}
+
+
+def _entry_view(e: dict) -> dict:
+    """A game lock entry as the page edits it; a Pi-hole entry from before 0.24.0 (one pihole_client)
+    shows as a personal device of the kid."""
+    if not any(k in e for k in ("pihole_group", "pihole_client", "pihole_pc", "pihole_clients")):
+        return {k: e[k] for k in _ENTRY_KEYS if k in e}
+    clients = list(e.get("pihole_clients") or [])
+    if e.get("pihole_client"):
+        clients.insert(0, e["pihole_client"])
+    return {"pihole_group": e.get("pihole_group", ""), "pihole_pc": e.get("pihole_pc") is True,
+            "pihole_clients": clients}
 
 
 def _text(v: object) -> str:
@@ -128,6 +144,14 @@ def apply_general(doc: dict, g: dict) -> dict:
     if _text(g.get("pihole_password")):
         new["pihole_password"] = _text(g.get("pihole_password"))
     new["pihole_verify_tls"] = g.get("pihole_verify_tls") is True
+    pcs = {}
+    for host, clients in (g.get("pc_clients") or {}).items():
+        if not isinstance(clients, list) or any(not isinstance(c, str) or "\n" in c for c in clients):
+            raise SettingsError(f"pc_clients.{host}", "a list of Pi-hole clients (IP address, name or comment)")
+        cleaned = list(dict.fromkeys(c.strip() for c in clients if c.strip()))
+        if cleaned and _text(host):
+            pcs[_text(host)] = cleaned
+    new["pc_clients"] = pcs
     groups, slugs = [], set()
     for i, pg in enumerate(g.get("play_groups") or []):
         name = _text(pg.get("name") if isinstance(pg, dict) else None)
@@ -162,7 +186,13 @@ def apply_kid(doc: dict, kid: str, data: dict) -> dict:
     for i, e in enumerate(data.get("game_lock") or []):
         if not isinstance(e, dict):
             raise SettingsError(f"game_lock.{i}", "not an entry")
-        clean = {k: e[k] for k in _ENTRY_KEYS if k in e and e[k] not in (None, "", False)}
+        if any(k in e for k in _PIHOLE_KEYS):  # Pi-hole: group, PC, devices; no direction
+            clients = e.get("pihole_clients") or []
+            if not isinstance(clients, list) or any(not isinstance(c, str) or "\n" in c for c in clients):
+                raise SettingsError(f"game_lock.{i}", "pihole_clients must be a list of clients")
+            e = {"pihole_group": _text(e.get("pihole_group")), "pihole_pc": e.get("pihole_pc") is True,
+                 "pihole_clients": list(dict.fromkeys(c.strip() for c in clients if c.strip()))}
+        clean = {k: e[k] for k in _ENTRY_KEYS if k in e and e[k] not in (None, "", False, [])}
         try:
             target_from_option({**clean, "kid": kid})
         except ValueError as err:

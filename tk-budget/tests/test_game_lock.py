@@ -196,7 +196,9 @@ def test_game_lock_option_parsing(tmp_path):
 
 def test_settings_page_explains_game_lock_data():
     page = (ROOT / "tk_budget" / "web" / "settings.html").read_text()
-    assert page.count("$locked") >= 2 and "pihole_client" in page and "api/pihole" in page
+    assert page.count("$locked") >= 2 and "api/pihole" in page
+    for key in ("pihole_pc", "pihole_clients", "pc_clients", "pc_hosts"):
+        assert key in page, key
 
 
 class Svc:

@@ -42,7 +42,8 @@ def test_view_groups_by_kid_and_never_shows_the_password():
     assert list(v["kids"]) == ["kid-a", "kid-b", "kid-c"]
     a = v["kids"]["kid-a"]
     assert a["familylink"] == "sensor.kid_a_daily_screen_time" and a["hosts"] == ["pc1"]
-    assert [e.get("pihole_client") or e.get("action") for e in a["game_lock"]] == ["192.0.2.5", "script.x"]
+    assert [(e.get("pihole_clients") or e.get("action")) for e in a["game_lock"]] == [["192.0.2.5"], "script.x"]
+    assert a["game_lock"][0] == {"pihole_group": "block-games", "pihole_pc": False, "pihole_clients": ["192.0.2.5"]}
     assert all("kid" not in e for e in a["game_lock"])
     g = v["general"]
     assert "pihole_password" not in g and g["pihole_has_password"] is True
@@ -160,3 +161,39 @@ def test_service_remove_kid_clears_everything_retained(tmp_path):
     bus2.retained.update({t: p for t, p in bus.retained.items() if p})
     BudgetService(bus2, store, FixedClock(MONDAY)).start()
     assert store.kids() == ["kid-b"]
+
+
+# --- Pi-hole follows the login (spec 2026-12-16-pihole-follows-login-design.md) --------------------
+
+def test_view_lists_all_known_pcs_and_their_clients():
+    doc = sd.migrate({**OLD, "pc_clients": {"pc1": ["kid-a-desktop"]}})
+    v = sd.view(doc, ["kid-a", "kid-b"], {"kid-a": ["pc1"], "kid-b": ["pc2", "pc1"]})
+    assert v["general"]["pc_hosts"] == ["pc1", "pc2"]
+    assert v["general"]["pc_clients"] == {"pc1": ["kid-a-desktop"]}
+
+
+def test_apply_kid_saves_the_new_pihole_entry():
+    doc = sd.apply_kid(sd.migrate(OLD), "kid-a", {"familylink": "", "game_lock": [
+        {"pihole_group": "block-games", "pihole_pc": True, "pihole_clients": [" kid-a-phone ", ""],
+         "when": "locked", "pihole_client": ""}]})
+    (e,) = [e for e in doc["game_lock"] if e["kid"] == "kid-a"]
+    assert e == {"kid": "kid-a", "pihole_group": "block-games", "pihole_pc": True, "pihole_clients": ["kid-a-phone"]}
+
+
+def test_apply_kid_refuses_a_pihole_entry_without_pc_or_client():
+    with pytest.raises(sd.SettingsError) as err:
+        sd.apply_kid(sd.migrate(OLD), "kid-a", {"familylink": "", "game_lock": [
+            {"pihole_group": "block-games", "pihole_pc": False, "pihole_clients": []}]})
+    assert err.value.field == "game_lock.0" and "pihole_pc or a client" in err.value.msg
+
+
+def test_apply_general_pc_clients():
+    doc = sd.migrate(OLD)
+    g = sd.view(doc, [], {})["general"]
+    g["pc_clients"] = {"pc1": [" kid-a-desktop ", "kid-a-desktop", ""], "pc2": []}
+    new = sd.apply_general(doc, g)
+    assert new["pc_clients"] == {"pc1": ["kid-a-desktop"]}
+    g["pc_clients"] = {"pc1": ["a\nb"]}
+    with pytest.raises(sd.SettingsError) as err:
+        sd.apply_general(doc, g)
+    assert err.value.field == "pc_clients.pc1"

@@ -85,6 +85,11 @@ const T = {
     client: "Pi-hole client (IP, name or comment)", group: "Pi-hole group", when: "When",
     w_both: "both ways", w_locked: "only when locked", w_unlocked: "only when unlocked",
     pihole_off: "Pi-hole: ", entry: "Entry",
+    pcs_pihole: "PCs in Pi-hole", pcs_pihole_hint: "Which Pi-hole clients each PC is (IP address, name or comment; a PC with cable and Wi-Fi has two). A game lock entry with \"PC the kid is logged in at\" puts these clients into its group while a locked kid is logged in there.",
+    no_pcs_yet: "No PC has reported yet.",
+    lock_pc: "PC the kid is logged in at (follows the kid to every PC)", devices: "Other devices of the kid (e.g. smartphone)",
+    pc_missing: "These PCs of the kid have no Pi-hole clients under General → PCs in Pi-hole: ",
+    pihole_lock_note: "Pi-hole entries follow the login: a PC is blocked while a locked kid is logged in at it. Entity and action entries act per kid, wherever it is.",
     remove_kid: "Remove kid", remove_hint: "Deletes this kid's data, settings and entities in Home Assistant. A PC that still has the user brings the kid back.",
     remove_ask: "Remove {kid} with all data? This cannot be undone.", removed: "Removed.",
   },
@@ -117,6 +122,11 @@ const T = {
     client: "Pi-hole-Client (IP, Name oder Kommentar)", group: "Pi-hole-Gruppe", when: "Wann",
     w_both: "in beide Richtungen", w_locked: "nur beim Sperren", w_unlocked: "nur beim Entsperren",
     pihole_off: "Pi-hole: ", entry: "Eintrag",
+    pcs_pihole: "PCs in Pi-hole", pcs_pihole_hint: "Welche Pi-hole-Clients jeder PC ist (IP-Adresse, Name oder Kommentar; ein PC mit Kabel und WLAN hat zwei). Ein Spielsperren-Eintrag mit „PC, an dem das Kind angemeldet ist“ nimmt diese Clients in seine Gruppe, solange dort ein gesperrtes Kind angemeldet ist.",
+    no_pcs_yet: "Noch hat sich kein PC gemeldet.",
+    lock_pc: "PC, an dem das Kind angemeldet ist (folgt dem Kind an jeden PC)", devices: "Weitere Geräte des Kindes (z. B. Smartphone)",
+    pc_missing: "Diese PCs des Kindes haben keine Pi-hole-Clients unter Allgemein → PCs in Pi-hole: ",
+    pihole_lock_note: "Pi-hole-Einträge folgen der Anmeldung: Ein PC ist gesperrt, solange ein gesperrtes Kind daran angemeldet ist. Entitäts- und Aktions-Einträge wirken pro Kind, egal wo es ist.",
     remove_kid: "Kind entfernen", remove_hint: "Löscht die Daten, Einstellungen und Entitäten dieses Kindes in Home Assistant. Ein PC, der den Benutzer noch hat, bringt das Kind zurück.",
     remove_ask: "{kid} mit allen Daten entfernen? Das lässt sich nicht rückgängig machen.", removed: "Entfernt.",
   },
@@ -242,6 +252,7 @@ function general() {
             field(t.bot, bind(text(g.telegram_config_entry_id), g, "telegram_config_entry_id"))),
     section(t.pihole, t.pihole_hint, el("div", { "data-field": "pihole_url" }, field(t.purl, bind(text(g.pihole_url), g, "pihole_url"))),
             field(t.ppw, pw), tlsl),
+    section(t.pcs_pihole, t.pcs_pihole_hint, ...pcRows(g)),
     section(t.groups, t.groups_hint,
             listEditor(g.play_groups, pg => {
               const [dl, d] = check(t.gdefault, pg.default); bind(d, pg, "default", "checked");
@@ -255,13 +266,13 @@ function general() {
 }
 
 function lockEntry(e, redraw) {
-  const kind = e.pihole_client !== undefined || e.pihole_group !== undefined ? "pihole" : e.action !== undefined ? "action" : "entity";
+  const kind = e.pihole_group !== undefined || e.pihole_clients !== undefined ? "pihole" : e.action !== undefined ? "action" : "entity";
   const type = select(kind, [["entity", t.t_entity], ["action", t.t_action], ["pihole", t.t_pihole]]);
   type.addEventListener("change", () => {
-    for (const k of ["entity", "on_when_locked", "action", "data", "pihole_client", "pihole_group"]) delete e[k];
-    if (type.value === "entity") e.entity = "";
-    if (type.value === "action") { e.action = ""; e.data = ""; }
-    if (type.value === "pihole") { e.pihole_client = ""; e.pihole_group = ""; e.when = "both"; loadPihole(); }
+    for (const k of ["entity", "on_when_locked", "action", "data", "pihole_group", "pihole_pc", "pihole_clients", "when"]) delete e[k];
+    if (type.value === "entity") { e.entity = ""; e.when = "both"; }
+    if (type.value === "action") { e.action = ""; e.data = ""; e.when = "both"; }
+    if (type.value === "pihole") { e.pihole_group = ""; e.pihole_pc = true; e.pihole_clients = []; loadPihole(); }
     redraw();
   });
   const when = bind(select(e.when || "both", [["both", t.w_both], ["locked", t.w_locked], ["unlocked", t.w_unlocked]]), e, "when");
@@ -273,12 +284,36 @@ function lockEntry(e, redraw) {
     body = [field(t.action, bind(text(e.action), e, "action")), field(t.data, bind(el("textarea", { text: e.data || "" }), e, "data"))];
   } else {
     loadPihole();
-    body = [el("div", { class: "grid" },
-      field(t.client, bind(text(e.pihole_client, { list: "pihole-clients" }), e, "pihole_client")),
-      field(t.group, bind(text(e.pihole_group, { list: "pihole-groups" }), e, "pihole_group"))),
+    e.pihole_clients = e.pihole_clients || [];
+    const [pcl, pci] = check(t.lock_pc, e.pihole_pc); bind(pci, e, "pihole_pc", "checked");
+    body = [field(t.group, bind(text(e.pihole_group, { list: "pihole-groups" }), e, "pihole_group")), pcl,
+      el("label", {}, el("span", { text: t.devices }), clientList(e.pihole_clients)),
       pihole && pihole.error ? el("p", { class: "hint", text: t.pihole_off + pihole.error }) : null];
+    return el("div", {}, field(t.type, type), ...body);
   }
   return el("div", {}, el("div", { class: "grid" }, field(t.type, type), field(t.when, when)), ...body);
+}
+
+// a list of Pi-hole clients: one input per client (suggestions from Pi-hole), add and remove
+function clientList(arr) {
+  const box = el("div");
+  const draw = () => box.replaceChildren(...arr.map((c, i) => el("div", { class: "head", style: "margin: 4px 0" },
+      (() => { const inp = text(c, { list: "pihole-clients" }); inp.addEventListener("input", () => { arr[i] = inp.value; }); return inp; })(),
+      el("button", { class: "small", text: t.remove, on: { click: () => { arr.splice(i, 1); draw(); } } }))),
+    el("button", { class: "small", text: t.add, on: { click: () => { arr.push(""); draw(); loadPihole(); } } }));
+  draw();
+  return box;
+}
+
+function pcRows(g) {
+  const hosts = [...new Set([...(g.pc_hosts || []), ...Object.keys(g.pc_clients || {})])].sort();
+  if (!hosts.length) return [el("p", { class: "hint", text: t.no_pcs_yet })];
+  g.pc_clients = g.pc_clients || {};
+  return hosts.map(h => {
+    g.pc_clients[h] = g.pc_clients[h] || [];
+    return el("div", { class: "row", "data-field": `pc_clients.${h}` }, el("div", { class: "head" }, el("b", { text: h })),
+              clientList(g.pc_clients[h]));
+  });
 }
 
 async function loadPihole() {
@@ -289,6 +324,13 @@ async function loadPihole() {
     fill("pihole-clients", pihole.clients.map(c => [c.client, c.label]));
     fill("pihole-groups", pihole.groups.map(g => [g, g]));
   } catch (e) { pihole = { error: e.message, clients: [], groups: [] }; }
+}
+
+function missingPcs(k) {
+  const pcs = data.view.general.pc_clients || {};
+  const wantsPc = k.game_lock.some(e => e.pihole_pc);
+  const missing = k.hosts.filter(h => !(pcs[h] || []).length);
+  return wantsPc && missing.length ? el("p", { class: "hint", text: t.pc_missing + missing.join(", ") }) : null;
 }
 
 function kid(name) {
@@ -302,7 +344,8 @@ function kid(name) {
     section(t.pcs, null, el("p", { text: k.hosts.length ? k.hosts.join(", ") : t.no_pcs })),
     section(t.familylink, t.familylink_hint,
             el("div", { "data-field": "familylink" }, field(t.fsensor, bind(text(k.familylink, { list: "sensors" }), k, "familylink")))),
-    section(t.lock, t.lock_hint, listEditor(k.game_lock, lockEntry, () => ({ entity: "", when: "both" }), "game_lock")),
+    section(t.lock, t.lock_hint, el("p", { class: "hint", text: t.pihole_lock_note }), missingPcs(k),
+            listEditor(k.game_lock, lockEntry, () => ({ entity: "", when: "both" }), "game_lock")),
     saveBar(() => api("PUT", "api/kid/" + encodeURIComponent(name), { familylink: k.familylink, game_lock: k.game_lock })),
     section(t.remove_kid, t.remove_hint, remove),
   ];
