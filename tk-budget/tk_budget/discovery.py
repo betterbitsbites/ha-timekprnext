@@ -53,7 +53,8 @@ REASON_MAX = 100
 DIRECT_MAX = 600
 # The only entities a kid's ha-rbac role may control (spec: kid card, README ha-rbac guide).
 KID_CONTROLS = ("request_kind", "request_minutes", "request_reason", "request_send", "request_withdraw")
-BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct", "bonus_revoke")
+BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct", "bonus_revoke",
+                                  "request_approve", "request_deny")
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
 
@@ -64,10 +65,10 @@ _FEATURE_OBJECTS = {
                   "play_today_left_pct", "play_plus_15", "play_minus_15",
                   "weekly_play_min", "daily_play_min"},  # setting keys of the same feature
     "day_unlock": {"day_unlock", "day_unlock_free_min", "unlock_day", "relock_day", "day_locked",
-                   "request", "request_kind", "request_send", "request_withdraw"},
+                   "request", "request_kind", "request_send", "request_withdraw", "request_approve", "request_deny"},
     "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",
               "bonus_deduct", "request", "request_kind", "request_minutes", "request_reason", "request_send",
-              "request_withdraw"},
+              "request_withdraw", "request_approve", "request_deny"},
     "game_lock": {"game_lock"},
 }
 
@@ -611,4 +612,10 @@ def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         payload_press="PRESS", icon="mdi:undo-variant")
     add("button", "bonus_deduct", "Deduct from playtime reserve", command_topic=set_topic(kid, "bonus_deduct"),
         payload_press="PRESS", icon="mdi:minus-box")
+    # the parents decide the open request from HA too (app card), as with their Telegram buttons
+    for obj, name, icon in (("request_approve", "Approve request", "mdi:check-circle"),
+                            ("request_deny", "Deny request", "mdi:close-circle")):
+        p = _base(kid, "button", obj, name, device=_parents_device(kid))
+        p.update(command_topic=set_topic(kid, obj), payload_press="PRESS", icon=icon)
+        out.append((_topic("button", kid, obj), p))
     return out

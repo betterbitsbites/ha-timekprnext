@@ -379,6 +379,15 @@ class BudgetService:
         return bonus.text(self._lang, key, **kw)
 
     def _on_bonus_set(self, kid: str, key: str, payload: str) -> None:
+        if key in ("request_approve", "request_deny"):
+            r = self._store.latest_request(kid)
+            if not r or r["state"] != "pending":
+                log.info("%s: %s, but no request is open", kid, key)
+                return
+            minutes = (None if key == "request_deny" else
+                       0 if r["kind"] == "unlock" else bonus.offered_amounts(r["minutes"])[0])
+            log.info("%s: request %s %s in Home Assistant", kid, r["id"], self._decide_request(r["id"], minutes, "Home Assistant"))
+            return
         if key == "request_kind":
             kind = discovery.request_kind(payload)
             if kind:
@@ -618,6 +627,10 @@ class BudgetService:
         if name is None:
             log.warning("ignoring Telegram answer from user %r: not a configured parent", user_id)
             return self._t("ans_not_allowed")
+        return self._decide_request(rid, minutes, name)
+
+    def _decide_request(self, rid: int, minutes: int | None, name: str) -> str:
+        """A parent's answer to request `rid`: minutes granted (0 for an unlock), None for no, UNDO."""
         r = self._store.get_request(rid)
         if r is None:
             return self._t("ans_invalid")
