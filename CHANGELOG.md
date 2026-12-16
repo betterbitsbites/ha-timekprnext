@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.24.3 (add-on; tk-agent only the version)
+
+**Withdraw day unlock: the 2 minutes to save now cover games.** Until now play time went to 0 right away, so timekpr ended a running game and the game lock (Pi-hole, pfSense) came on at once: the game could not be saved. Now play time and the game lock follow the same 2 minutes.
+
 ## 0.24.2 (setup-kid-pc.sh; add-on and tk-agent only the version)
 
 **RustDesk: the old service file no longer overrides the package's own.** The release package from GitHub left a copy of the service in `/etc/systemd/system/rustdesk.service`, and that copy keeps overriding the one a package from the sources brings in `/usr/lib/systemd/system/`. Every run of `setup-kid-pc.sh --rustdesk` now removes the copy in `/etc` when no package owns it and the package has its own. This also covers a PC already updated by hand, e.g. after a system update.

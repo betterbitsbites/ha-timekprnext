@@ -1433,12 +1433,15 @@ class BudgetService:
                   and get(UNLOCKED_DAY_KEY) != day)  # past days (nightly settling) are never gated
         if locked:
             allowed = self._free_min(kid) * 60
+            grace_left = 0
             grace_day, _, grace_s = (get(RELOCK_KEY) or "").partition("|")
-            if grace_day == day and grace_s.isdigit():  # relocked today: time to save first
+            if grace_day == day and grace_s.isdigit():  # relocked today: time to save first, games too
                 allowed = max(allowed, int(grace_s))
+                grace_left = max(0, int(grace_s) - today_s)
             free = max(0, allowed - today_s)
             limited, eff = True, (min(eff, free) if limited else free)
-            play_limited, play_rem = True, 0
+            play_rem = min(play_rem, grace_left, eff) if play_limited else min(grace_left, eff)
+            play_limited = True
         return Snapshot(week, day, budget, daily_min, week_adj, week_switch, week_paused, day_on, today_s,
                         phone_s, combined_min, combined_on, week_lim, day_lim, comb_lim, limited, eff,
                         play_week_min, play_day_min, play_week_switch, play_week_paused, play_day_on,

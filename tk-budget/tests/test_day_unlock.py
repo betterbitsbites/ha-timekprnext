@@ -268,11 +268,32 @@ def test_relock_locks_today_with_two_minutes_to_save(env):
     relock(bus)
     r = remaining(bus)
     assert state(bus)["day_locked"] is True
-    assert (r.limited, r.total_s, r.play_limited, r.play_s) == (True, 120, True, 0)
+    assert (r.limited, r.total_s, r.play_limited, r.play_s) == (True, 120, True, 120)  # games too: save them
     report(bus, "pc1", 31 * 60)
-    assert remaining(bus).total_s == 60
+    assert (remaining(bus).total_s, remaining(bus).play_s) == (60, 60)
     report(bus, "pc1", 33 * 60)
-    assert remaining(bus).total_s == 0
+    assert (remaining(bus).total_s, remaining(bus).play_s) == (0, 0)
+
+
+def test_relock_grace_holds_the_game_lock_until_it_is_used(env):
+    bus, store, clock, svc = locked_env(env)
+    seen = []
+    svc.set_game_lock_listener(lambda kid, locked: seen.append(locked))
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    report(bus, "pc1", 30 * 60)
+    relock(bus)
+    assert seen[-1] is False                          # 2 minutes to save, online games included
+    report(bus, "pc1", 32 * 60)
+    assert seen[-1] is True
+
+
+def test_relock_free_minutes_beyond_the_grace_stay_without_play(env):
+    bus, store, clock, svc = locked_env(env)          # 5 free minutes, 1 used before the unlock
+    report(bus, "pc1", 60)
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    relock(bus)
+    r = remaining(bus)
+    assert (r.total_s, r.play_s) == (4 * 60, 2 * 60)
 
 
 def test_relock_keeps_unused_free_minutes(env):
