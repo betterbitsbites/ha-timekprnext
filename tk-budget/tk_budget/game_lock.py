@@ -5,7 +5,7 @@ BudgetService reports each change of a kid's lock state. The worker applies it t
 targets over the HA WebSocket API, in its own thread. A target is either
 - an entity, turned off when locked (an allow rule) or, with on_when_locked, on (a block rule); or
 - an action ("domain.name") with data, where the values "$locked" and "$unlocked" become true/false; or
-- a Pi-hole client and group (add-on options pihole_*): the client is in the group while locked.
+Pi-hole entries are not targets: they follow the login (tk_budget.pihole_lock).
 A target can be limited to one direction (`when`), e.g. a firewall state reset only on lock.
 A kid's targets run in their configured order: a later one waits until the earlier ones are done.
 A failed target stays pending and is retried; a newer state replaces a pending one.
@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
 from . import discovery
+from .pihole_lock import PiholeEntry
 
 log = logging.getLogger(__name__)
 
@@ -37,8 +38,6 @@ class Target:
     action: str | None = None  # "domain.name", e.g. script.pihole_clients_set_group
     data: Mapping[str, Any] = field(default_factory=dict)
     when: str = "both"  # both, or only on lock / only on unlock
-    pihole_client: str | None = None  # IP, host name or comment of a Pi-hole client
-    pihole_group: str | None = None
 
     def applies(self, locked: bool) -> bool:
         return self.when in ("both", "locked" if locked else "unlocked")
@@ -52,9 +51,6 @@ class Target:
         return domain, service, _fill(dict(self.data), locked)
 
     def label(self) -> str:
-        if self.pihole_client:
-            text = f"Pi-hole {self.pihole_client}: {self.pihole_group}"
-            return text if self.when == "both" else f"{text} (when {self.when})"
         if self.entity:
             return f"{self.entity} ({'on' if self.on_when_locked else 'off'} when locked)"
         return self.action if self.when == "both" else f"{self.action} (when {self.when})"
@@ -77,26 +73,36 @@ def _text(item: Mapping, key: str) -> str:
     return str(v).strip() if v is not None else ""
 
 
-def target_from_option(item: object) -> tuple[str, Target]:
-    """One entry of the option game_lock -> (kid, target); ValueError says what is wrong."""
+def target_from_option(item: object) -> tuple[str, Target | PiholeEntry]:
+    """One game_lock entry of the settings -> (kid, target or Pi-hole entry); ValueError says what is wrong."""
     if not isinstance(item, dict):
         raise ValueError("not an entry with kid and entity or action")
     kid = _text(item, "kid")
     if not discovery.valid_kid(kid):
         raise ValueError(f"kid {kid!r} is not a valid Linux user name")
     entity, action, data = _text(item, "entity"), _text(item, "action"), _text(item, "data")
-    client, group = _text(item, "pihole_client"), _text(item, "pihole_group")
+    group = _text(item, "pihole_group")
+    pihole = bool(group) or any(k in item for k in ("pihole_pc", "pihole_clients", "pihole_client"))
     when = _text(item, "when") or "both"
     if when not in WHEN:
         raise ValueError(f"when {when!r} is not one of {', '.join(WHEN)}")
-    if client or group:
-        if not (client and group):
-            raise ValueError("give both pihole_client and pihole_group")
+    if pihole:
         if entity or action:
-            raise ValueError("give either entity, action or pihole_client")
-        return kid, Target(pihole_client=client, pihole_group=group, when=when)
+            raise ValueError("give either entity, action or a Pi-hole group")
+        if not group:
+            raise ValueError("give the pihole_group")
+        raw = item.get("pihole_clients", [])
+        if not isinstance(raw, list):
+            raise ValueError("pihole_clients must be a list of clients")
+        clients = [str(c).strip() for c in raw if c is not None and str(c).strip()]
+        if _text(item, "pihole_client"):  # before 0.24.0: one client, a personal device
+            clients.insert(0, _text(item, "pihole_client"))
+        pc = item.get("pihole_pc") is True
+        if not pc and not clients:
+            raise ValueError("give pihole_pc or a client")
+        return kid, PiholeEntry(group, pc=pc, clients=tuple(dict.fromkeys(clients)))
     if bool(entity) == bool(action):
-        raise ValueError("give either entity, action or pihole_client")
+        raise ValueError("give either entity or action")
     if entity:
         return kid, Target(entity=entity, on_when_locked=item.get("on_when_locked") is True, when=when)
     if not _ACTION_RE.fullmatch(action):
@@ -112,9 +118,8 @@ def target_from_option(item: object) -> tuple[str, Target]:
 
 class GameLockWorker:
     def __init__(self, connect: Callable[[], Any], targets: Mapping[str, Sequence[Target]],
-                 retry_s: float = RETRY_S, pihole: Any = None) -> None:
+                 retry_s: float = RETRY_S) -> None:
         self._connect = connect
-        self._pihole = pihole  # tk_budget.pihole.PiHole, for Pi-hole targets
         self._targets = {kid: list(ts) for kid, ts in targets.items() if ts}
         self._retry_s = retry_s
         self._pending: dict[tuple[str, int], bool] = {}  # (kid, target index) -> lock state to apply
@@ -164,9 +169,6 @@ class GameLockWorker:
 
     def _apply(self, target: Target, locked: bool) -> str:
         """Apply one target; returns what was done, for the log."""
-        if target.pihole_client:
-            entries = self._pihole.set_group(target.pihole_client, target.pihole_group, locked)
-            return f"Pi-hole {', '.join(entries)} {'in' if locked else 'out of'} group {target.pihole_group}"
         domain, service, data = target.call(locked)
         ws = self._connect()
         try:

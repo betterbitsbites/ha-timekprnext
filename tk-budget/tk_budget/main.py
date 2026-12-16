@@ -24,6 +24,7 @@ from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
 from .game_lock import GameLockWorker, Target, target_from_option
+from .pihole_lock import PiholeEntry, PiholeReconciler
 from .pihole import PiHole
 from .play_groups import parse_play_groups
 from .settings_doc import DEFAULT_LINK_BASE_URL, EXPERIMENTAL_DEFAULTS
@@ -74,9 +75,12 @@ def load_options(path: str) -> dict:
 
 def options_from_doc(opts: Mapping) -> dict:
     """The settings (document of the page "Screen time settings", or old options) parsed."""
+    game_lock, pihole_lock = _load_game_lock(opts.get("game_lock"))
     return {
         "familylink": _load_familylink(opts.get("familylink")),
-        "game_lock": _load_game_lock(opts.get("game_lock")),
+        "game_lock": game_lock,
+        "pihole_lock": pihole_lock,
+        "pc_clients": _load_pc_clients(opts.get("pc_clients")),
         "pihole_url": str(opts.get("pihole_url") or "").strip(),
         "pihole_password": str(opts.get("pihole_password") or ""),
         "pihole_verify_tls": opts.get("pihole_verify_tls") is True,
@@ -252,20 +256,31 @@ def _load_familylink(raw: object) -> dict[str, str]:
     return out
 
 
-def _load_game_lock(raw: object) -> dict[str, list[Target]]:
-    """kid -> what to switch or call when its time is up; invalid entries are skipped with a warning."""
-    out: dict[str, list[Target]] = {}
+def _load_game_lock(raw: object) -> tuple[dict[str, list[Target]], dict[str, list[PiholeEntry]]]:
+    """kid -> what to switch or call when its time is up, and kid -> Pi-hole entries (they follow the
+    login); invalid entries are skipped with a warning."""
+    targets: dict[str, list[Target]] = {}
+    pihole: dict[str, list[PiholeEntry]] = {}
     for item in raw if isinstance(raw, list) else []:
         try:
             kid, target = target_from_option(item)
         except ValueError as e:
             log.warning("ignoring game_lock entry %r: %s", item, e)
             continue
-        if target.pihole_client and target.when != "both":
-            log.warning("game_lock entry for %s, Pi-hole %s: with when %s the PC is never %s group %s; "
-                        "use when: both", kid, target.pihole_client, target.when,
-                        "taken out of" if target.when == "locked" else "put into", target.pihole_group)
-        out.setdefault(kid, []).append(target)
+        (pihole if isinstance(target, PiholeEntry) else targets).setdefault(kid, []).append(target)
+    return targets, pihole
+
+
+def _load_pc_clients(raw: object) -> dict[str, list[str]]:
+    """PC host name -> its Pi-hole clients (settings page: General, "PCs in Pi-hole")."""
+    out: dict[str, list[str]] = {}
+    for host, clients in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(clients, list):
+            log.warning("ignoring pc_clients of %r: not a list", host)
+            continue
+        cleaned = list(dict.fromkeys(str(c).strip() for c in clients if c is not None and str(c).strip()))
+        if cleaned:
+            out[str(host)] = cleaned
     return out
 
 
@@ -345,26 +360,45 @@ def start_telegram(opts: Mapping, env: Mapping[str, str], service) -> TelegramWo
     return worker
 
 
-def start_game_lock(opts: Mapping, env: Mapping[str, str], service) -> GameLockWorker | None:
-    """Switch the kids' configured HA entities off when their time is up, on when it is back."""
-    entities = opts["game_lock"]
+def start_game_lock(opts: Mapping, env: Mapping[str, str], service) \
+        -> tuple[GameLockWorker | None, PiholeReconciler | None]:
+    """When a kid's time is up: switch the configured HA entities or call actions (worker, needs the
+    Supervisor token), and put the PCs the kid is at and its devices into Pi-hole groups (reconciler)."""
+    targets = {k: ts for k, ts in opts["game_lock"].items() if ts}
+    entries = {k: es for k, es in opts.get("pihole_lock", {}).items() if es}
     url = opts.get("pihole_url", "")
-    if not url and any(t.pihole_client for ts in entities.values() for t in ts):
-        log.error("game lock: Pi-hole entries skipped, the option pihole_url is empty")
-        entities = {k: [t for t in ts if not t.pihole_client] for k, ts in entities.items()}
-    entities = {k: ts for k, ts in entities.items() if ts}
-    if not entities:
-        return None
+    if entries and not url:
+        log.error("game lock: Pi-hole entries skipped, the Pi-hole address is empty")
+        entries = {}
     token = env.get("SUPERVISOR_TOKEN")
-    if not token and any(not t.pihole_client for ts in entities.values() for t in ts):
-        log.error("game lock disabled: SUPERVISOR_TOKEN is not set")
-        return None
-    pihole = PiHole(url, opts.get("pihole_password", ""), opts.get("pihole_verify_tls", False)) if url else None
-    worker = GameLockWorker(lambda: HaWebSocket(token), entities, pihole=pihole)
-    worker.start()
-    service.set_game_lock_listener(worker.set)
-    log.info("game lock: %s", "; ".join(f"{k}: {', '.join(t.label() for t in v)}" for k, v in entities.items()))
-    return worker
+    if targets and not token:
+        log.error("game lock: entity and action entries disabled, SUPERVISOR_TOKEN is not set")
+        targets = {}
+    worker = GameLockWorker(lambda: HaWebSocket(token), targets) if targets else None
+    rec = None
+    if entries:
+        pihole = PiHole(url, opts.get("pihole_password", ""), opts.get("pihole_verify_tls", False))
+        rec = PiholeReconciler(pihole, entries, opts.get("pc_clients", {}))
+    if not worker and not rec:
+        return None, None
+
+    def on_lock(kid: str, locked: bool) -> None:
+        if worker:
+            worker.set(kid, locked)
+        if rec:
+            rec.set_locked(kid, locked)
+
+    if rec:
+        service.set_presence_listener(rec.set_presence)
+    service.set_game_lock_listener(on_lock)
+    for runner in (worker, rec):
+        if runner:
+            runner.start()
+    every = {**{k: [t.label() for t in v] for k, v in targets.items()}}
+    for k, v in entries.items():
+        every.setdefault(k, []).extend(e.label() for e in v)
+    log.info("game lock: %s", "; ".join(f"{k}: {', '.join(v)}" for k, v in every.items()))
+    return worker, rec
 
 
 def start_settings_page(store: Store, service, bus) -> SettingsServer | None:

@@ -170,6 +170,8 @@ class BudgetService:
         # (host, kid) whose last live (not replayed) report shows an unlocked session: someone is really
         # at that PC, so a locked day may ask the parents (stale retained reports never ask)
         self._at_pc: set[tuple[str, str]] = set()
+        self._presence_listener: Callable[[frozenset[tuple[str, str]]], None] = lambda at_pc: None
+        self._presence_sent: frozenset[tuple[str, str]] | None = None
         self._last: dict[str, tuple[str, str]] = {}  # kid -> (remaining json, state json)
         self._acked: dict[tuple[str, str], int] = {}  # (host, kid) -> last rev the agent applied
         self._rev_at: dict[str, float] = {}  # kid -> clock time of the last rev bump (in memory)
@@ -207,6 +209,20 @@ class BudgetService:
     def set_dashboard_listener(self, fn: Callable[[], None]) -> None:
         """fn() runs after the switch "On dashboard" of a kid changed (the dashboard updates at once)."""
         self._dashboard_listener = fn
+
+    @_locked
+    def set_presence_listener(self, fn: Callable[[frozenset[tuple[str, str]]], None]) -> None:
+        """fn(at_pc) runs with the (host, kid) pairs whose kid is at that PC (an unlocked session in the
+        last live report, host online), now and on each change. Under the service lock: it must only queue."""
+        self._presence_listener = fn
+        self._presence_sent = None
+        self._presence_changed()
+
+    def _presence_changed(self) -> None:
+        now = frozenset(self._at_pc)
+        if now != self._presence_sent:
+            self._presence_sent = now
+            self._presence_listener(now)
 
     @_locked
     def set_game_lock_listener(self, fn: Callable[[str, bool], None]) -> None:
@@ -770,6 +786,7 @@ class BudgetService:
             self._ask_unlock(parsed[1], parsed[0])
         else:
             self._at_pc.discard(parsed)
+        self._presence_changed()
 
     @_locked
     def _on_sessions(self, topic: str, payload: str) -> None:
@@ -818,6 +835,7 @@ class BudgetService:
         if payload == "offline":
             self._offline.add(host)
             self._at_pc = {(h, k) for h, k in self._at_pc if h != host}
+            self._presence_changed()
         else:
             self._offline.discard(host)
         for kid in {k for h, k in self._sessions if h == host}:
@@ -1040,6 +1058,8 @@ class BudgetService:
             self._kids.remove(kid)
         for key in [k for k in self._sessions if k[1] == kid]:
             del self._sessions[key]
+        self._at_pc = {(h, k) for h, k in self._at_pc if k != kid}
+        self._presence_changed()
         self._last.pop(kid, None)
         log.info("removed kid %s (PCs: %s)", kid, ", ".join(sorted(hosts)) or "none")
 

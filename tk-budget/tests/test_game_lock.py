@@ -209,65 +209,66 @@ class Svc:
 
 def test_start_game_lock_needs_entries_and_token():
     svc = Svc()
-    assert start_game_lock({"game_lock": {}}, {"SUPERVISOR_TOKEN": "t"}, svc) is None
-    assert start_game_lock({"game_lock": {"kid-a": [ALLOW]}}, {}, svc) is None
+    assert start_game_lock({"game_lock": {}}, {"SUPERVISOR_TOKEN": "t"}, svc) == (None, None)
+    assert start_game_lock({"game_lock": {"kid-a": [ALLOW]}}, {}, svc) == (None, None)
     assert svc.listener is None
-    worker = start_game_lock({"game_lock": {"kid-a": [ALLOW]}}, {"SUPERVISOR_TOKEN": "t"}, svc)
-    assert isinstance(worker, GameLockWorker) and svc.listener == worker.set
+    worker, rec = start_game_lock({"game_lock": {"kid-a": [ALLOW]}}, {"SUPERVISOR_TOKEN": "t"}, svc)
+    assert isinstance(worker, GameLockWorker) and rec is None and svc.listener is not None
 
 
-# --- Pi-hole built in ---------------------------------------------------------------------------------
+# --- Pi-hole: follows the login (spec 2026-12-16-pihole-follows-login-design.md) --------------------
 
-PH = Target(pihole_client="pc1.lan", pihole_group="block-games")
+from tk_budget.pihole_lock import PiholeEntry, PiholeReconciler  # noqa: E402
 
-
-class FakePiHole:
-    def __init__(self, fail=0):
-        self.calls, self.fail = [], fail
-
-    def set_group(self, client, group, member):
-        if self.fail:
-            self.fail -= 1
-            from tk_budget.pihole import PiHoleError
-            raise PiHoleError("Pi-hole not reachable")
-        self.calls.append((client, group, member))
-        return [client]
+PH = PiholeEntry("block-games", pc=True, clients=("kid-a-phone",))
 
 
-def test_target_from_option_pihole():
-    assert target_from_option({"kid": "kid-a", "pihole_client": " pc1.lan ", "pihole_group": "block-games",
-                               "on_when_locked": False, "when": "both"}) == ("kid-a", PH)
-    assert PH.label() == "Pi-hole pc1.lan: block-games"
+class PresenceSvc(Svc):
+    def __init__(self):
+        super().__init__()
+        self.presence = None
+
+    def set_presence_listener(self, fn):
+        self.presence = fn
 
 
-def test_pihole_group_while_locked_and_retried():
-    ha, ph = FakeHa(), FakePiHole(fail=1)
-    w = GameLockWorker(ha.connect, {"kid-a": [PH, ALLOW]}, retry_s=0, pihole=ph)
-    w.set("kid-a", True)
-    assert w.apply_once() is False                  # Pi-hole not reachable: retried
-    while w.apply_once():
-        pass
-    assert ph.calls == [("pc1.lan", "block-games", True)]
-    assert ha.calls == [("homeassistant.turn_off", {"entity_id": "switch.pfsense_rule_games_kid_a"})]
-    w.set("kid-a", False)
-    while w.apply_once():
-        pass
-    assert ph.calls[-1] == ("pc1.lan", "block-games", False)
+def test_pihole_entries_loaded_apart_from_targets(tmp_path):
+    p = tmp_path / "options.json"
+    p.write_text(json.dumps({"game_lock": [
+        {"kid": "kid-a", "entity": "switch.a"},
+        {"kid": "kid-a", "pihole_group": "block-games", "pihole_pc": True, "pihole_clients": ["kid-a-phone"]},
+        {"kid": "kid-b", "pihole_client": "pc2.lan", "pihole_group": "block-games"}],
+        "pc_clients": {"pc1": [" kid-a-desktop ", ""], "pc2": "junk", "pc3": []}}))
+    o = load_options(str(p))
+    assert o["game_lock"] == {"kid-a": [Target(entity="switch.a")]}
+    assert o["pihole_lock"] == {"kid-a": [PH], "kid-b": [PiholeEntry("block-games", clients=("pc2.lan",))]}
+    assert o["pc_clients"] == {"pc1": ["kid-a-desktop"]}
 
 
 def test_start_game_lock_with_pihole_only_needs_no_token():
-    svc = Svc()
-    opts = {"game_lock": {"kid-a": [PH]}, "pihole_url": "http://pi.hole", "pihole_password": "pw",
-            "pihole_verify_tls": False}
-    worker = start_game_lock(opts, {}, svc)
-    assert isinstance(worker, GameLockWorker) and svc.listener == worker.set
+    svc = PresenceSvc()
+    opts = {"game_lock": {}, "pihole_lock": {"kid-a": [PH]}, "pc_clients": {"pc1": ["kid-a-desktop"]},
+            "pihole_url": "http://pi.hole", "pihole_password": "pw", "pihole_verify_tls": False}
+    worker, rec = start_game_lock(opts, {}, svc)
+    assert worker is None and isinstance(rec, PiholeReconciler)
+    assert svc.presence == rec.set_presence and svc.listener is not None
+
+
+def test_lock_changes_reach_worker_and_reconciler():
+    svc = PresenceSvc()
+    opts = {"game_lock": {"kid-a": [ALLOW]}, "pihole_lock": {"kid-a": [PH]}, "pc_clients": {},
+            "pihole_url": "http://pi.hole", "pihole_password": "", "pihole_verify_tls": False}
+    worker, rec = start_game_lock(opts, {"SUPERVISOR_TOKEN": "t"}, svc)
+    svc.listener("kid-a", True)
+    assert rec._locked == {"kid-a": True} and worker._pending
 
 
 def test_start_game_lock_drops_pihole_entries_without_url():
-    svc = Svc()
-    assert start_game_lock({"game_lock": {"kid-a": [PH]}, "pihole_url": "", "pihole_password": ""}, {}, svc) is None
-    worker = start_game_lock({"game_lock": {"kid-a": [PH, ALLOW]}, "pihole_url": ""}, {"SUPERVISOR_TOKEN": "t"}, svc)
-    assert worker._targets == {"kid-a": [ALLOW]}
+    svc = PresenceSvc()
+    assert start_game_lock({"game_lock": {}, "pihole_lock": {"kid-a": [PH]}, "pihole_url": ""}, {}, svc) == (None, None)
+    worker, rec = start_game_lock({"game_lock": {"kid-a": [ALLOW]}, "pihole_lock": {"kid-a": [PH]},
+                                   "pihole_url": ""}, {"SUPERVISOR_TOKEN": "t"}, svc)
+    assert rec is None and worker._targets == {"kid-a": [ALLOW]} and svc.presence is None
 
 
 def test_pihole_options_loaded(tmp_path):
@@ -275,11 +276,12 @@ def test_pihole_options_loaded(tmp_path):
     p.write_text(json.dumps({"pihole_url": " http://pi.hole ", "pihole_password": "pw"}))
     o = load_options(str(p))
     assert (o["pihole_url"], o["pihole_password"], o["pihole_verify_tls"]) == ("http://pi.hole", "pw", False)
+    assert (o["pihole_lock"], o["pc_clients"]) == ({}, {})
 
 
 def test_same_failure_is_logged_once(caplog):
-    ph = FakePiHole(fail=3)
-    w = GameLockWorker(FakeHa().connect, {"kid-a": [PH]}, retry_s=0, pihole=ph)
+    ha = FakeHa(fail=3)
+    w = GameLockWorker(ha.connect, {"kid-a": [ALLOW]}, retry_s=0)
     w.set("kid-a", True)
     with caplog.at_level("WARNING", logger="tk_budget.game_lock"):
         for _ in range(3):
@@ -287,18 +289,3 @@ def test_same_failure_is_logged_once(caplog):
         assert w.apply_once() is True
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(warnings) == 1 and "retrying every 0s" in warnings[0].getMessage()
-    # after a success, the same failure is reported again
-    ph.fail = 1
-    w.set("kid-a", False)
-    with caplog.at_level("WARNING", logger="tk_budget.game_lock"):
-        assert w.apply_once() is False
-    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 2
-
-
-def test_pihole_entry_for_one_direction_warns(tmp_path, caplog):
-    p = tmp_path / "options.json"
-    p.write_text(json.dumps({"game_lock": [
-        {"kid": "kid-a", "pihole_client": "pc1", "pihole_group": "block-games", "when": "locked"}]}))
-    with caplog.at_level("WARNING"):
-        load_options(str(p))
-    assert any("never taken out" in r.getMessage() for r in caplog.records)
