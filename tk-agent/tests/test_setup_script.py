@@ -1112,3 +1112,57 @@ def test_packages_off_with_yes_and_asked_default_no(tmp_path):
     packages(tmp_path, "YES=1; set_up_packages")
     packages(tmp_path, "set_up_packages", stdin="\n")
     assert not (tmp_path / RULES).exists() and calls(tmp_path) == []
+
+
+# --- package management on more distributions (spec 2026-12-16-package-manager-distros-design.md) ---
+
+PKG_DIR = REPO / "tk-agent/packaging/packages"
+ALLOWED = (
+    [f"org.cachyos.cachyos-pi.{a}" for a in ("install", "remove", "upgrade", "mark-dependencies")]
+    + [f"org.freedesktop.packagekit.{a}" for a in ("package-install", "package-remove", "system-update",
+                                                  "system-sources-refresh", "trigger-offline-update",
+                                                  "clear-offline-update")]
+    + [f"org.freedesktop.Flatpak.{a}" for a in ("app-install", "runtime-install", "app-uninstall",
+                                               "runtime-uninstall", "app-update", "runtime-update",
+                                               "appstream-update", "metadata-update", "update-remote",
+                                               "modify-repo")])
+REFUSED = ("io.snapcraft", "org.manjaro.pamac", "package-install-untrusted", "system-sources-configure",
+           "system-trust-signing-key", "Flatpak.install-bundle", "Flatpak.configure-remote",
+           '"org.freedesktop.Flatpak.configure"', "cachyos-pi.install-built")
+
+
+def test_rule_allows_packagekit_and_flatpak_not_snap():
+    import re
+    ids = re.findall(r'"([a-z][\w.-]+)"', (PKG_DIR / "40-tk-pkg.rules").read_text())
+    assert [i for i in ids if i != "tk-pkg"] == ALLOWED
+    for refused in REFUSED:
+        assert not any(refused.strip('"') in i for i in ids), refused
+
+
+def apt_protect(stdin):
+    return subprocess.run(["sh", str(PKG_DIR / "apt-protect")], input=stdin, capture_output=True, text=True)
+
+
+CONF = "VERSION 2\nAPT::Architecture=amd64\nDPkg::Tools::Options::x::Version=2\n\n"
+
+
+def test_apt_protect_aborts_removal_of_protected():
+    p = apt_protect(CONF + "hello 1.0 < 1.1 /var/cache/apt/archives/hello_1.1_amd64.deb\n"
+                           "timekpr-next 0.5.8 > - **REMOVE**\n")
+    assert p.returncode == 1 and "timekpr-next" in p.stderr
+    for name in ("python3-paho-mqtt", "polkitd", "pkexec", "policykit-1", "sudo"):
+        assert apt_protect(CONF + f"{name} 1 > - **REMOVE**\n").returncode == 1, name
+
+
+def test_apt_protect_allows_upgrades_and_other_removals():
+    ok = CONF + ("timekpr-next 0.5.7 < 0.5.8 /var/cache/apt/archives/timekpr-next_0.5.8_all.deb\n"
+                 "timekpr-next 0.5.7 < 0.5.8 **CONFIGURE**\n"
+                 "sudo-ldap 1.9 > - **REMOVE**\n")
+    assert apt_protect(ok).returncode == 0
+    assert apt_protect("/var/cache/apt/archives/hello_1.1_amd64.deb\n").returncode == 0  # VERSION 1 list
+    assert apt_protect("").returncode == 0
+
+
+def test_dnf_protected_list():
+    lines = [ln.strip() for ln in (PKG_DIR / "tk-protect.conf").read_text().splitlines()]
+    assert [ln for ln in lines if ln and not ln.startswith("#")] == ["timekpr-next", "python3-paho-mqtt", "polkit", "sudo"]

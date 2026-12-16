@@ -1,0 +1,25 @@
+#!/bin/sh
+# ha-timekprnext: apt runs this before dpkg (DPkg::Pre-Install-Pkgs, protocol version 2, see
+# /etc/apt/apt.conf.d/50tk-protect), also for PackageKit (Discover, GNOME Software). It aborts a
+# transaction that would remove the parental controls or what they need, also when a kid may manage
+# packages. Installed by setup-kid-pc.sh --packages. To remove one of these packages on purpose, an
+# administrator deletes /etc/apt/apt.conf.d/50tk-protect first.
+PROTECTED=" timekpr-next python3-paho-mqtt polkitd pkexec policykit-1 sudo "
+
+IFS= read -r first || exit 0
+[ "$first" = "VERSION 2" ] || exit 0          # another protocol: nothing to check
+while IFS= read -r line; do                    # apt's configuration, up to an empty line
+    [ -z "$line" ] && break
+done
+bad=""
+while read -r pkg old dir new action rest; do  # package old-version direction new-version action
+    [ "$action" = "**REMOVE**" ] || continue
+    case "$PROTECTED" in
+        *" $pkg "*) bad="$bad $pkg" ;;
+    esac
+done
+if [ -n "$bad" ]; then
+    echo "ha-timekprnext:$bad cannot be removed (an administrator deletes /etc/apt/apt.conf.d/50tk-protect first)" >&2
+    exit 1
+fi
+exit 0

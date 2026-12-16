@@ -1,0 +1,5 @@
+// ha-timekprnext: no apt transaction (also from Discover or GNOME Software) may remove timekpr-next,
+// python3-paho-mqtt, polkit or sudo. Installed by setup-kid-pc.sh --packages. To remove one of these
+// packages on purpose, an administrator deletes this file first.
+DPkg::Pre-Install-Pkgs { "/usr/local/lib/ha-timekprnext/apt-protect"; };
+DPkg::Tools::Options::/usr/local/lib/ha-timekprnext/apt-protect::Version "2";
