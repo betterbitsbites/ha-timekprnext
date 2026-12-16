@@ -21,16 +21,17 @@ The app password is enough to change a client's groups; `webserver.api.app_sudo`
 Page **Screen time settings** (HA sidebar):
 
 1. Tab **General** → **Pi-hole**: the address, e.g. `http://<pihole-host>` or `http://pi.hole` without `/admin`, and the app password from step 1. Save.
-2. The kid's tab → **Game lock** → **Add**, one entry per kid PC, type **Pi-hole group**:
-   - **Pi-hole client**: the kid's PC as Pi-hole knows it: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. The field offers Pi-hole's clients. Case does not matter. If several entries match (e.g. cable and Wi-Fi), all of them get the group.
+2. Tab **General** → **PCs in Pi-hole**: for each PC, its Pi-hole clients: the client entry (IP address or host name), the host name Pi-hole shows for it, or its comment. The fields offer Pi-hole's clients. Case does not matter. A PC with cable and Wi-Fi gets both. Save.
+3. The kid's tab → **Game lock** → **Add**, type **Pi-hole group**:
    - **Pi-hole group**: `block-games`.
-   - **When**: leave it at **both ways**: with "only when locked" the PC would never be taken out of the group again, and the add-on warns about it.
+   - **PC the kid is logged in at**: on. The PC the kid uses is in the group while time is up, whichever PC that is; a sibling at the kid's own PC is not blocked.
+   - **Other devices of the kid**: e.g. the smartphone. They are in the group while time is up, wherever the kid is.
 
-The PC is in the group while time is up, and taken out when time is back; its other groups and its comment stay.
+Other groups of a client and its comment stay.
 
-Save; the add-on reloads and applies the current state once. After that it changes Pi-hole only when the state changes. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
+Save; the add-on reloads and applies the current state once. After that it changes Pi-hole only when the state changes or the kid moves to another PC. If you change the group by hand, your change stays until the next change. The binary sensor **Game lock** of the kid shows the state.
 
-**Check it** in the add-on log: after the start, `game lock off for <kid-user>: Pi-hole <client> out of group block-games`. When it fails, the line says why and the add-on retries every 30 seconds; the same failure is logged only once:
+**Check it** in the add-on log: after the start, `Pi-hole <client> out of group block-games (nobody locked there)`; when time is up, e.g. `Pi-hole <client> in group block-games (<kid-user> locked at <client-host>)`. When it fails, the line says why and the add-on retries every 30 seconds; the same failure is logged only once:
 
 | Log says | Fix |
 |---|---|

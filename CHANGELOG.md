@@ -2,7 +2,20 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
-## 0.23.1 (setup-kid-pc.sh; add-on and tk-agent only the version)
+## 0.24.0 (add-on and setup-kid-pc.sh; tk-agent only the version)
+
+**Pi-hole game lock follows the kid.** Pi-hole blocks by device, but a kid may log in at any PC.
+
+- **Map once:** on the page **Screen time settings**, tab General → **PCs in Pi-hole**, map each PC to its Pi-hole clients.
+- **A Pi-hole entry now has:** the group, **PC the kid is logged in at**, and **other devices of the kid**. There can be several devices per entry, e.g. one entry `block-games` for the PC and the smartphone.
+- **Where the block applies:** a PC is blocked while a locked kid is logged in at it and using it.
+  - A locked kid at a sibling's PC blocks that PC.
+  - A sibling at the locked kid's PC is not blocked.
+- **No more conflicts:** the add-on decides once per device and group, so entries of different kids no longer undo each other.
+- **Your old Pi-hole entries** keep working as "other devices of the kid" until you change them. Enter your PCs under **PCs in Pi-hole** and tick **PC the kid is logged in at** to switch over.
+- **Not affected:** entity and action entries (e.g. pfSense) still act per kid. See [Pi-hole follows the kid](README.md#pi-hole-follows-the-kid).
+
+**Withdraw day unlock.** New button **Withdraw day unlock** / **Tagesfreigabe zurückziehen** on the parents' card while a gated day is unlocked (`button.tk_<kid>_relock_day`). The kid gets 2 more minutes of PC time to save and log out, then the day is locked again, and the kid asks again with **Unlock the day**. See [Day unlock](README.md#day-unlock-optional).
 
 **Package management on more distributions (experimental).** `setup-kid-pc.sh --packages` now works on Arch-based distributions, Debian/Ubuntu and Fedora:
 
@@ -11,7 +24,7 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 - **Stays locked:** Snap, because snapd's one permission also installs local snaps that can run code as root. Also pamac, local package files, new sources and the command line. See [Package management](README.md#package-management).
 - **Not tested yet:** Debian/Ubuntu and Fedora on a real PC. Check once that removing `timekpr-next` in Discover or GNOME Software is refused.
 
-Run `sudo bash setup-kid-pc.sh --packages` again on Arch PCs to get the new permission rule for Discover and Flatpak.
+**Package management:** run `sudo bash setup-kid-pc.sh --packages` again on Arch PCs to get the new permission rule for Discover and Flatpak.
 
 ## 0.23.0 (add-on; tk-agent only the version)
 

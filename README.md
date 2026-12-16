@@ -273,7 +273,7 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
 
-**Screen time settings** (sidebar) → the kid's tab → **Game lock** → **Add**. Each entry is of one type: switch an *entity*, call an *action*, or put the PC into a *Pi-hole group*:
+**Screen time settings** (sidebar) → the kid's tab → **Game lock** → **Add**. Each entry is of one type: switch an *entity*, call an *action*, or put devices into a *Pi-hole group*:
 
 | Field | Meaning |
 |---|---|
@@ -281,8 +281,8 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 | On when locked | Reverses an entity: it goes **on** when time is up, for a rule or group that **blocks** games. |
 | Action | Any Home Assistant action you choose, e.g. a script `script.<name>`. |
 | Data | The action's data as JSON. The value `"$locked"` becomes `true` when time is up and `false` when it is back; `"$unlocked"` the other way round. |
-| Pi-hole client, Pi-hole group | Pi-hole v6 without any script: the kid's PC (IP address, host name or comment of its Pi-hole client entry) is in the group, e.g. `block-games`, while time is up. The page offers Pi-hole's clients and groups to pick from. Needs **Pi-hole** address and app password on the tab **General**. |
-| When | both ways (default), only when locked or only when unlocked: run the entry only when time runs out, or only when it is back. |
+| Pi-hole group | Pi-hole v6 without any script: the group, e.g. `block-games`; **PC the kid is logged in at** and/or **other devices of the kid** (e.g. the smartphone, several per entry). See [Pi-hole follows the kid](#pi-hole-follows-the-kid). The page offers Pi-hole's clients and groups to pick from. Needs **Pi-hole** address and app password on the tab **General**. |
+| When | Entity and action only: both ways (default), only when locked or only when unlocked: run the entry only when time runs out, or only when it is back. |
 
 A kid's entries run in their order on the page (↑ ↓ move them); an entry waits until the ones before it are done.
 
@@ -291,6 +291,17 @@ A kid's entries run in their order on the page (↑ ↓ move them); an entry wai
 **Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with **When: only when locked**, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
 
 Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole: [Game lock with Pi-hole](docs/game-lock-pihole.md).
+
+#### Pi-hole follows the kid
+
+Pi-hole blocks by device, but a kid may log in at any PC. So Pi-hole entries follow the login:
+
+- **Once, tab General → PCs in Pi-hole:** for every PC that reported, its Pi-hole clients (IP address, name or comment; a PC with cable and Wi-Fi has two).
+- **A PC** is in the group while a locked kid with **PC the kid is logged in at** is logged in at it and using it (a locked screen does not count). A locked kid at a sibling's PC blocks that PC; a sibling at the locked kid's PC is not blocked. Two kids logged in at one PC: blocked if either is locked. Nobody there: not blocked.
+- **Other devices of the kid** (smartphone, own tablet) follow the kid wherever it is. A device listed for several kids is blocked while any of them is locked.
+- One decision per device and group, so entries of different kids never undo each other. Logins count after the PC's next report (about a minute); after an add-on start, also only then.
+- Entity and action entries (e.g. pfSense rules) do not follow the login: they act per kid, wherever it is.
+- Entries from before 0.24.0 (one Pi-hole client) count as other devices of the kid until you change them.
 
 ### Phone time from Google Family Link (optional)
 
