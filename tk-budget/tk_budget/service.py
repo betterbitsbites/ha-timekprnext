@@ -37,6 +37,8 @@ SNAPSHOT_KEYS = ("weekly_total_min", discovery.LIMIT_KEY, discovery.WEEK_PAUSED_
 BOOKINGS_SHOWN = 20
 UNLOCKED_DAY_KEY = "unlocked_day"  # setting: ISO date of the last day a parent unlocked
 UNLOCK_ASKED_KEY = "unlock_asked_day"  # setting: ISO date of the last automatic unlock request
+RELOCK_KEY = "relock_grace"  # setting: "<ISO date>|<today_s allowed>": a relocked day's 2 minutes to save
+RELOCK_GRACE_S = 120
 _REQUEST_KINDS = ("credit", "redeem", "learn")  # requests other than "unlock"
 _TOTAL_LIMITS = ("week", "day", "combined")
 _PLAY_LIMITS = ("play_week", "play_day")
@@ -554,6 +556,8 @@ class BudgetService:
         r = self._store.latest_request(kid)
         if not r:
             return self._t("none")
+        if r["kind"] == "unlock" and r["state"] == "revoked":
+            return self._t("relocked", by=r["decided_by"])
         if r["kind"] == "unlock" and r["state"] in ("pending", "approved"):
             return self._t("pending_unlock") if r["state"] == "pending" else self._t("unlocked", by=r["decided_by"])
         if r["state"] == "pending":
@@ -927,6 +931,8 @@ class BudgetService:
         elif key == "unlock_day":
             self._store.set_setting(kid, UNLOCKED_DAY_KEY, self._clock.now().date().isoformat())
             self._settle_unlock(kid, "Home Assistant")
+        elif key == "relock_day":
+            self._relock_day(kid, "Home Assistant")
         elif key == discovery.FREE_MIN_KEY:
             try:
                 minutes = int(float(payload))
@@ -1241,6 +1247,23 @@ class BudgetService:
         self._bump_rev(kid)
         self._publish(kid, force=False)
 
+    def _relock_day(self, kid: str, by: str) -> None:
+        """A parent withdrew today's unlock: the day is locked again, after 2 more minutes of PC time to
+        save and log out. Only on a gated day that is unlocked; the kid asks again on the card (the
+        automatic request at login stays once a day)."""
+        today = self._clock.now().date()
+        if (self._store.get_setting(kid, discovery.DAY_UNLOCK_KEY) != "ON"
+                or self._store.get_setting(kid, UNLOCKED_DAY_KEY) != today.isoformat()):
+            log.info("%s: relock ignored, the day is not unlocked", kid)
+            return
+        used = self._snapshot(kid, today).today_s
+        self._store.set_setting(kid, UNLOCKED_DAY_KEY, "")
+        self._store.set_setting(kid, RELOCK_KEY, f"{today.isoformat()}|{used + RELOCK_GRACE_S}")
+        r = self._store.latest_request(kid)
+        if r and r["kind"] == "unlock" and r["state"] == "approved":
+            self._store.set_request_state(r["id"], "revoked", decided_by=by)
+        log.info("%s: day unlock withdrawn by %s", kid, by)
+
     def _week(self) -> str:
         return week_key(self._clock.now().date())
 
@@ -1389,7 +1412,11 @@ class BudgetService:
         locked = (today == self._clock.now().date() and get(discovery.DAY_UNLOCK_KEY) == "ON"
                   and get(UNLOCKED_DAY_KEY) != day)  # past days (nightly settling) are never gated
         if locked:
-            free = max(0, self._free_min(kid) * 60 - today_s)
+            allowed = self._free_min(kid) * 60
+            grace_day, _, grace_s = (get(RELOCK_KEY) or "").partition("|")
+            if grace_day == day and grace_s.isdigit():  # relocked today: time to save first
+                allowed = max(allowed, int(grace_s))
+            free = max(0, allowed - today_s)
             limited, eff = True, (min(eff, free) if limited else free)
             play_limited, play_rem = True, 0
         return Snapshot(week, day, budget, daily_min, week_adj, week_switch, week_paused, day_on, today_s,

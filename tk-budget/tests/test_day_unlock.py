@@ -253,3 +253,74 @@ def test_locked_overnight_does_not_ask_at_midnight(penv_parents):
     clock.set(MONDAY + timedelta(days=1))
     svc.tick()
     assert state(bus)["day_locked"] is True and sends(svc) == []
+
+
+# --- relock the day (2026-12-16): withdraw today's unlock, with 2 minutes to save -------------------
+
+def relock(bus):
+    bus.publish(discovery.set_topic(KID, "relock_day"), "PRESS")
+
+
+def test_relock_locks_today_with_two_minutes_to_save(env):
+    bus, store, clock, svc = locked_env(env)
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    report(bus, "pc1", 30 * 60)
+    relock(bus)
+    r = remaining(bus)
+    assert state(bus)["day_locked"] is True
+    assert (r.limited, r.total_s, r.play_limited, r.play_s) == (True, 120, True, 0)
+    report(bus, "pc1", 31 * 60)
+    assert remaining(bus).total_s == 60
+    report(bus, "pc1", 33 * 60)
+    assert remaining(bus).total_s == 0
+
+
+def test_relock_keeps_unused_free_minutes(env):
+    bus, store, clock, svc = locked_env(env)          # 5 free minutes, 1 used before the unlock
+    report(bus, "pc1", 60)
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    relock(bus)
+    assert remaining(bus).total_s == 4 * 60
+
+
+def test_relock_only_on_an_unlocked_gated_day(env):
+    bus, store, clock, svc = env                      # gate off
+    relock(bus)
+    assert state(bus)["day_locked"] is False and remaining(bus).total_s == 600 * 60
+    bus, store, clock, svc = locked_env(env)          # gate on, today still locked
+    report(bus, "pc1", 3 * 60)
+    relock(bus)
+    assert remaining(bus).total_s == 2 * 60           # free minutes only, no extra grace
+
+
+def test_relock_grace_is_for_today_only(env):
+    bus, store, clock, svc = locked_env(env)
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    report(bus, "pc1", 30 * 60)
+    relock(bus)
+    clock.set(MONDAY + timedelta(days=1))
+    svc.tick()
+    report(bus, "pc1", 30 * 60, day="2026-11-17", day_s=0)
+    assert remaining(bus).total_s == 5 * 60
+
+
+def test_relock_withdraws_the_unlock_and_the_kid_asks_again(penv_parents):
+    bus, store, clock, svc = penv_parents
+    presence(bus, "pc1")
+    rid = sends(svc)[0]["request_id"]
+    bus.publish(discovery.set_topic(KID, "unlock_day"), "PRESS")
+    drain(svc)
+    relock(bus)
+    assert store.get_request(rid)["state"] == "revoked"
+    assert state(bus)["request"] == "day unlock withdrawn by Home Assistant"
+    presence(bus, "pc1")
+    assert sends(svc) == []                           # no second automatic request today
+    ask(bus, "Unlock the day", 30)
+    assert len(sends(svc)) == 1
+
+
+def test_relock_button_discovered():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID)}
+    topic, p = by_id[f"tk_{KID}_relock_day"]
+    assert topic.startswith("homeassistant/button/") and p["command_topic"] == discovery.set_topic(KID, "relock_day")
+    assert p["name"] == "Relock day"

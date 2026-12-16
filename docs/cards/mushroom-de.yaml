@@ -313,6 +313,27 @@ cards:
             entity: binary_sensor.tk_kid_a_day_locked
             state: "on"
         fill_container: true
+      - type: custom:mushroom-entity-card
+        entity: button.tk_kid_a_relock_day
+        name: "Tagesfreigabe zurückziehen"
+        icon: mdi:lock-clock
+        icon_color: orange
+        secondary_info: "none"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_relock_day
+          confirmation:
+            text: "Tag wieder sperren? Das Kind hat 2 Minuten zum Speichern und muss dann neu fragen."
+        visibility:
+          - condition: state
+            entity: switch.tk_kid_a_day_unlock
+            state: "on"
+          - condition: state
+            entity: binary_sensor.tk_kid_a_day_locked
+            state: "off"
+        fill_container: true
   - type: custom:mushroom-title-card
     subtitle: Sitzungen
   - type: grid

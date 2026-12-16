@@ -398,6 +398,10 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     p.update(command_topic=set_topic(kid, "unlock_day"), payload_press="PRESS", icon="mdi:lock-open-variant")
     out.append((_topic("button", kid, "unlock_day"), p))
 
+    p = _base(kid, "button", "relock_day", "Relock day")
+    p.update(command_topic=set_topic(kid, "relock_day"), payload_press="PRESS", icon="mdi:lock-clock")
+    out.append((_topic("button", kid, "relock_day"), p))
+
     p = _base(kid, "binary_sensor", "day_locked", "Day locked")
     p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:lock",
              value_template="{{ 'ON' if value_json.day_locked else 'OFF' }}")

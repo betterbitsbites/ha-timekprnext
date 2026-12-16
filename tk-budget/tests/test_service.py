@@ -206,7 +206,7 @@ def test_discovery_published_retained_on_start(env):
 def test_discovery_has_all_entities():
     ents = discovery.entities(KID)
     by_id = {p["unique_id"]: (t, p) for t, p in ents}
-    assert len(ents) == 38 + 14  # + game lock, playtime reserve, kid request controls, parent corner; session buttons: parents' device
+    assert len(ents) == 38 + 15  # + game lock, playtime reserve, kid request controls, parent corner, relock; session buttons: parents' device
     expected = {
         "tk_kid-a_daily_total_limit": "number",
         "tk_kid-a_daily_limit_active": "switch",

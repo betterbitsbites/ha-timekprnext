@@ -25,6 +25,7 @@ T = {
     "en": {
         "title": "Screen time {kid}", "nowhere": "not logged in", "where": "Logged in on",
         "day_unlock": "Day unlock", "waiting_unlock": "waiting for day unlock", "unlock_day": "Unlock day",
+        "relock_day": "Withdraw day unlock", "relock_confirm": "Lock the day again? The kid has 2 minutes to save, then asks again.",
         "day_unlock_needed": "Day unlock needed", "free_min": "Free minutes", "applying": "applying …",
         "states": {"active": "active", "locked": "locked", "away": "away", "none": "logged in"},
         "min_pc": "min PC", "min_phone": "min phone", "min_play": "min play",
@@ -63,7 +64,7 @@ T = {
     "de": {
         "title": "Bildschirmzeit {kid}", "nowhere": "nirgends angemeldet", "where": "Angemeldet an",
         "day_unlock": "Tagesfreigabe", "waiting_unlock": "wartet auf Tagesfreigabe",
-        "unlock_day": "Tag freischalten", "day_unlock_needed": "Tagesfreigabe nötig", "free_min": "Freie Minuten", "applying": "wird übertragen …",
+        "unlock_day": "Tag freischalten", "relock_day": "Tagesfreigabe zurückziehen", "relock_confirm": "Tag wieder sperren? Das Kind hat 2 Minuten zum Speichern und muss dann neu fragen.", "day_unlock_needed": "Tagesfreigabe nötig", "free_min": "Freie Minuten", "applying": "wird übertragen …",
         "states": {"active": "aktiv", "locked": "gesperrt", "away": "weggeschaltet", "none": "angemeldet"},
         "min_pc": "min PC", "min_phone": "min Handy", "min_play": "min Spiel",
         "unlimited": "unbegrenzt", "left_today": "min heute noch", "bound_by": "begrenzt durch",
@@ -347,6 +348,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                   "row": {"type": "button", "entity": e("unlock_day"), "name": t["unlock_day"],
                           "icon": "mdi:lock-open-variant", "action_name": t["unlock_day"],
                           "tap_action": _press(e("unlock_day"))}},
+                 {"type": "conditional", "conditions": [_state(e("day_unlock"), "on"), _state(e("day_locked"), "off")],
+                  "row": {"type": "button", "entity": e("relock_day"), "name": t["relock_day"],
+                          "icon": "mdi:lock-clock", "action_name": t["relock_day"],
+                          "tap_action": _press(e("relock_day"), t["relock_confirm"])}},
                  _section(t["time_up_action"]),
                  {"entity": e("time_up_action"), "name": t["time_up_action"]}]
     return {"type": "vertical-stack", "cards": [
@@ -445,7 +450,11 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
               _number(e("day_unlock_free_min"), t["free_min"], "mdi:timer-outline"),
               {"type": "custom:mushroom-entity-card", "entity": e("unlock_day"), "name": t["unlock_day"],
                "icon": "mdi:lock-open-variant", "icon_color": "green", "secondary_info": "none",
-               "tap_action": _press(e("unlock_day")), "visibility": [_state(e("day_locked"), "on")]}]
+               "tap_action": _press(e("unlock_day")), "visibility": [_state(e("day_locked"), "on")]},
+              {"type": "custom:mushroom-entity-card", "entity": e("relock_day"), "name": t["relock_day"],
+               "icon": "mdi:lock-clock", "icon_color": "orange", "secondary_info": "none",
+               "tap_action": _press(e("relock_day"), t["relock_confirm"]),
+               "visibility": [_state(e("day_unlock"), "on"), _state(e("day_locked"), "off")]}]
     sessions = [
         {"type": "custom:mushroom-select-card", "entity": e("time_up_action"), "name": t["time_up_action"],
          "icon": "mdi:power"},

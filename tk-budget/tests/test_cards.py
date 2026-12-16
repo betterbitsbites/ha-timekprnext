@@ -276,8 +276,9 @@ def test_parent_cards_use_ready_made_texts(style):
 def test_parent_cards_have_day_unlock_controls(style):
     ids, c = build(style, "de", True)
     text = json.dumps(c)
-    for obj in ("day_unlock", "day_unlock_free_min", "unlock_day", "day_locked"):
+    for obj in ("day_unlock", "day_unlock_free_min", "unlock_day", "day_locked", "relock_day"):
         assert ids[obj] in text
+    assert "2 Minuten" in text   # the relock confirmation says the kid has 2 minutes to save
 
 
 @pytest.mark.parametrize("lang", cards.LANGS)
