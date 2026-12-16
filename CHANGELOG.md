@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.23.1 (setup-kid-pc.sh; add-on and tk-agent only the version)
+
+**Package management on more distributions (experimental).** `setup-kid-pc.sh --packages` now works on Arch-based distributions, Debian/Ubuntu and Fedora:
+
+- **Tools:** the kid installs, removes and updates programs with **KDE Discover** or **GNOME Software**: repository packages and Flatpaks from Flathub. On Arch the CachyOS Package Installer still works.
+- **Protection of the parental controls:** an apt hook on Debian/Ubuntu and a dnf protected list on Fedora. The pacman hook on Arch stays as it was.
+- **Stays locked:** Snap, because snapd's one permission also installs local snaps that can run code as root. Also pamac, local package files, new sources and the command line. See [Package management](README.md#package-management).
+- **Not tested yet:** Debian/Ubuntu and Fedora on a real PC. Check once that removing `timekpr-next` in Discover or GNOME Software is refused.
+
+Run `sudo bash setup-kid-pc.sh --packages` again on Arch PCs to get the new permission rule for Discover and Flatpak.
+
 ## 0.23.0 (add-on; tk-agent only the version)
 
 **Settings page with a tab per kid.** The settings move from the add-on's Configuration tab to the new page **Screen time settings** in HA's sidebar (administrators only):

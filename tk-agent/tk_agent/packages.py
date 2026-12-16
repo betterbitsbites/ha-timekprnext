@@ -1,7 +1,8 @@
 """Package management for a kid: membership in the group tk-pkg, which a polkit rule installed by
-`setup-kid-pc.sh --packages` lets install, remove and update repository packages with a GUI tool
-(add-on option experimental.package_manager). Only the membership changes here; the rule and the
-pacman hook that protects the parental controls are fixed files."""
+`setup-kid-pc.sh --packages` lets install, remove and update software with Discover, GNOME Software
+(PackageKit, Flatpak) or the CachyOS Package Installer (switch experimental.package_manager). Only the
+membership changes here; the rule and the protection of the parental controls (pacman hook, apt hook
+or dnf protected list) are fixed files."""
 
 import grp
 import logging
