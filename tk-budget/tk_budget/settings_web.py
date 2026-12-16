@@ -45,7 +45,7 @@ class SettingsApi:
         kids = self._store.kids()
         hosts = {k: self._store.hosts_of(k) for k in set(kids) | set(sd.kids_in(doc))}
         return {"lang": doc.get("dashboard_language", "en"), "view": sd.view(doc, kids, hosts),
-                "experimental_keys": list(sd.EXPERIMENTAL_DEFAULTS)}
+                "experimental_keys": list(sd.EXPERIMENTAL_DEFAULTS), "advanced_keys": list(sd.ADVANCED_FEATURES)}
 
     def _save(self, doc: dict, what: str) -> None:
         self._store.set_config(doc)

@@ -267,9 +267,10 @@ def _tiles(e: _Ids, t: dict) -> dict:
     if e.has("combined_left_pct"):
         rows.append(("combined_left_pct", t["combined"], "mdi:cellphone-link",
                      _state(e("combined_limit_active"), "on")))
-    rows += [("play_week_left_pct", t["play_week"], "mdi:gamepad-variant", _state(e("play_week_mode"), "on")),
-             ("play_today_left_pct", t["play_today"], "mdi:gamepad-variant-outline",
-              _state(e("daily_play_active"), "on"))]
+    if e.has("play_week_left_pct"):  # advanced feature play time
+        rows += [("play_week_left_pct", t["play_week"], "mdi:gamepad-variant", _state(e("play_week_mode"), "on")),
+                 ("play_today_left_pct", t["play_today"], "mdi:gamepad-variant-outline",
+                  _state(e("daily_play_active"), "on"))]
     # the tile shows the attribute remaining_min without a unit: the name says what the number is
     return {"type": "grid", "columns": 2, "square": False, "cards": [
         {"type": "conditional", "conditions": [cond],
@@ -297,9 +298,8 @@ def _where_states(t: dict) -> str:
 # --- built-in -----------------------------------------------------------------------------------
 
 def _builtin(kid: str, e: _Ids, t: dict) -> dict:
-    rest, play = e("remaining_total"), e("remaining_play")
+    rest, has_play = e("remaining_total"), e.has("remaining_play")
     md = (f"{{% set rest = states('{rest}') %}}\n"
-          f"{{% set play = states('{play}') %}}\n"
           f"{{% set by = states('{e('limited_by')}') %}}\n"
           f"{{% if rest in {UNKNOWN} %}}\n"
           f"# {t['unlimited']}\n"
@@ -313,9 +313,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
           "{% endif %}\n"
           "{% endif %}\n"
           "\n"
-          f"🎮 {t['play']}: **{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}**\n"
-          "\n"
-          f"{{% set w = state_attr('{e('presence')}', 'where') or [] %}}\n"
+          + (f"{{% set play = states('{e('remaining_play')}') %}}\n"
+             f"🎮 {t['play']}: **{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}**\n"
+             "\n" if has_play else "")
+          + f"{{% set w = state_attr('{e('presence')}', 'where') or [] %}}\n"
           f"{{% set de = {_where_states(t)} %}}\n"
           f"{{% if w | count == 0 %}}💤 {t['nowhere']}{{% endif %}}\n"
           "{% for p in w %}\n"
@@ -324,9 +325,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
              if e.has("agents") else "")
           + "\n{% endfor %}")
     buttons = [("adjust_plus_15", "PC +15", "mdi:plus-circle-outline"),
-               ("adjust_minus_15", "PC −15", "mdi:minus-circle-outline"),
-               ("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
-               ("play_minus_15", f"{t['play']} −15", "mdi:gamepad-variant-outline")]
+               ("adjust_minus_15", "PC −15", "mdi:minus-circle-outline")]
+    if has_play:
+        buttons += [("play_plus_15", f"{t['play']} +15", "mdi:gamepad-variant"),
+                    ("play_minus_15", f"{t['play']} −15", "mdi:gamepad-variant-outline")]
     settings: list = [_section(t["group_pc"]),
                       {"entity": e("week_mode"), "name": t["weekly_limit"]},
                       _row_if(e("week_mode"), "off", e("weekly_total_budget"), t["min_per_week"], negate=True),
@@ -336,12 +338,14 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
         settings += [{"entity": e("combined_limit_active"), "name": t["combined"]},
                      _row_if(e("combined_limit_active"), "on", e("daily_combined_limit"),
                              t["min_per_day_combined"])]
-    settings += [_section(t["group_play"]),
-                 {"entity": e("play_week_mode"), "name": t["weekly_play"]},
-                 _row_if(e("play_week_mode"), "off", e("weekly_play_budget"), t["play_min_week"], negate=True),
-                 {"entity": e("daily_play_active"), "name": t["daily_play"]},
-                 _row_if(e("daily_play_active"), "on", e("daily_play_limit"), t["play_min_day"]),
-                 _section(t["group_unlock"]),
+    if has_play:
+        settings += [_section(t["group_play"]),
+                     {"entity": e("play_week_mode"), "name": t["weekly_play"]},
+                     _row_if(e("play_week_mode"), "off", e("weekly_play_budget"), t["play_min_week"], negate=True),
+                     {"entity": e("daily_play_active"), "name": t["daily_play"]},
+                     _row_if(e("daily_play_active"), "on", e("daily_play_limit"), t["play_min_day"])]
+    if e.has("unlock_day"):
+        settings += [_section(t["group_unlock"]),
                  {"entity": e("day_unlock"), "name": t["day_unlock_needed"]},
                  _row_if(e("day_unlock"), "on", e("day_unlock_free_min"), t["free_min"]),
                  {"type": "conditional", "conditions": [_state(e("day_locked"), "on")],
@@ -351,22 +355,14 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                  {"type": "conditional", "conditions": [_state(e("day_unlock"), "on"), _state(e("day_locked"), "off")],
                   "row": {"type": "button", "entity": e("relock_day"), "name": t["relock_day"],
                           "icon": "mdi:lock-clock", "action_name": t["relock_day"],
-                          "tap_action": _press(e("relock_day"), t["relock_confirm"])}},
-                 _section(t["time_up_action"]),
-                 {"entity": e("time_up_action"), "name": t["time_up_action"]}]
-    return {"type": "vertical-stack", "cards": [
-        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account", "badges": [
-            {"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
-             "visibility": [_state(e("applying"), "on")]},
-            {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square", "show_state": True,
-             "visibility": [_state(e("playing"), "none", "state_not")]}]},
-        {"type": "markdown", "content": md},
-        _tiles(e, t),
-        {"type": "grid", "columns": 4, "square": False, "cards": [
-            {"type": "button", "name": name, "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
-            for obj, name, icon in buttons]},
-        {"type": "entities", "title": t["settings"], "state_color": True, "show_header_toggle": False,
-         "entities": settings},
+                          "tap_action": _press(e("relock_day"), t["relock_confirm"])}}]
+    settings += [_section(t["time_up_action"]), {"entity": e("time_up_action"), "name": t["time_up_action"]}]
+    badges: list = [{"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
+                     "visibility": [_state(e("applying"), "on")]}]
+    if e.has("playing"):
+        badges.append({"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square", "show_state": True,
+                       "visibility": [_state(e("playing"), "none", "state_not")]})
+    bonus = [] if not e.has("bonus") else [
         {"type": "entities", "title": t["bonus"], "show_header_toggle": False, "entities": [
             {"entity": e("bonus"), "name": t["bonus"]},
             _row_if(e("request"), _no_request(t), e("request"), t["request"], negate=True),
@@ -379,7 +375,18 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
                  "tap_action": _press(e("bonus_deduct"), t["confirm_deduct"].format(kid=kid))},
                 {"entity": e("bonus_revoke"), "name": t["revoke"], "icon": "mdi:undo-variant",
                  "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]}]},
-        _bookings_md(e, t)]}
+        _bookings_md(e, t)]
+    return {"type": "vertical-stack", "cards": [
+        {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account", "badges": badges},
+        {"type": "markdown", "content": md},
+        _tiles(e, t),
+        # two per row: four in a row are too narrow for their names on a phone
+        {"type": "grid", "columns": 2, "square": False, "cards": [
+            {"type": "button", "name": name, "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
+            for obj, name, icon in buttons]},
+        {"type": "entities", "title": t["settings"], "state_color": True, "show_header_toggle": False,
+         "entities": settings},
+        *bonus]}
 
 
 def _no_request(t: dict) -> str:
@@ -401,19 +408,22 @@ def _row_if(cond_entity: str, state: str, entity: str, name: str, negate: bool =
 # --- Mushroom -----------------------------------------------------------------------------------
 
 def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
-    rest, play = e("remaining_total"), e("remaining_play")
+    rest, has_play = e("remaining_total"), e.has("remaining_play")
     chips: list = [
         {"type": "conditional", "conditions": [{"entity": e("applying"), "state": "on"}],
-         "chip": {"type": "template", "icon": "mdi:timer-sand", "icon_color": "amber", "content": t["applying"]}},
-        {"type": "conditional", "conditions": [{"entity": e("playing"), "state_not": "none"}],
-         "chip": {"type": "template", "icon": "mdi:gamepad-square", "icon_color": "blue",
-                  "content": f"{{{{ states('{e('playing')}') }}}}"}},
-        {"type": "template", "icon": "mdi:monitor", "content": f"{{{{ states('{e('total_today')}') }}}} {t['min_pc']}"}]
+         "chip": {"type": "template", "icon": "mdi:timer-sand", "icon_color": "amber", "content": t["applying"]}}]
+    if has_play:
+        chips.append({"type": "conditional", "conditions": [{"entity": e("playing"), "state_not": "none"}],
+                      "chip": {"type": "template", "icon": "mdi:gamepad-square", "icon_color": "blue",
+                               "content": f"{{{{ states('{e('playing')}') }}}}"}})
+    chips.append({"type": "template", "icon": "mdi:monitor",
+                  "content": f"{{{{ states('{e('total_today')}') }}}} {t['min_pc']}"})
     if e.has("phone_today"):
         chips.append({"type": "template", "icon": "mdi:cellphone",
                       "content": f"{{{{ states('{e('phone_today')}') }}}} {t['min_phone']}"})
-    chips.append({"type": "template", "icon": "mdi:gamepad-variant",
-                  "content": f"{{{{ states('{e('play_today')}') }}}} {t['min_play']}"})
+    if has_play:
+        chips.append({"type": "template", "icon": "mdi:gamepad-variant",
+                      "content": f"{{{{ states('{e('play_today')}') }}}} {t['min_play']}"})
     if e.has("agents"):  # the tk-agent version on each of the kid's PCs
         chips.append({"type": "template", "icon": "mdi:tag-outline",
                       "content": f"{t['agent']} {{{{ states('{e('agents')}') }}}}"})
@@ -431,9 +441,10 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
                        "{% elif rest | int(0) < 15 %}amber{% else %}green{% endif %}"),
         "multiline_secondary": True,
         "tap_action": {"action": "more-info", "entity": rest}}
-    play_chips = [("adjust_plus_15", "mdi:plus", "PC +15"), ("adjust_minus_15", "mdi:minus", "PC −15"),
-                  ("play_plus_15", "mdi:gamepad-variant", "+15"),
-                  ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
+    play_chips = [("adjust_plus_15", "mdi:plus", "PC +15"), ("adjust_minus_15", "mdi:minus", "PC −15")]
+    if has_play:
+        play_chips += [("play_plus_15", "mdi:gamepad-variant", "+15"),
+                       ("play_minus_15", "mdi:gamepad-variant-outline", "−15")]
     # settings in groups; every card fills its grid cell, so a switch is as tall as its number
     pc: list = [_mode(e("week_mode"), t["weekly_limit"], "mdi:calendar-week", t),
                 _number(e("weekly_total_budget"), t["min_week"], "mdi:calendar-clock"),
@@ -442,11 +453,11 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
     if e.has("combined_limit_active"):
         pc += [_switch(e("combined_limit_active"), t["combined"], "mdi:timer-lock-outline", t),
                _number(e("daily_combined_limit"), t["min_day"], "mdi:clock-outline")]
-    play = [_mode(e("play_week_mode"), t["weekly_play"], "mdi:gamepad-variant", t),
+    play = [] if not has_play else [_mode(e("play_week_mode"), t["weekly_play"], "mdi:gamepad-variant", t),
             _number(e("weekly_play_budget"), t["min_week"], "mdi:calendar-clock"),
             _switch(e("daily_play_active"), t["daily_play"], "mdi:gamepad-variant-outline", t),
             _number(e("daily_play_limit"), t["min_day"], "mdi:clock-outline")]
-    unlock = [_switch(e("day_unlock"), t["day_unlock_needed"], "mdi:lock-clock", t),
+    unlock = [] if not e.has("unlock_day") else [_switch(e("day_unlock"), t["day_unlock_needed"], "mdi:lock-clock", t),
               _number(e("day_unlock_free_min"), t["free_min"], "mdi:timer-outline"),
               {"type": "custom:mushroom-entity-card", "entity": e("unlock_day"), "name": t["unlock_day"],
                "icon": "mdi:lock-open-variant", "icon_color": "green", "secondary_info": "none",
@@ -464,6 +475,8 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
     settings: list = []
     for title, group in ((t["group_pc"], pc), (t["group_play"], play), (t["group_unlock"], unlock),
                          (t["group_sessions"], sessions)):
+        if not group:  # an advanced feature that is off
+            continue
         settings += [{"type": "custom:mushroom-title-card", "subtitle": title},
                      {"type": "grid", "columns": 2, "square": False,
                       "cards": [{**c, "fill_container": True} for c in group]}]
@@ -478,6 +491,13 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
             {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
             for obj, icon, content in play_chips]},
         *settings,
+        *_mushroom_bonus(kid, e, t)]}
+
+
+def _mushroom_bonus(kid: str, e: _Ids, t: dict) -> list:
+    if not e.has("bonus"):  # advanced feature bonus is off
+        return []
+    return [
         {"type": "custom:mushroom-title-card", "subtitle": t["bonus"]},
         {"type": "grid", "columns": 2, "square": False, "cards": [
             {"type": "custom:mushroom-entity-card", "entity": e("bonus"), "name": t["bonus"],
@@ -495,7 +515,7 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
             {"type": "custom:mushroom-entity-card", "entity": e("bonus_revoke"), "name": t["revoke"],
              "icon": "mdi:undo-variant", "icon_color": "amber", "secondary_info": "none",
              "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]},
-        _bookings_md(e, t)]}
+        _bookings_md(e, t)]
 
 
 # --- kid ----------------------------------------------------------------------------------------
@@ -511,6 +531,8 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
              ("learn_today", t["learn_today"], "mdi:monitor", False)]
     grid = []
     for obj, name, icon, limit in tiles:
+        if not e.has(obj):  # an advanced feature that is off
+            continue
         tile: dict = {"type": "tile", "entity": e(obj), "name": name, "icon": icon}
         if limit:  # no limit on (state unknown): the same slot says so instead of "Unknown"
             tile["visibility"] = [_state(e(obj), "unknown", "state_not")]
@@ -520,10 +542,25 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
         grid.append(tile)
     presence = e("presence")
     # no used-today numbers here: unlabelled next to "min left" they read like a second, other rest
-    badges = [{"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
-               "visibility": [_state(e("applying"), "on")]},
+    badges0 = {"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
+               "visibility": [_state(e("applying"), "on")]}
+    badges = [badges0,
               {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square",
-               "visibility": [_state(e("playing"), "none", "state_not")]}]
+               "visibility": [_state(e("playing"), "none", "state_not")]}] if e.has("playing") else [badges0]
+    ask = [] if not e.has("request_kind") else [
+        {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave",
+         "visibility": [_state(e("request"), _no_request(t), "state_not")]},
+        {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
+            {"entity": e("request_kind"), "name": t["kind"]},
+            # unlocking the day needs neither hours nor a reason: hide both while it is picked
+            *([_row_if(e("request_kind"), unlock, e("request_minutes"), t["hours"], negate=True),
+               _row_if(e("request_kind"), unlock, e("request_reason"), t["reason"], negate=True)]
+              if e.has("request_minutes") else []),
+            {"type": "button", "entity": e("request_send"), "name": t["send"], "icon": "mdi:send",
+             "action_name": t["send"], "tap_action": _press(e("request_send"))},
+            {"type": "conditional", "conditions": [_state(e("request"), _no_request(t), "state_not")],
+             "row": {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",
+                     "action_name": t["withdraw"], "tap_action": _press(e("request_withdraw"))}}]}]
     return {"type": "vertical-stack", "cards": [
         {"type": "heading", "heading": t["title"].format(kid=kid), "icon": "mdi:monitor-account",
          "badges": badges},
@@ -537,20 +574,9 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
          "visibility": [_state(e("limited_by"), t["unlimited"], "state_not")]},
         {"type": "tile", "entity": e("status"), "name": t["today"], "icon": "mdi:timer-sand",
          "state_content": "state", "visibility": [_state(e("limited_by"), t["unlimited"])]},
-        {"type": "grid", "columns": 2, "square": False, "cards": grid},
+        *([{"type": "grid", "columns": 2, "square": False, "cards": grid}] if grid else []),
         _tiles(e, t),
-        {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave",
-         "visibility": [_state(e("request"), _no_request(t), "state_not")]},
-        {"type": "entities", "title": t["ask"], "show_header_toggle": False, "entities": [
-            {"entity": e("request_kind"), "name": t["kind"]},
-            # unlocking the day needs neither hours nor a reason: hide both while it is picked
-            _row_if(e("request_kind"), unlock, e("request_minutes"), t["hours"], negate=True),
-            _row_if(e("request_kind"), unlock, e("request_reason"), t["reason"], negate=True),
-            {"type": "button", "entity": e("request_send"), "name": t["send"], "icon": "mdi:send",
-             "action_name": t["send"], "tap_action": _press(e("request_send"))},
-            {"type": "conditional", "conditions": [_state(e("request"), _no_request(t), "state_not")],
-             "row": {"type": "button", "entity": e("request_withdraw"), "name": t["withdraw"], "icon": "mdi:undo",
-                     "action_name": t["withdraw"], "tap_action": _press(e("request_withdraw"))}}]}]}
+        *ask]}
 
 
 def _mode(entity: str, name: str, icon: str, t: dict) -> dict:

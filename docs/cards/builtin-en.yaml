@@ -23,7 +23,6 @@ cards:
   - type: markdown
     content: |-
       {% set rest = states('sensor.tk_kid_a_remaining_total') %}
-      {% set play = states('sensor.tk_kid_a_remaining_play') %}
       {% set by = states('sensor.tk_kid_a_limited_by') %}
       {% if rest in ['unknown', 'unavailable'] %}
       # unlimited
@@ -36,6 +35,7 @@ cards:
       {% endif %}
       {% endif %}
 
+      {% set play = states('sensor.tk_kid_a_remaining_play') %}
       🎮 Play: **{{ 'unlimited' if play in ['unknown', 'unavailable'] else play ~ ' min' }}**
 
       {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
@@ -124,7 +124,7 @@ cards:
               min: 0
               max: 100
   - type: grid
-    columns: 4
+    columns: 2
     square: false
     cards:
       - type: button

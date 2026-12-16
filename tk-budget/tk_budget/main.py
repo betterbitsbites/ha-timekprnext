@@ -76,8 +76,15 @@ def load_options(path: str) -> dict:
 def options_from_doc(opts: Mapping) -> dict:
     """The settings (document of the page "Screen time settings", or old options) parsed."""
     game_lock, pihole_lock = _load_game_lock(opts.get("game_lock"))
+    raw_adv = opts.get("advanced")
+    # without the section (options from before the settings page): everything on, as it was
+    advanced = {k: (raw_adv.get(k) is True) if isinstance(raw_adv, dict) else True
+                for k in settings_doc.ADVANCED_FEATURES}
+    if not advanced["game_lock"]:
+        game_lock, pihole_lock = {}, {}
     return {
-        "familylink": _load_familylink(opts.get("familylink")),
+        "advanced": advanced,
+        "familylink": _load_familylink(opts.get("familylink")) if advanced["phone_time"] else {},
         "game_lock": game_lock,
         "pihole_lock": pihole_lock,
         "pc_clients": _load_pc_clients(opts.get("pc_clients")),
@@ -429,7 +436,7 @@ def main() -> None:
     service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
                             lang=opts["dashboard_language"], parents=opts["parents"],
                             features=opts["experimental"], dashboard_kids=opts["dashboard_kids"],
-                            play_groups=opts["play_groups"])
+                            play_groups=opts["play_groups"], advanced=opts["advanced"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])

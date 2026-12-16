@@ -57,6 +57,31 @@ BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book"
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
 
+# Which advanced feature keeps an entity (any of them); entities not listed are basic (2026-12-17).
+_FEATURE_OBJECTS = {
+    "play_time": {"play_week_paused", "play_week_mode", "playing", "play_limit_active", "weekly_play_budget",
+                  "daily_play_active", "daily_play_limit", "play_today", "remaining_play", "play_week_left_pct",
+                  "play_today_left_pct", "play_plus_15", "play_minus_15"},
+    "day_unlock": {"day_unlock", "day_unlock_free_min", "unlock_day", "relock_day", "day_locked",
+                   "request", "request_kind", "request_send", "request_withdraw"},
+    "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",
+              "bonus_deduct", "request", "request_kind", "request_minutes", "request_reason", "request_send",
+              "request_withdraw"},
+    "game_lock": {"game_lock"},
+}
+
+
+def kept(obj: str, advanced) -> bool:
+    """Whether the entity `obj` exists with these advanced features switched on (a mapping name -> bool)."""
+    owners = [f for f, objs in _FEATURE_OBJECTS.items() if obj in objs]
+    return not owners or any(advanced.get(f) for f in owners)
+
+
+def object_of(topic: str) -> str:
+    """The object of a discovery topic homeassistant/<component>/tk_<kid>/<obj>/config."""
+    return topic.rsplit("/", 2)[-2]
+
+
 def valid_kid(kid: str) -> bool:
     return bool(_KID_RE.match(kid))
 

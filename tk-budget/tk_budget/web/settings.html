@@ -21,6 +21,9 @@
   section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
   h2 { font-size: 16px; font-weight: 500; margin: 0 0 4px; }
   p.hint { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+  h3.sub { font-size: 14px; font-weight: 500; margin: 14px 0 2px; color: var(--accent); }
+  @media (max-width: 600px) { main { padding: 12px 10px 80px; } section { padding: 12px; }
+                              #tabs { padding: 0 8px; } #tabs button { padding: 10px 8px; } }
   label { display: block; margin: 8px 0; }
   label > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
   label.check { display: flex; gap: 8px; align-items: center; }
@@ -72,6 +75,12 @@ const T = {
     links: "Remote links", links_hint: "How dashboards reach this add-on's redirect links (HA host and port 8199). Empty: path only.",
     lbase: "Base URL",
     experimental: "Experimental", experimental_hint: "Features that reach into the kid's PC. Off = not visible anywhere.",
+    features: "Features", features_hint: "Switch on what you need; a switched-off feature has no entities, no dashboard parts and no effect. Save to see its settings on this page.",
+    basic: "Basic", basic_text: "Always on: PC time per day and per week, ±15 minutes, what happens when time is up.",
+    advanced: "Advanced",
+    adv: { play_time: "Play time: own limits for games, play groups", day_unlock: "Day unlock: each day needs a parent's unlock",
+           bonus: "Bonus: account, requests, learning time", phone_time: "Phone time: Family Link counts into the day",
+           game_lock: "Game lock: block games in the network (Pi-hole, firewall)" },
     exp: { remote_connect: "Remote connect links", end_sessions: "End sessions", screenshot: "Screenshot on demand",
            screenshot_notify_kid: "Tell the kid about a screenshot", remote_update: "Update agents remotely",
            window_title: "Active window", messages: "Message to the kid", package_manager: "Package management" },
@@ -109,6 +118,12 @@ const T = {
     links: "Fernzugriff-Links", links_hint: "Wie Dashboards die Links dieses Add-ons erreichen (HA-Rechner und Port 8199). Leer: nur der Pfad.",
     lbase: "Basis-URL",
     experimental: "Experimentell", experimental_hint: "Funktionen, die in den PC des Kindes reichen. Aus = nirgends sichtbar.",
+    features: "Funktionen", features_hint: "Schalte ein, was du brauchst; eine ausgeschaltete Funktion hat keine Entitäten, keine Dashboard-Teile und keine Wirkung. Nach dem Speichern zeigt diese Seite ihre Einstellungen.",
+    basic: "Grundfunktion", basic_text: "Immer an: PC-Zeit pro Tag und pro Woche, ±15 Minuten, was bei Zeitende passiert.",
+    advanced: "Erweitert",
+    adv: { play_time: "Spielzeit: eigene Grenzen für Spiele, Spielgruppen", day_unlock: "Tagesfreigabe: jeder Tag braucht die Freigabe eines Elternteils",
+           bonus: "Bonus: Konto, Anfragen, Lernzeit", phone_time: "Handyzeit: Family Link zählt in den Tag",
+           game_lock: "Spielsperre: Spiele im Netzwerk sperren (Pi-hole, Firewall)" },
     exp: { remote_connect: "Fernzugriff-Links", end_sessions: "Sitzungen beenden", screenshot: "Bildschirmfoto auf Anfrage",
            screenshot_notify_kid: "Kind über Bildschirmfoto informieren", remote_update: "Agents aus der Ferne aktualisieren",
            window_title: "Aktives Fenster", messages: "Nachricht an das Kind", package_manager: "Paketverwaltung" },
@@ -242,27 +257,38 @@ function general() {
     i.addEventListener("change", () => { g.experimental[k] = i.checked; });
     return l;
   });
+  g.advanced = g.advanced || {};
+  const on = data.view.general.advanced || {};          // as saved: the page shows what is in effect
+  const adv = data.advanced_keys.map(k => {
+    const [l, i] = check(t.adv[k] || k, g.advanced[k]);
+    i.addEventListener("change", () => { g.advanced[k] = i.checked; });
+    return l;
+  });
+  const sub = label => el("h3", { class: "sub", text: label });
   return [
+    section(t.features, t.features_hint,
+            sub(t.basic), el("p", { text: t.basic_text }),
+            sub(t.advanced), ...adv,
+            sub(t.experimental), el("p", { class: "hint", text: t.experimental_hint }), ...exp),
     section(t.dashboard, t.dashboard_hint, el("div", { class: "grid" }, field(t.style, style), field(t.language, lang)),
             field(t.dtitle, bind(text(g.dashboard_title), g, "dashboard_title")), kdl),
-    section(t.telegram, t.telegram_hint,
+    (on.bonus || on.day_unlock) && section(t.telegram, t.telegram_hint,
             listEditor(g.parents, p => el("div", { class: "grid" },
               field(t.pname, bind(text(p.name), p, "name")), field(t.pid, bind(text(p.telegram_id, { inputmode: "numeric" }), p, "telegram_id"))),
               () => ({ name: "", telegram_id: "" }), "parents"),
             field(t.bot, bind(text(g.telegram_config_entry_id), g, "telegram_config_entry_id"))),
-    section(t.pihole, t.pihole_hint, el("div", { "data-field": "pihole_url" }, field(t.purl, bind(text(g.pihole_url), g, "pihole_url"))),
+    on.game_lock && section(t.pihole, t.pihole_hint, el("div", { "data-field": "pihole_url" }, field(t.purl, bind(text(g.pihole_url), g, "pihole_url"))),
             field(t.ppw, pw), tlsl),
-    section(t.pcs_pihole, t.pcs_pihole_hint, ...pcRows(g)),
-    section(t.groups, t.groups_hint,
+    on.game_lock && section(t.pcs_pihole, t.pcs_pihole_hint, ...pcRows(g)),
+    on.play_time && section(t.groups, t.groups_hint,
             listEditor(g.play_groups, pg => {
               const [dl, d] = check(t.gdefault, pg.default); bind(d, pg, "default", "checked");
               return el("div", {}, field(t.gname, bind(text(pg.name), pg, "name")),
                         field(t.gmasks, bind(el("textarea", { text: pg.masks || "" }), pg, "masks")), dl);
             }, () => ({ name: "", masks: "", default: true }), "play_groups")),
     section(t.links, t.links_hint, el("div", { "data-field": "link_base_url" }, field(t.lbase, bind(text(g.link_base_url), g, "link_base_url")))),
-    section(t.experimental, t.experimental_hint, ...exp),
     saveBar(() => api("PUT", "api/general", g)),
-  ];
+  ].filter(Boolean);
 }
 
 function lockEntry(e, redraw) {
@@ -340,15 +366,16 @@ function kid(name) {
     try { await api("DELETE", "api/kid/" + encodeURIComponent(name)); current = "_general"; setTimeout(reloadSoon, 2500); }
     catch (e) { alert(`${t.failed}: ${e.message}`); }
   } } });
+  const on = data.view.general.advanced || {};
   return [
     section(t.pcs, null, el("p", { text: k.hosts.length ? k.hosts.join(", ") : t.no_pcs })),
-    section(t.familylink, t.familylink_hint,
+    on.phone_time && section(t.familylink, t.familylink_hint,
             el("div", { "data-field": "familylink" }, field(t.fsensor, bind(text(k.familylink, { list: "sensors" }), k, "familylink")))),
-    section(t.lock, t.lock_hint, el("p", { class: "hint", text: t.pihole_lock_note }), missingPcs(k),
+    on.game_lock && section(t.lock, t.lock_hint, el("p", { class: "hint", text: t.pihole_lock_note }), missingPcs(k),
             listEditor(k.game_lock, lockEntry, () => ({ entity: "", when: "both" }), "game_lock")),
     saveBar(() => api("PUT", "api/kid/" + encodeURIComponent(name), { familylink: k.familylink, game_lock: k.game_lock })),
     section(t.remove_kid, t.remove_hint, remove),
-  ];
+  ].filter(Boolean);
 }
 
 function show() {

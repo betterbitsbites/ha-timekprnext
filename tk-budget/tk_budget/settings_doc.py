@@ -23,10 +23,10 @@ EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screen
 # the old option names; everything else (broker, db_path, link_port) stays an add-on option
 DOC_KEYS = ("dashboard_kids", "dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard",
             "parents", "telegram_config_entry_id", "familylink", "game_lock", "pihole_url", "pihole_password",
-            "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients")
+            "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients", "advanced")
 GENERAL_KEYS = ("dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard", "parents",
                 "telegram_config_entry_id", "pihole_url", "pihole_password", "pihole_verify_tls", "play_groups",
-                "link_base_url", "experimental", "pc_clients")
+                "link_base_url", "experimental", "pc_clients", "advanced")
 _ENTRY_KEYS = ("entity", "on_when_locked", "action", "data", "pihole_group", "pihole_pc", "pihole_clients", "when")
 _PIHOLE_KEYS = ("pihole_group", "pihole_pc", "pihole_clients")
 _SENSOR_RE = re.compile(r"sensor\.[a-z0-9_]+")
@@ -39,6 +39,11 @@ class SettingsError(ValueError):
         self.field, self.msg = field, msg
 
 
+# Advanced features (2026-12-17): off on a new install, which has day and week time only; on for an
+# install from before, so nothing it uses goes away.
+ADVANCED_FEATURES = ("play_time", "day_unlock", "bonus", "phone_time", "game_lock")
+
+
 def _default_play_groups() -> list[dict]:
     return [{"name": g.name, "masks": ";".join(g.masks), "default": g.default} for g in DEFAULT_PLAY_GROUPS]
 
@@ -46,6 +51,7 @@ def _default_play_groups() -> list[dict]:
 def migrate(raw: dict) -> dict:
     """The document from the old add-on options (or a new install's defaults)."""
     doc: dict = {k: copy.deepcopy(raw[k]) for k in DOC_KEYS if k in raw and raw[k] is not None}
+    existing = bool(doc) and "advanced" not in doc     # settings from before the advanced features
     doc.setdefault("dashboard_kids", [])
     doc.setdefault("dashboard_style", cards.PARENT_STYLES[0])
     doc.setdefault("dashboard_language", cards.LANGS[0])
@@ -60,6 +66,8 @@ def migrate(raw: dict) -> dict:
     doc.setdefault("link_base_url", DEFAULT_LINK_BASE_URL)
     exp = doc.get("experimental") if isinstance(doc.get("experimental"), dict) else {}
     doc["experimental"] = {k: (exp[k] if isinstance(exp.get(k), bool) else d) for k, d in EXPERIMENTAL_DEFAULTS.items()}
+    adv = doc.get("advanced") if isinstance(doc.get("advanced"), dict) else {}
+    doc["advanced"] = {k: (adv[k] if isinstance(adv.get(k), bool) else existing) for k in ADVANCED_FEATURES}
     return doc
 
 
@@ -171,6 +179,9 @@ def apply_general(doc: dict, g: dict) -> dict:
     exp = g.get("experimental") if isinstance(g.get("experimental"), dict) else {}
     new["experimental"] = {k: (exp[k] if isinstance(exp.get(k), bool) else new["experimental"].get(k, d))
                            for k, d in EXPERIMENTAL_DEFAULTS.items()}
+    adv = g.get("advanced") if isinstance(g.get("advanced"), dict) else {}
+    new["advanced"] = {k: (adv[k] if isinstance(adv.get(k), bool) else new["advanced"].get(k, False))
+                       for k in ADVANCED_FEATURES}
     return new
 
 

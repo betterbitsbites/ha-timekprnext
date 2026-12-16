@@ -140,7 +140,10 @@ class BudgetService:
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
                  features: Mapping[str, bool] | None = None, timer=_start_timer,
-                 dashboard_kids: Collection[str] = (), play_groups: Collection[PlayGroup] = ()) -> None:
+                 dashboard_kids: Collection[str] = (), play_groups: Collection[PlayGroup] = (),
+                 advanced: Mapping[str, bool] | None = None) -> None:
+        # advanced features (settings page); None: all on (an install from before, and the tests)
+        self._advanced = dict(advanced) if advanced is not None else None
         self._play_groups = list(play_groups)  # option play_groups
         self._dashboard_first = frozenset(dashboard_kids)  # option: switch "On dashboard" starts on
         self._dashboard_listener: Callable[[], None] = lambda: None
@@ -259,7 +262,10 @@ class BudgetService:
         if self._store.get_setting(kid, BONUS_SINCE_KEY) is None:
             self._store.set_setting(kid, BONUS_SINCE_KEY, self._week())
         for topic, payload in discovery.entities(kid, self._lang):
-            self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+            if self._advanced is None or discovery.kept(discovery.object_of(topic), self._advanced):
+                self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
+            else:  # an advanced feature that is off: HA removes the entity
+                self._bus.publish(topic, "", retain=True)
         if self._features.get("end_sessions"):
             for topic, payload in discovery.session_entities(kid):
                 self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
@@ -294,7 +300,15 @@ class BudgetService:
         self._publish_settings(kid)
         self.republish(kid)
 
+    def _on(self, feature: str) -> bool:
+        """Whether an advanced feature is on (all are, without the setting)."""
+        return self._advanced is None or bool(self._advanced.get(feature))
+
     def _announce_play_groups(self, kid: str) -> None:
+        if not self._on("play_time"):
+            for g in self._play_groups:
+                self._bus.publish(discovery.play_group_topic(kid, g.slug), "", retain=True)
+            return
         for topic, payload in discovery.play_group_entities(kid, self._play_groups):
             self._bus.publish(topic, json.dumps(payload, sort_keys=True), retain=True)
         slugs = [g.slug for g in self._play_groups]
@@ -1356,7 +1370,8 @@ class BudgetService:
 
     def _publish_settings(self, kid: str) -> None:
         on = self._play_on(kid)
-        wanted = ";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
+        wanted = (";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
+                  if self._on("play_time") else "")
         s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid), play_activities=wanted,
                      play_known=";".join(self._play_known(kid)), window_title=self._window_on(),
                      packages=self._packages(kid)[0], packages_until=self._packages(kid)[1])
@@ -1418,8 +1433,8 @@ class BudgetService:
         play_day_min = int(get("daily_play_min", "0") or 0)
         play_week_switch = get(discovery.PLAY_WEEK_KEY) == "ON"
         play_week_paused = get(discovery.PLAY_WEEK_PAUSED_KEY) == week
-        play_week_on = play_week_switch and not play_week_paused
-        play_day_on = get(discovery.PLAY_DAY_KEY) == "ON"
+        play_week_on = play_week_switch and not play_week_paused and self._on("play_time")
+        play_day_on = get(discovery.PLAY_DAY_KEY) == "ON" and self._on("play_time")
         play_today_s = capped_play_s(self._store.play_daily_totals(kid, day), totals)
         play_week_s = self._play_week_s(kid, week, today)
         play_week_lim = limit("play_week", play_week_on, play_week_min,
@@ -1429,7 +1444,7 @@ class BudgetService:
         play_limited, play_rem = effective([play_week_lim, play_day_lim])
         if play_limited and limited:
             play_rem = min(play_rem, eff)
-        locked = (today == self._clock.now().date() and get(discovery.DAY_UNLOCK_KEY) == "ON"
+        locked = (today == self._clock.now().date() and get(discovery.DAY_UNLOCK_KEY) == "ON" and self._on("day_unlock")
                   and get(UNLOCKED_DAY_KEY) != day)  # past days (nightly settling) are never gated
         if locked:
             allowed = self._free_min(kid) * 60
