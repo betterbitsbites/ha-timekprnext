@@ -38,7 +38,8 @@ class SettingsApi:
         self._lock = threading.Lock()
 
     def _doc(self) -> dict:
-        return self._store.get_config() or sd.migrate({})
+        # migrated on every read: a document stored by an older version lacks newer sections
+        return sd.migrate(self._store.get_config() or {})
 
     def config(self) -> dict:
         doc = self._doc()

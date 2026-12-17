@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.25.1 (add-on; tk-agent only the version)
+
+**Fixes saving the tab General on the page Screen time settings** after an update from 0.24 or earlier (error "KeyError: 'advanced'" in the add-on log). Settings stored by an older version are now brought up to date before they are changed; every advanced feature stays on, as for any install from before 0.25.0.
+
 ## 0.25.0 (add-on and setup-kid-pc.sh; tk-agent only the version)
 
 **Basic, advanced and experimental features.** The add-on starts with day and week time only; everything else is switched on when you need it. Page **Screen time settings** → General → **Features**.

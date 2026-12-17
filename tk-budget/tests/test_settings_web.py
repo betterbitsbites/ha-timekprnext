@@ -102,3 +102,18 @@ def test_foreign_peer_refused(tmp_path):
         assert call(f"http://127.0.0.1:{srv.port}/", "GET", "api/config")[0] == 403
     finally:
         srv.stop()
+
+
+def test_save_general_on_settings_saved_before_the_advanced_features(web):
+    """0.24 stored its document without "advanced": saving keeps every feature on (an existing install)."""
+    base, store, changes, *_ = web
+    doc = store.get_config()
+    doc.pop("advanced")
+    store.set_config(doc)
+    g = call(base, "GET", "api/config")[1]["view"]["general"]
+    g.pop("pihole_has_password")
+    g.pop("advanced", None)
+    g.update(pihole_password="", dashboard_style="app")
+    assert call(base, "PUT", "api/general", g)[0] == 200
+    saved = store.get_config()
+    assert saved["dashboard_style"] == "app" and all(saved["advanced"].values())
