@@ -33,6 +33,23 @@ The dashboards the add-on creates by itself, here from a test Home Assistant wit
   </tr>
 </table>
 
+The card style **App**, the add-on's own card (phone):
+
+<table>
+  <tr>
+    <th>Parents</th>
+    <th>Settings sheet</th>
+    <th>Kid</th>
+    <th>Kid asks for more</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/images/screenshots/app-phone.png" width="100%" alt="Parents' dashboard with the app card"></td>
+    <td valign="top"><img src="docs/images/screenshots/app-settings.png" width="100%" alt="The app card's settings sheet"></td>
+    <td valign="top"><img src="docs/images/screenshots/app-kid.png" width="100%" alt="Kid's dashboard with the app card"></td>
+    <td valign="top"><img src="docs/images/screenshots/app-kid-ask.png" width="100%" alt="The kid's request sheet"></td>
+  </tr>
+</table>
+
 ## Quick install
 
 1. **Home Assistant:** run the Mosquitto broker add-on with the MQTT integration, and add an HA user `tk-agent` (not an administrator) for the PCs.
@@ -85,7 +102,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
 
    | Tab | Section | What it does |
    |---|---|---|
-   | General | Dashboard | Card style (`builtin`: Home Assistant's own cards, `mushroom`: needs Mushroom from HACS), language `en`/`de` of the cards and the texts tk-budget publishes, title, and **Dashboard per kid** (a dashboard `/<kid-user>-tk-budget` with only the kid's card, see [Kid access with ha-rbac](#kid-access-with-ha-rbac)). See [Dashboard](#dashboard). |
+   | General | Dashboard | Card style (`builtin`: Home Assistant's own cards, `mushroom`: needs Mushroom from HACS, `app`: the add-on's own card, see [Card style App](#card-style-app)), language `en`/`de` of the cards and the texts tk-budget publishes, title, and **Dashboard per kid** (a dashboard `/<kid-user>-tk-budget` with only the kid's card, see [Kid access with ha-rbac](#kid-access-with-ha-rbac)). See [Dashboard](#dashboard). |
    | General | Telegram | The parents who answer the kid's requests, see [Telegram for the kid's requests](#telegram-for-the-kids-requests-step-by-step). No parents = requests are refused. |
    | General | Pi-hole | Address and app password of Pi-hole v6, for [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional). |
    | General | Play groups | Which games count as play, see [Which games count as play](#which-games-count-as-play). |
@@ -212,7 +229,7 @@ The add-on starts simple. Page **Screen time settings** → tab **General** → 
 
 **On dashboard (recommended).** Each kid has a switch **On dashboard**: on top of the dashboard "Screen time", the card **Kids** has a tile per kid that switches it with a tap and shows the tk-agent version on the kid's PCs (the same switch is on the device "Screen time <kid-user> · Parents"). New kids start with it off, so test accounts or siblings stay off the dashboard until you pick them; after that only the switch counts. tk-budget creates the dashboard **Screen time** (`/screen-time`, in the sidebar) with one card per kid whose switch is on and keeps it current; a switch change updates it at once, and a kid switched off loses its card and its kid dashboard. With every switch off the dashboard stays, without cards. new tk-budget versions update the cards on their own, and entity ids are looked up in HA's entity registry, so ids HA gave earlier versions (e.g. `screen_time_kid_a_*`) keep working. The dashboard belongs to the add-on: manual edits there are overwritten (copy a card to your own dashboard to customise it). On the page **Screen time settings**, tab **General** → **Dashboard**:
 
-- **Card style**: Home Assistant's own cards, or Mushroom (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS)
+- **Card style**: Home Assistant's own cards, Mushroom (needs [Mushroom](https://github.com/piitaya/lovelace-mushroom) from HACS), or App (the add-on's own card, see [Card style App](#card-style-app))
 - **Language**: English or Deutsch
 - **Title**: optional; default "Screen time" / "Bildschirmzeit"
 
@@ -223,6 +240,22 @@ To rewrite the dashboard at once, press the button **Update dashboard** (`button
 **Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, the kid's own card `kid-en.yaml`, `kid-de.yaml`, and the card for the experimental features with every switch on, `experimental-builtin-en.yaml` etc. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
 What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on, each named with what its number counts ("Week · min left", icon per limit; weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions; the built-in card groups them the same way). The kid's card says the PC time left once, in its status line, and has no unlabelled "used today" numbers in its header.
+
+#### Card style App
+
+One card per kid, made for the phone, in the look of an app: dark, orange accent, big numbers.
+
+- **Header**: the time left today, used / today's limit, the status with the binding limit, a progress bar. The cog opens the settings.
+- **Action tiles**: ±15 min, play time (sheet with ±15), reserve (sheet: minutes, reason, top up, deduct, take back today's approvals), and *Unlock day* while the day is locked or *Withdraw* while it is unlocked.
+- **Request banner**: the kid's open request; a tap opens it with **Approve** and **Deny**. They decide it like a parent's Telegram answer (the requested minutes, or the day unlock), so they also work without Telegram buttons at hand. The same two buttons are on the device "Screen time <kid-user> · Parents".
+- **PCs**: where the kid is logged in, the running game, the agent version.
+- **Limits**: one bar per limit that is on, with what is left.
+- **This week, today by hour, last 14 days**: from Home Assistant's long-term statistics of "PC time today" (the recorder keeps them; a new installation fills them hour by hour).
+- **Settings sheet**: weekly limit (on / off this week / off), minutes per week and day as −/+ steppers, the daily limit switch, PC + phone, play time, day unlock, what happens when time is up. **Save** sets them through Home Assistant, as the entities would.
+
+Only what is switched on appears: without play time no play tiles or bars, without the reserve no reserve tile, and so on. With **Dashboard per kid** the kid's dashboard gets the same card without the parent controls: time left, PCs, limits, the charts, and **Ask for more** (a sheet with the request kinds, how long, a reason, Send and Withdraw).
+
+The card is a single file without a build step (`tk-budget/tk_budget/web/tk-budget-card.js`). The add-on writes it to Home Assistant's config folder (`www/tk-budget/tk-budget-card.js`, which is why the add-on maps the config folder) and registers it as a dashboard resource (`/local/tk-budget/tk-budget-card.js?v=…`); a new version replaces both. If `www/` did not exist before, restart Home Assistant once so it serves `/local` (the add-on log says so). The experimental parts (remote links, screenshots, packages) stay Home Assistant cards below the kid's card.
 
 ### Limits
 
@@ -567,6 +600,8 @@ The kid gets their own Home Assistant user whose only control is the request. Ho
 7. Allow only the dashboard `/<kid-user>-tk-budget` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
 8. Assign the role to the kid's user.
 9. Check as the kid: searching for "limit" finds nothing to change, opening `/screen-time` is refused, sending a request works. If a card stays empty, the **Denials** tab of Access Control shows what was refused. Also make sure the role denies services that need no entity, above all `mqtt.publish` (with it the kid could publish to tk-budget's topics directly): as the kid, calling `mqtt.publish` must be refused.
+
+With the card style App the kid's card is the add-on's own card; it needs the same five entities, plus read access to the statistics for the charts (if ha-rbac refuses them, the charts stay empty and the rest works).
 
 ha-rbac must stay installed and enabled; it protects Home Assistant only, not add-ons or the machine itself. Every tk-budget entity except the five above stays read-only for the kid.
 

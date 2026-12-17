@@ -12,6 +12,10 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 - **Your install keeps everything:** an install from before 0.25.0 has every advanced feature on. Switch off what you do not use; its entities and dashboard parts go.
 - The settings page shows the sections of the features that are on, and fits a phone better.
 
+**New card style App.** The add-on's own card, made for the phone, in the look of an app: time left today in big numbers, action tiles, the open request, the PCs, the limits, this week, today by hour and the last 14 days. Settings, play time, reserve and the kid's request open as sheets with −/+ steppers and switches. Choose it on the page **Screen time settings** → General → Dashboard → Card style **App**. The add-on now maps Home Assistant's config folder: it writes the card to `www/tk-budget/` and registers it as a dashboard resource. If `www/` is new, restart Home Assistant once (the add-on log says so). Details: README, [Card style App](README.md#card-style-app).
+
+**Approve or deny a request from Home Assistant.** Two new buttons on the device "Screen time <kid-user> · Parents", **Approve request** and **Deny request**, decide the open request like a parent's Telegram answer. The App card uses them in its request banner.
+
 **Dashboards on the phone.** The parents' card has the ±15 buttons two per row. With screenshots on, the kid's column is twice as wide on a big screen, and a tap opens the picture full size (pinch to zoom on a phone).
 
 **setup-kid-pc.sh: clear steps.** A banner, then three steps: 1 Basic (timekpr, kids, agent, Home Assistant), 2 Advanced (nothing to do on the PC, switched on in Home Assistant), 3 Experimental with one menu for remote access and package management (`1 2`, Enter = none).
