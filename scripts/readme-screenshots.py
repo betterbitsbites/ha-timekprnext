@@ -29,6 +29,7 @@ import websocket
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tk-budget"), str(ROOT / "tk-budget" / "vendor")]
+from tk_budget import frontend  # noqa: E402
 from tk_budget.dashboard import DashboardKeeper, HaWebSocket  # noqa: E402
 from tk_protocol import topics  # noqa: E402
 from tk_protocol.clock import day_key, week_key  # noqa: E402
@@ -62,7 +63,8 @@ def say(msg: str) -> None:
 
 # --- containers -----------------------------------------------------------------------------------
 
-def start_containers(tmp: Path) -> None:
+def start_containers(tmp: Path) -> str:
+    """Start both; the card style App's resource URL."""
     sh("docker", "network", "create", NET, check=False)
     (tmp / "mosquitto.conf").write_text("listener 1883\nallow_anonymous true\n")
     sh("docker", "create", "--name", MQ_C, "--network", NET, "-p", f"{MQTT_PORT}:1883", "eclipse-mosquitto:2")
@@ -72,11 +74,13 @@ def start_containers(tmp: Path) -> None:
     urllib.request.urlretrieve(MUSHROOM, tmp / "mushroom.js")
     (tmp / "www").mkdir()
     (tmp / "www" / "mushroom.js").write_bytes((tmp / "mushroom.js").read_bytes())
+    card_url, _ = frontend.install_card(tmp)  # www/tk-budget/tk-budget-card.js, as the add-on does
     sh("docker", "create", "--name", HA_C, "--network", NET, "-p", f"{HA_PORT}:8123", "-e", "TZ=Europe/Berlin",
        "ghcr.io/home-assistant/home-assistant:stable")
     sh("docker", "cp", str(tmp / "configuration.yaml"), f"{HA_C}:/config/configuration.yaml")
     sh("docker", "cp", str(tmp / "www"), f"{HA_C}:/config/www")
     sh("docker", "start", HA_C)
+    return card_url
 
 
 def stop_containers() -> None:
@@ -203,7 +207,7 @@ def set_limits(h: dict) -> None:
 
 # --- screenshots ----------------------------------------------------------------------------------
 
-def shoot(tok: dict, lang: str, path: str, out: Path, width: int, height: int) -> None:
+def shoot(tok: dict, lang: str, path: str, out: Path, width: int, height: int, click: str = "") -> None:
     from playwright.sync_api import sync_playwright
     tokens = {"access_token": tok["access_token"], "token_type": "Bearer", "expires_in": 1800,
               "hassUrl": HA, "clientId": HA + "/", "expires": 0, "refresh_token": tok["refresh_token"]}
@@ -220,7 +224,12 @@ def shoot(tok: dict, lang: str, path: str, out: Path, width: int, height: int) -
         pg.goto(HA + path)
         pg.wait_for_load_state("networkidle")
         time.sleep(4)
-        pg.screenshot(path=str(out), full_page=True)
+        if click:  # e.g. a button in the app card (Playwright's CSS reaches into shadow roots)
+            pg.click(click)
+            time.sleep(1.5)
+            pg.screenshot(path=str(out))
+        else:
+            pg.screenshot(path=str(out), full_page=True)
         b.close()
 
 
@@ -232,13 +241,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lang", choices=("en", "de"), default="en")
     ap.add_argument("--keep", action="store_true", help="leave the containers running")
+    ap.add_argument("--only", choices=("builtin", "mushroom", "app"), help="only this card style")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         tmp, budget = Path(d), None
         try:
             say("starting Mosquitto and Home Assistant")
-            start_containers(tmp)
+            card_url = start_containers(tmp)
             tok = onboard(args.lang)
             say("starting tk-budget")
             (tmp / "options.json").write_text(json.dumps({
@@ -256,14 +266,23 @@ def main() -> None:
             set_limits(h)
             ack_revision()
             ws_url = HA.replace("http", "ws") + "/api/websocket"
-            for style, name in (("builtin", "parents-builtin"), ("mushroom", "parents-mushroom")):
+            for style in ("builtin", "mushroom", "app"):
+                if args.only and style != args.only:
+                    continue
                 say(f"dashboard {style}")
-                DashboardKeeper([KID], style, args.lang, None, kid_dashboards=True,
+                DashboardKeeper([KID], style, args.lang, None, kid_dashboards=True, card_url=card_url,
                                 connect=lambda: HaWebSocket(tok["access_token"], ws_url)).run_once(manual=True)
-                shoot(tok, args.lang, "/screen-time/0", tmp / f"{name}.png", 560, 900)
-                compress(tmp / f"{name}.png", OUT / f"{name}.png", 700)
-            shoot(tok, args.lang, f"/{KID}-tk-budget/0", tmp / "kid.png", 412, 915)
-            compress(tmp / "kid.png", OUT / "kid.png", 560)
+                shots = [(f"parents-{style}", "/screen-time/0", 560, 900, "")]
+                if style == "app":
+                    shots += [("app-phone", "/screen-time/0", 412, 915, ""),
+                              ("app-settings", "/screen-time/0", 412, 915, "tk-budget-card [data-act=settings]"),
+                              ("app-kid", f"/{KID}-tk-budget/0", 412, 915, ""),
+                              ("app-kid-ask", f"/{KID}-tk-budget/0", 412, 915, "tk-budget-card [data-act=ask]")]
+                elif style == "builtin":
+                    shots += [("kid", f"/{KID}-tk-budget/0", 412, 915, "")]
+                for name, path, w, hgt, click in shots:
+                    shoot(tok, args.lang, path, tmp / f"{name}.png", w, hgt, click)
+                    compress(tmp / f"{name}.png", OUT / f"{name}.png", 700 if w > 500 else 560)
             say(f"wrote {', '.join(p.name for p in sorted(OUT.glob('*.png')))} to {OUT.relative_to(ROOT)}")
         finally:
             if budget:

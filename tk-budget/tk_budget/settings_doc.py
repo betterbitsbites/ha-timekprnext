@@ -119,8 +119,8 @@ def apply_general(doc: dict, g: dict) -> dict:
     keeps the stored one."""
     new = copy.deepcopy(doc)
     style, lang = _text(g.get("dashboard_style")), _text(g.get("dashboard_language"))
-    if style not in cards.PARENT_STYLES:
-        raise SettingsError("dashboard_style", f"one of {', '.join(cards.PARENT_STYLES)}")
+    if style not in cards.DASHBOARD_STYLES:
+        raise SettingsError("dashboard_style", f"one of {', '.join(cards.DASHBOARD_STYLES)}")
     if lang not in cards.LANGS:
         raise SettingsError("dashboard_language", f"one of {', '.join(cards.LANGS)}")
     new.update(dashboard_style=style, dashboard_language=lang, kid_dashboard=g.get("kid_dashboard") is True)

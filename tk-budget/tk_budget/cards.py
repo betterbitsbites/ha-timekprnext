@@ -15,8 +15,11 @@ import re
 from collections.abc import Mapping
 from typing import Callable
 
-PARENT_STYLES = ("builtin", "mushroom")
+PARENT_STYLES = ("builtin", "mushroom")  # styles built from HA's own (or Mushroom's) cards and templates
 STYLES = PARENT_STYLES + ("kid",)
+# the add-on's own card custom:tk-budget-card (tk_budget/web/tk-budget-card.js): parents' and kid's
+APP_STYLES = ("app", "app_kid")
+DASHBOARD_STYLES = PARENT_STYLES + ("app",)  # what the settings page offers for the parents' dashboard
 LANGS = ("en", "de")
 
 EidFn = Callable[[str], "str | None"]
@@ -131,17 +134,19 @@ def ids_from_registry(kid: str, registry: list[dict]) -> dict[str, str]:
 
 
 def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict:
-    if style not in STYLES:
+    if style not in STYLES + APP_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     if lang not in LANGS:
         raise ValueError(f"unknown card language {lang!r}")
-    build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid}[style]
+    build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid, "app": _app, "app_kid": _app_kid}[style]
     return build(kid, _Ids(eid), {**T[lang], "lang": lang})
 
 
 def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Mapping[str, bool]) -> dict | None:
     """The parents' card for the add-on option section "experimental": only the switched-on parts;
     None if nothing is on (or nothing it needs exists in HA). Never part of the kid's dashboards."""
+    if style == "app":
+        style = "builtin"  # the remote, screenshot and package parts have no app form: HA's own cards
     if style not in PARENT_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     if lang not in LANGS:
@@ -518,6 +523,36 @@ def _mushroom_bonus(kid: str, e: _Ids, t: dict) -> list:
              "icon": "mdi:undo-variant", "icon_color": "amber", "secondary_info": "none",
              "tap_action": _press(e("bonus_revoke"), t["confirm_revoke"].format(kid=kid))}]},
         _bookings_md(e, t)]
+
+
+# --- app (the add-on's own card, tk_budget/web/tk-budget-card.js) -------------------------------
+
+# what the kid's app card reads or uses: no parent controls
+_APP_KID_OBJECTS = ("remaining_total", "total_today", "status", "limited_by", "presence", "presence_text", "agents",
+                    "applying", "day_locked", "week_left_pct", "today_left_pct", "combined_left_pct",
+                    "play_week_left_pct", "play_today_left_pct", "remaining_play", "play_today", "playing", "bonus",
+                    "learn_today", "request", "request_kind", "request_minutes", "request_reason", "request_send",
+                    "request_withdraw")
+
+
+def _app_config(kid: str, e: _Ids, t: dict, mode: str, objects) -> dict:
+    from . import discovery
+    return {"type": "custom:tk-budget-card", "kid": kid, "mode": mode, "lang": t["lang"],
+            "request_none": _no_request(t),
+            # the options of the select "Request kind" (any language) and what they ask for
+            "request_kinds": {label: kind for labels in discovery.REQUEST_KIND_LABELS.values()
+                              for kind, label in labels.items()},
+            "entities": {o: e(o) for o in objects if e.has(o)}}
+
+
+def _app(kid: str, e: _Ids, t: dict) -> dict:
+    e("remaining_total")  # KeyError while the kid's entities are not in HA yet, as for the other styles
+    return _app_config(kid, e, t, "parent", list(default_ids(kid, phone=True)) + ["request_approve", "request_deny"])
+
+
+def _app_kid(kid: str, e: _Ids, t: dict) -> dict:
+    e("remaining_total")
+    return _app_config(kid, e, t, "kid", _APP_KID_OBJECTS)
 
 
 # --- kid ----------------------------------------------------------------------------------------

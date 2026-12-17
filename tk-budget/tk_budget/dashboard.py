@@ -144,15 +144,32 @@ def _old_kid_url_path(kid: str) -> str:
     return f"{URL_PATH}-{kid.replace('_', '-')}"
 
 
+def ensure_resource(call: Call, url: str) -> bool:
+    """The card style App's dashboard resource at `url` (a new version replaces the old); True if changed."""
+    base = url.split("?", 1)[0]
+    ours = [r for r in call("lovelace/resources") or [] if str(r.get("url", "")).split("?", 1)[0] == base]
+    if any(r.get("url") == url for r in ours):
+        return False
+    if ours:
+        call("lovelace/resources/update", resource_id=ours[0]["id"], res_type="module", url=url)
+    else:
+        call("lovelace/resources/create", res_type="module", url=url)
+    log.info("dashboard resource %s", url)
+    return True
+
+
 def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
          title: str | None = None, kid_dashboards: bool = False,
-         features: Mapping[str, bool] | None = None, removed: Iterable[str] = ()) -> SyncResult:
+         features: Mapping[str, bool] | None = None, removed: Iterable[str] = (),
+         card_url: str | None = None) -> SyncResult:
     """The parents' dashboard; with kid_dashboards also one template-free dashboard per kid (for ha-rbac).
     Kids in `removed` (switch "On dashboard" off) lose their kid dashboard. Without kids an existing
     parents' dashboard is kept with no cards, and none is created."""
-    if style not in cards.PARENT_STYLES:
+    if style not in cards.DASHBOARD_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     title = title or TITLES.get(lang, TITLES["en"])
+    if style == "app" and card_url:
+        ensure_resource(call, card_url)
     listed = call("lovelace/dashboards/list")
     existing = {d.get("url_path"): d for d in listed}
     res = SyncResult()
@@ -171,7 +188,8 @@ def sync(call: Call, kids: list[str], style: str = "builtin", lang: str = "en",
     res = built
     if kid_dashboards:
         for kid in res.added:
-            card = cards.card(kid, cards.ids_from_registry(kid, registry).get, "kid", lang)
+            card = cards.card(kid, cards.ids_from_registry(kid, registry).get,
+                              "app_kid" if style == "app" else "kid", lang)
             title = kid_title(kid, lang)
             kid_config = {"title": title, "views": [{"title": title, "path": "me", "icon": "mdi:account-child",
                                                      "cards": [card]}]}
@@ -258,10 +276,11 @@ class DashboardKeeper:
     def __init__(self, kids: list[str] | Callable[[], list[str]], style: str, lang: str, title: str | None,
                  connect: Callable[[], Any], kid_dashboards: bool = False,
                  features: Mapping[str, bool] | None = None,
-                 removed: Callable[[], list[str]] = lambda: []) -> None:
+                 removed: Callable[[], list[str]] = lambda: [], card_url: str | None = None) -> None:
         # kids: the kids with the switch "On dashboard" on, read at each run; removed: those switched off
         self._kids = kids if callable(kids) else (lambda: list(kids))
         self._removed = removed
+        self._card_url = card_url
         self._args = (style, lang, title)
         self._kid_dashboards = kid_dashboards
         self._features = dict(features or {})
@@ -275,7 +294,7 @@ class DashboardKeeper:
             ws = self._connect()
             try:
                 res = sync(ws, kids, style, lang, title, kid_dashboards=self._kid_dashboards,
-                           features=self._features, removed=self._removed())
+                           features=self._features, removed=self._removed(), card_url=self._card_url)
             finally:
                 ws.close()
         except Exception as e:  # HA down, no permission, network: try again next time

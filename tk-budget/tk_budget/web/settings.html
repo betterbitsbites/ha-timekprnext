@@ -63,7 +63,7 @@ const T = {
     title: "Screen time settings", general: "General", save: "Save", saved: "Saved. The add-on applies it within a few seconds.",
     reloading: "Reloading …", failed: "Not saved", add: "Add", remove: "Remove", up: "↑", down: "↓",
     dashboard: "Dashboard", dashboard_hint: "The add-on's dashboard \"Screen time\" and the kids' own dashboards.",
-    style: "Card style", style_builtin: "Home Assistant cards", style_mushroom: "Mushroom (from HACS)",
+    style: "Card style", style_builtin: "Home Assistant cards", style_mushroom: "Mushroom (from HACS)", style_app: "App (the add-on's own card)",
     language: "Language of dashboards and texts", dtitle: "Dashboard title (empty: Screen time)",
     kid_dashboard: "One dashboard per kid with only its own card",
     telegram: "Telegram", telegram_hint: "Parents who get the kids' requests (HA's telegram_bot integration must allow these chat ids). Without parents, requests are refused.",
@@ -106,7 +106,7 @@ const T = {
     title: "Bildschirmzeit-Einstellungen", general: "Allgemein", save: "Speichern", saved: "Gespeichert. Das Add-on übernimmt es in wenigen Sekunden.",
     reloading: "Lädt neu …", failed: "Nicht gespeichert", add: "Hinzufügen", remove: "Entfernen", up: "↑", down: "↓",
     dashboard: "Dashboard", dashboard_hint: "Das Dashboard „Screen time“ des Add-ons und die eigenen Dashboards der Kinder.",
-    style: "Kartenstil", style_builtin: "Home-Assistant-Karten", style_mushroom: "Mushroom (aus HACS)",
+    style: "Kartenstil", style_builtin: "Home-Assistant-Karten", style_mushroom: "Mushroom (aus HACS)", style_app: "App (eigene Karte des Add-ons)",
     language: "Sprache von Dashboards und Texten", dtitle: "Titel des Dashboards (leer: Screen time)",
     kid_dashboard: "Ein Dashboard pro Kind mit nur seiner eigenen Karte",
     telegram: "Telegram", telegram_hint: "Eltern, die die Anfragen der Kinder bekommen (die telegram_bot-Integration in HA muss diese Chat-IDs erlauben). Ohne Eltern werden Anfragen abgelehnt.",
@@ -245,7 +245,7 @@ function bind(input, obj, key, kind = "value") {
 function general() {
   const g = structuredClone(data.view.general);
   g.pihole_password = "";
-  const style = bind(select(g.dashboard_style, [["builtin", t.style_builtin], ["mushroom", t.style_mushroom]]), g, "dashboard_style");
+  const style = bind(select(g.dashboard_style, [["builtin", t.style_builtin], ["mushroom", t.style_mushroom], ["app", t.style_app]]), g, "dashboard_style");
   const lang = bind(select(g.dashboard_language, [["en", "English"], ["de", "Deutsch"]]), g, "dashboard_language");
   const [kdl, kd] = check(t.kid_dashboard, g.kid_dashboard); bind(kd, g, "kid_dashboard", "checked");
   const [tlsl, tls] = check(t.ptls, g.pihole_verify_tls); bind(tls, g, "pihole_verify_tls", "checked");

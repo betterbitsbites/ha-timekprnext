@@ -197,3 +197,10 @@ def test_apply_general_pc_clients():
     with pytest.raises(sd.SettingsError) as err:
         sd.apply_general(doc, g)
     assert err.value.field == "pc_clients.pc1"
+
+
+def test_dashboard_style_app_is_accepted():
+    doc = sd.migrate(OLD)
+    assert sd.apply_general(doc, general(doc, dashboard_style="app"))["dashboard_style"] == "app"
+    with pytest.raises(sd.SettingsError):
+        sd.apply_general(doc, general(doc, dashboard_style="app_kid"))

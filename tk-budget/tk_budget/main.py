@@ -19,7 +19,7 @@ from typing import Callable, Mapping
 from tk_protocol.bus import PahoBus
 from tk_protocol.clock import SystemClock
 
-from . import cards, dashboard, discovery, settings_doc
+from . import cards, dashboard, discovery, frontend, settings_doc
 from .agent_update import AgentUpdates
 from .dashboard import DashboardKeeper, DashboardRunner, HaWebSocket, announce_button
 from .familylink import Fetch, PhonePoller
@@ -94,7 +94,7 @@ def options_from_doc(opts: Mapping) -> dict:
         "play_groups": parse_play_groups(opts.get("play_groups")),
         "link_base_url": _link_base_url(opts.get("link_base_url")),
         "dashboard_kids": _dashboard_kids(opts.get("dashboard_kids")),
-        "dashboard_style": _one_of(opts.get("dashboard_style"), cards.PARENT_STYLES),
+        "dashboard_style": _one_of(opts.get("dashboard_style"), cards.DASHBOARD_STYLES),
         "dashboard_language": _one_of(opts.get("dashboard_language"), cards.LANGS),
         "dashboard_title": _blank_to_none(opts.get("dashboard_title")),
         "kid_dashboard": opts.get("kid_dashboard") is True,
@@ -338,10 +338,17 @@ def start_dashboard(opts: Mapping, env: Mapping[str, str], bus, service) -> thre
         log.error("dashboard disabled: SUPERVISOR_TOKEN is not set")
         announce_button(bus, enabled=False, on_press=lambda: None)
         return None
-    keeper = DashboardKeeper(service.dashboard_kids, opts["dashboard_style"], opts["dashboard_language"],
+    style = opts["dashboard_style"]
+    card_url = None
+    if style == "app":
+        card_url, _ = frontend.install_card()
+        if card_url is None:
+            log.error("dashboard: card style App needs Home Assistant's config folder; using Home Assistant cards")
+            style = "builtin"
+    keeper = DashboardKeeper(service.dashboard_kids, style, opts["dashboard_language"],
                              opts["dashboard_title"], connect=lambda: HaWebSocket(token),
                              kid_dashboards=opts.get("kid_dashboard", False), features=opts.get("experimental"),
-                             removed=service.dashboard_kids_off)
+                             removed=service.dashboard_kids_off, card_url=card_url)
     runner = DashboardRunner(keeper, dashboard.FIRST_S, dashboard.EVERY_S)
     announce_button(bus, enabled=True, on_press=runner.trigger)
     service.set_dashboard_listener(runner.trigger)
