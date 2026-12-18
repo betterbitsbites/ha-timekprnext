@@ -103,7 +103,7 @@ def build_config(registry: list[dict], kids: Iterable[str], style: str, lang: st
     for kid in kids:
         ids = cards.ids_from_registry(kid, registry)
         try:
-            main = cards.card(kid, ids.get, style, lang)
+            main = cards.card(kid, ids.get, style, lang, play_groups=cards.play_group_ids(ids))
         except KeyError as e:
             log.debug("kid %s: entity %s not in HA", kid, e)
             res.missing.append(kid)

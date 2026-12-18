@@ -248,8 +248,10 @@ One card per kid, made for the phone, in the look of an app: dark, orange accent
 - **Header**: the time left today, used / today's limit, the status with the binding limit, a progress bar. The cog opens the settings.
 - **Action tiles**: ±15 min, play time (sheet with ±15), reserve (sheet: minutes, reason, top up, deduct, take back today's approvals), and *Unlock day* while the day is locked or *Withdraw* while it is unlocked.
 - **Request banner**: the kid's open request; a tap opens it with **Approve** and **Deny**. They decide it like a parent's Telegram answer (the requested minutes, or the day unlock), so they also work without Telegram buttons at hand. The same two buttons are on the device "Screen time <kid-user> · Parents".
-- **PCs**: where the kid is logged in, the running game, the agent version.
+- **Switches**: one tile per on/off setting, tap to switch: day unlock, weekly limit (on ↔ off; amber while off for this week), daily limit, play per week and per day, PC + phone (Family Link), game lock, package management. Only the ones whose feature is on appear.
+- **PCs**: where the kid is logged in, the running game, the agent version; below each PC the active window (with the experimental option *Active window*), and a tap on it opens the sensor **Active window** with its history. The kid's other PCs follow, greyed out as "not logged in".
 - **Limits**: one bar per limit that is on, with what is left.
+- **Play groups**: one tile per play group, tap to count its games as play time for this kid or not.
 - **This week, today by hour, last 14 days**: from Home Assistant's long-term statistics of "PC time today" (the recorder keeps them; a new installation fills them hour by hour).
 - **Settings sheet**: weekly limit (on / off this week / off), minutes per week and day as −/+ steppers, the daily limit switch, PC + phone, play time, day unlock, what happens when time is up. **Save** sets them through Home Assistant, as the entities would.
 
@@ -320,6 +322,7 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 - **Only on these transitions.** If you change something by hand, it stays until the next transition. After an add-on start, the current state is applied once.
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
+- The switch **Game lock active** on the same device turns it off for this kid, e.g. for a day without it: the lock lifts at once, and switched on again it follows the time as before. The kid's entries stay.
 
 **Screen time settings** (sidebar) → the kid's tab → **Game lock** → **Add**. Each entry is of one type: switch an *entity*, call an *action*, or put devices into a *Pi-hole group*:
 

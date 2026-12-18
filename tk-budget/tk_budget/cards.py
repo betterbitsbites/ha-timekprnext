@@ -123,23 +123,36 @@ def default_ids(kid: str, phone: bool = False) -> dict[str, str]:
 def ids_from_registry(kid: str, registry: list[dict]) -> dict[str, str]:
     """obj -> entity id from HA's entity registry (`config/entity_registry/list`), by unique id."""
     prefix = f"tk_{kid}_"
+    from . import discovery
     known = default_ids(kid, phone=True)  # also keeps kid "a" from taking kid "a_b"'s entities
     out = {}
     for e in registry:
         uid = str(e.get("unique_id") or "")
         obj = uid.removeprefix(prefix)
-        if e.get("platform") == "mqtt" and uid.startswith(prefix) and obj in known and not e.get("disabled_by"):
+        ours = obj in known or obj.startswith(discovery.PLAY_GROUP_PREFIX)  # play groups: named by the parents
+        if e.get("platform") == "mqtt" and uid.startswith(prefix) and ours and not e.get("disabled_by"):
             out[obj] = e["entity_id"]
     return out
 
 
-def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en") -> dict:
+def play_group_ids(ids: Mapping[str, str]) -> list[str]:
+    """The kid's play group switches ("Play: <group>") among ids_from_registry's, in name order."""
+    from . import discovery
+    return [e for o, e in sorted(ids.items()) if o.startswith(discovery.PLAY_GROUP_PREFIX)]
+
+
+def card(kid: str, eid: EidFn, style: str = "builtin", lang: str = "en",
+         play_groups: list[str] | None = None) -> dict:
+    """`play_groups`: entity ids of the kid's play group switches, used by the style "app" only."""
     if style not in STYLES + APP_STYLES:
         raise ValueError(f"unknown card style {style!r}")
     if lang not in LANGS:
         raise ValueError(f"unknown card language {lang!r}")
     build = {"builtin": _builtin, "mushroom": _mushroom, "kid": _kid, "app": _app, "app_kid": _app_kid}[style]
-    return build(kid, _Ids(eid), {**T[lang], "lang": lang})
+    c = build(kid, _Ids(eid), {**T[lang], "lang": lang})
+    if style == "app" and play_groups:
+        c["play_groups"] = list(play_groups)
+    return c
 
 
 def experimental_card(kid: str, eid: EidFn, style: str, lang: str, features: Mapping[str, bool]) -> dict | None:

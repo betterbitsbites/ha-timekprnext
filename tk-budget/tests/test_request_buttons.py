@@ -41,3 +41,13 @@ def test_nothing_open_does_nothing(penv):
     press(bus, "request_approve")
     press(bus, "request_deny")
     assert store.latest_request(KID) is None
+
+
+def test_request_pending_only_while_open(penv):
+    from test_bonus_service import state
+    bus, store, clock, svc = penv
+    assert state(bus)["request_pending"] is False
+    ask(bus, "credit bonus", 30, "chores")
+    assert state(bus)["request_pending"] is True
+    press(bus, "request_deny")
+    assert state(bus)["request_pending"] is False and state(bus)["request"]  # the outcome stays as text

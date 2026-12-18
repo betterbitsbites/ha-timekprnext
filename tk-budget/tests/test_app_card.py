@@ -99,3 +99,19 @@ def test_sync_with_the_app_style_registers_the_card_and_uses_it():
     assert any(c.get("type") == "custom:tk-budget-card" and c["mode"] == "parent" for c in parents)
     kid = ha.configs["kid-a-tk-budget"]["views"][0]["cards"][0]
     assert kid["type"] == "custom:tk-budget-card" and kid["mode"] == "kid"
+
+
+def test_play_groups_from_the_registry_reach_the_app_card():
+    reg = [{"platform": "mqtt", "unique_id": f"tk_{KID}_{o}", "entity_id": e} for o, e in IDS.items()]
+    reg.append({"platform": "mqtt", "unique_id": f"tk_{KID}_play_group_minecraft", "entity_id": "switch.mc"})
+    ids = cards.ids_from_registry(KID, reg)
+    assert ids["play_group_minecraft"] == "switch.mc"
+    c = cards.card(KID, ids.get, "app", "en", play_groups=cards.play_group_ids(ids))
+    assert c["play_groups"] == ["switch.mc"]
+    assert "play_groups" not in cards.card(KID, ids.get, "app_kid", "en", play_groups=cards.play_group_ids(ids))
+
+
+def test_game_lock_switch_and_window_reach_the_parents_card():
+    ents = cards.card(KID, IDS.get, "app", "en")["entities"]
+    assert "game_lock_active" in ents and "active_window" in ents and "packages" in ents
+    assert "active_window" not in cards.card(KID, IDS.get, "app_kid", "en")["entities"]

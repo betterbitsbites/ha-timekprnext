@@ -53,3 +53,24 @@ def test_game_lock_sensor_on_parents_device():
     assert topic.startswith("homeassistant/binary_sensor/")
     assert p["value_template"] == "{{ 'ON' if value_json.game_lock else 'OFF' }}"
     assert p["device"] == discovery._parents_device(KID)
+
+
+def test_game_lock_switch_off_lifts_the_lock_and_on_restores_it(env):
+    bus, store, clock, svc = env
+    calls = lock_calls(svc)
+    set_play(bus, weekly=30)
+    play_report(bus, "pc1", 1800)
+    assert calls[-1] == (KID, True) and state(bus)["game_lock_active"] is True
+    rev = state(bus)["rev"]
+    bus.publish(discovery.set_topic(KID, "game_lock_active"), "OFF")
+    assert calls[-1] == (KID, False) and state(bus)["game_lock"] is False
+    assert state(bus)["game_lock_active"] is False and state(bus)["rev"] == rev  # nothing for the PCs
+    bus.publish(discovery.set_topic(KID, "game_lock_active"), "ON")
+    assert calls[-1] == (KID, True)
+
+
+def test_game_lock_switch_on_parents_device():
+    by_id = {p["unique_id"]: (t, p) for t, p in discovery.entities(KID, "en")}
+    topic, p = by_id[f"tk_{KID}_game_lock_active"]
+    assert topic.startswith("homeassistant/switch/") and p["device"] == discovery._parents_device(KID)
+    assert not discovery.kept("game_lock_active", {"game_lock": False})

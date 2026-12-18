@@ -40,6 +40,10 @@ const STR = {
 		top_up: 'Top up', deduct: 'Deduct', revoke: 'Revoke today', revoke_confirm: "Take back today's approvals?",
 		ask: 'Ask for more', kind: 'What', hours: 'How long', send: 'Send', sent: 'Sent',
 		missing: 'Not found: ', playing: 'playing', phone: 'phone',
+		switches: 'Switches', on: 'on', off: 'off', off_week: 'off this week', play_groups: 'Play groups',
+		sw: { day_unlock: 'Day unlock', week: 'Weekly limit', day: 'Daily limit', play_week: 'Play · week', play_day: 'Play · day',
+		      combined: 'PC + phone', game_lock: 'Game lock', packages: 'Packages' },
+		offline: 'not logged in', window: 'Active window',
 	},
 	de: {
 		left_today: 'heute übrig', running: 'Zeit läuft', unlimited: 'Keine Grenze', no_limit_sub: 'Keine PC-Grenze ist an', used: 'heute genutzt',
@@ -62,6 +66,10 @@ const STR = {
 		top_up: 'Aufstocken', deduct: 'Abziehen', revoke: 'Heute zurücknehmen', revoke_confirm: 'Die heutigen Genehmigungen zurücknehmen?',
 		ask: 'Mehr Zeit erfragen', kind: 'Was', hours: 'Wie lange', send: 'Senden', sent: 'Gesendet',
 		missing: 'Nicht gefunden: ', playing: 'spielt', phone: 'Handy',
+		switches: 'Schalter', on: 'an', off: 'aus', off_week: 'diese Woche aus', play_groups: 'Spielgruppen',
+		sw: { day_unlock: 'Tagesfreigabe', week: 'Wochengrenze', day: 'Tagesgrenze', play_week: 'Spielen · Woche', play_day: 'Spielen · Tag',
+		      combined: 'PC + Handy', game_lock: 'Spielsperre', packages: 'Pakete' },
+		offline: 'nicht angemeldet', window: 'Aktives Fenster',
 	},
 };
 
@@ -81,9 +89,14 @@ const ICONS = {
 	calendar: 'M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1M17,12H12V17H17V12Z',
 	power: 'M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13',
 	send: 'M2,21L23,12L2,3V10L17,12L2,14V21Z',
+	phone: 'M17,19H7V5H17M17,1H7C5.89,1 5,1.89 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3C19,1.89 18.1,1 17,1Z',
+	window: 'M19,4C20.11,4 21,4.9 21,6V18A2,2 0 0,1 19,20H5C3.89,20 3,19.1 3,18V6A2,2 0 0,1 5,4H19M19,18V8H5V18H19Z',
+	package: 'M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L6.04,7.5L12,10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z',
+	nogame: '<path fill="currentColor" d="M7.97,16L5,19C4.67,19.3 4.23,19.5 3.75,19.5A1.75,1.75 0 0,1 2,17.75V17.5L3,10.12C3.21,7.81 5.14,6 7.5,6H16.5C18.86,6 20.79,7.81 21,10.12L22,17.5V17.75A1.75,1.75 0 0,1 20.25,19.5C19.77,19.5 19.33,19.3 19,19L16.03,16H7.97Z" opacity=".85"/><path d="M3 3L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
 };
 
-const svg = (name, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path fill="currentColor" d="${ICONS[name]}"/></svg>`;
+const svg = (name, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${
+	ICONS[name].startsWith('<') ? ICONS[name] : `<path fill="currentColor" d="${ICONS[name]}"/>`}</svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const UNKNOWN = ['unknown', 'unavailable', 'none', '', undefined, null];
 
@@ -117,9 +130,19 @@ ha-card { background: linear-gradient(160deg, rgba(30,30,38,.96), rgba(20,20,26,
 .bar.thin { height: 5px; margin-top: 0; }
 .lim { padding-bottom: 8px; } .lim .row { padding-bottom: 5px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); border-top: 1px solid var(--tk-line); }
-.tile { background: none; border: 0; border-right: 1px solid var(--tk-line); color: var(--tk-fg); padding: 14px 6px 12px;
-        cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; }
+.tile { min-width: 0; hyphens: auto; background: none; border: 0; border-right: 1px solid var(--tk-line); color: var(--tk-fg); padding: 14px 6px 12px;
+        cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit; font-size: 12.5px; font-weight: 600; }
 .tile:last-child { border-right: 0; }
+.toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.tg { background: var(--tk-tile); border: 1.5px solid transparent; border-radius: 16px; color: var(--tk-fg); padding: 10px 6px 9px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; font-size: 12px; font-weight: 600; text-align: center; }
+.tg svg { color: var(--tk-muted); } .tg small { font-weight: 400; color: var(--tk-muted); font-size: 11px; }
+.tg.on { border-color: var(--tk-accent); } .tg.on svg, .tg.on small { color: var(--tk-accent); }
+.tg.part svg, .tg.part small { color: var(--tk-warn); }
+.win { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--tk-fg); cursor: pointer; min-width: 0; }
+.win span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .win svg { flex: none; color: var(--tk-muted); }
+.win:hover span { text-decoration: underline; }
+.pc-off { opacity: .55; }
 .tile:hover { background: var(--tk-tile); }
 .tile svg { color: var(--tk-accent); }
 .tile.hot { background: rgba(239,83,80,.12); } .tile.hot svg { color: var(--tk-bad); }
@@ -197,7 +220,7 @@ class TkBudgetCard extends HTMLElement {
 
 	set hass(hass) {
 		this._hass = hass;
-		const ids = Object.values(this._c.entities);
+		const ids = Object.values(this._c.entities).concat(this._c.play_groups || []);
 		const sig = ids.map(id => { const s = hass.states[id]; return s ? s.last_updated + s.state : '-'; }).join('|') + (this._stats ? this._statsAt : '');
 		if (sig !== this._sig) { this._sig = sig; this._render(); }
 		if (Date.now() - this._statsAt > 15 * 60 * 1000) this._loadStats();
@@ -274,8 +297,10 @@ class TkBudgetCard extends HTMLElement {
 			this.shadowRoot.innerHTML = `<style>${CSS}</style><div id="main"></div><div id="sheet"></div>`;
 		}
 		const main = this.shadowRoot.getElementById('main');
-		main.innerHTML = `<ha-card>${head}${this._tiles(kid)}${this._banner(kid)}${this._pcs()}${this._limits()}${this._charts()}</ha-card>`;
+		main.innerHTML = `<ha-card lang="${esc(this._c.lang || "en")}">${head}${this._tiles(kid)}${this._banner(kid)}${kid ? '' : this._toggles()}${this._pcs(kid)}${this._limits()}${kid ? '' : this._groups()}${this._charts()}</ha-card>`;
 		main.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => this._act(el.dataset.act)));
+		main.querySelectorAll('[data-tg]').forEach(el => el.addEventListener('click', () => this._toggle(el.dataset.tg)));
+		main.querySelectorAll('[data-info]').forEach(el => el.addEventListener('click', () => this._moreInfo(el.dataset.info)));
 	}
 
 	_tiles(kid) {
@@ -291,25 +316,98 @@ class TkBudgetCard extends HTMLElement {
 			if (this.has('bonus_book')) out.push(['bonus', 'piggy', t.bonus]);
 		}
 		if (!out.length) return '';
-		return `<div class="tiles">${out.map(([act, icon, label, c]) => `<button class="tile ${c || ''}" data-act="${act}">${svg(icon, 24)}${esc(label)}</button>`).join('')}</div>`;
+		// one row: as many columns as tiles
+		return `<div class="tiles" style="grid-template-columns:repeat(${out.length},minmax(0,1fr))">${out.map(([act, icon, label, c]) => `<button class="tile ${c || ''}" data-act="${act}">${svg(icon, 24)}${esc(label)}</button>`).join('')}</div>`;
 	}
 
 	_banner(kid) {
 		const r = this.v('request');
-		if (!this.has('request') || UNKNOWN.includes(r) || r === this._c.request_none) return '';
+		if (!this._pending()) return '';
 		return `<div class="banner" data-act="request">${svg('hand', 26)}<span>${esc(r)}</span>›</div>`;
 	}
 
-	_pcs() {
-		const t = this._t, where = this.a('presence', 'where') || [], agents = this.has('agents') ? this._s('agents').attributes : {};
+	_pcs(kid) {
+		const t = this._t, where = this.a('presence', 'where') || [];
+		const agents = this.has('agents') ? this._s('agents').attributes : {};
+		const ver = h => (h in agents ? (agents[h] ? `${t.agent} ${agents[h]}` : t.old_agent) : '');
+		const winId = this._id('active_window');
 		const rows = where.map(w => {
-			const st = t.states[w.state] || w.state;
-			const ag = w.host in agents ? (agents[w.host] ? `${t.agent} ${agents[w.host]}` : t.old_agent) : '';
+			const st = t.states[w.state] || w.state, ag = ver(w.host);
+			// the active window (parents only, when the experimental option is on): a tap opens its history
+			const win = !kid && w.window && winId ? `<div class="win" data-info="active_window" title="${esc(t.window)}">${svg('window', 15)}
+			  <span>${esc(w.window_app ? `${w.window_app} · ${w.window}` : w.window)}</span></div>` : '';
 			return `<div class="row"><div class="pcicon">${svg('monitor', 20)}</div><div class="grow"><b>${esc(w.host)}</b>
 			  ${w.playing ? `<span class="chip play">${esc(w.playing)}</span>` : ''}<div class="sub"><span class="dot ${esc(w.state)}"></span>${esc(st)}
-			  ${ag ? ` · ${esc(ag)}` : ''}</div></div></div>`;
+			  ${ag ? ` · ${esc(ag)}` : ''}</div>${win}</div></div>`;
+		});
+		// the kid's other PCs (they have an agent but no session now)
+		const here = new Set(where.map(w => w.host));
+		for (const h of Object.keys(agents).filter(k => !['friendly_name', 'icon'].includes(k) && !here.has(k)).sort()) {
+			rows.push(`<div class="row pc-off"><div class="pcicon">${svg('monitor', 20)}</div><div class="grow"><b>${esc(h)}</b>
+			  <div class="sub"><span class="dot"></span>${esc(t.offline)}${ver(h) ? ` · ${esc(ver(h))}` : ''}</div></div></div>`);
+		}
+		const htmlRows = rows.join('');
+		return `<div class="sec"><div class="label">${esc(t.pcs)}</div>${htmlRows || `<div class="empty">${esc(t.nowhere)}</div>`}</div>`;
+	}
+
+	_pending() {
+		if (!this.has('request')) return false;
+		const p = this.a('request', 'pending');
+		if (p !== undefined) return p === true;
+		const r = this.v('request');  // an add-on before 0.25.2: no attribute "pending"
+		return !UNKNOWN.includes(r) && r !== this._c.request_none;
+	}
+
+	// switch tiles: [key, label, icon, object, kind]; kind "mode" uses the weekly select (on / off this week / off)
+	_toggleDefs() {
+		const s = this._t.sw;
+		return [['day_unlock', s.day_unlock, 'unlock', 'day_unlock'], ['week', s.week, 'calendar', 'week_mode', 'mode'],
+			['day', s.day, 'clock', 'daily_limit_active'], ['play_week', s.play_week, 'gamepad', 'play_week_mode', 'mode'],
+			['play_day', s.play_day, 'gamepad', 'daily_play_active'], ['combined', s.combined, 'phone', 'combined_limit_active'],
+			['game_lock', s.game_lock, 'nogame', 'game_lock_active'], ['packages', s.packages, 'package', 'packages']]
+			.filter(d => this.has(d[3]));
+	}
+
+	_toggles() {
+		const t = this._t, defs = this._toggleDefs();
+		if (!defs.length) return '';
+		const tiles = defs.map(([key, label, icon, o, kind]) => {
+			const v = this.v(o);
+			const cls = kind === 'mode' ? (v === 'on' ? 'on' : v === 'off this week' ? 'part' : '') : (v === 'on' ? 'on' : '');
+			const word = { on: t.on, off: t.off, 'off this week': t.off_week }[v] || '–';
+			return `<button class="tg ${cls}" data-tg="${key}">${svg(icon, 22)}${esc(label)}<small>${esc(word)}</small></button>`;
 		}).join('');
-		return `<div class="sec"><div class="label">${esc(t.pcs)}</div>${rows || `<div class="empty">${esc(t.nowhere)}</div>`}</div>`;
+		return `<div class="sec"><div class="label">${esc(t.switches)}</div><div class="toggles">${tiles}</div></div>`;
+	}
+
+	_groups() {
+		const t = this._t, ids = (this._c.play_groups || []).filter(id => this._hass.states[id]);
+		if (!ids.length) return '';
+		const tiles = ids.map(id => {
+			const st = this._hass.states[id], fn = st.attributes.friendly_name || id;
+			const name = fn.includes('Play: ') ? fn.split('Play: ').pop() : fn;
+			return `<button class="tg ${st.state === 'on' ? 'on' : ''}" data-tg="group:${esc(id)}">${svg('gamepad', 22)}${esc(name)}
+			  <small>${esc(st.state === 'on' ? t.on : t.off)}</small></button>`;
+		}).join('');
+		return `<div class="sec"><div class="label">${esc(t.play_groups)}</div><div class="toggles">${tiles}</div></div>`;
+	}
+
+	_toggle(key) {
+		if (key.startsWith('group:')) {
+			const id = key.slice(6);
+			return this._hass.callService('switch', this._hass.states[id]?.state === 'on' ? 'turn_off' : 'turn_on', { entity_id: id });
+		}
+		const d = this._toggleDefs().find(x => x[0] === key);
+		if (!d) return;
+		const o = d[3];
+		// weekly: on → off, anything else (off, off this week) → on
+		if (d[4] === 'mode') return this.call('select', 'select_option', o, { option: this.v(o) === 'on' ? 'off' : 'on' });
+		return this.call('switch', this.v(o) === 'on' ? 'turn_off' : 'turn_on', o);
+	}
+
+	_moreInfo(o) {
+		const id = this._id(o);
+		if (id) this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: id }, bubbles: true, composed: true }));
 	}
 
 	_limits() {
@@ -491,7 +589,7 @@ class TkBudgetCard extends HTMLElement {
 
 	_askSheet() {
 		const t = this._t, kinds = this.a('request_kind', 'options') || [];
-		const kind = this._dv('request_kind'), open = this.has('request') && !UNKNOWN.includes(this.v('request')) && this.v('request') !== this._c.request_none;
+		const kind = this._dv('request_kind'), open = this._pending();
 		const kindOf = k => (this._c.request_kinds || {})[k];
 		const icons = { credit: 'piggy', redeem: 'gamepad', learn: 'monitor', unlock: 'unlock' };
 		let h = open ? `<div class="opt" style="cursor:default"><div class="ic">${svg('hand')}</div><div class="grow"><div class="t">${esc(this.v('request'))}</div></div></div>

@@ -69,7 +69,7 @@ _FEATURE_OBJECTS = {
     "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",
               "bonus_deduct", "request", "request_kind", "request_minutes", "request_reason", "request_send",
               "request_withdraw", "request_approve", "request_deny"},
-    "game_lock": {"game_lock"},
+    "game_lock": {"game_lock", "game_lock_active"},
 }
 
 
@@ -439,6 +439,12 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              value_template="{{ 'ON' if value_json.game_lock else 'OFF' }}")
     out.append((_topic("binary_sensor", kid, "game_lock"), p))
 
+    # off: the kid's game lock entries stay, but nothing is blocked for this kid (a day without the lock)
+    p = _base(kid, "switch", "game_lock_active", "Game lock active", _parents_device(kid))
+    p.update(state_topic=st, command_topic=set_topic(kid, "game_lock_active"), payload_on="ON", payload_off="OFF",
+             value_template="{{ 'ON' if value_json.game_lock_active else 'OFF' }}", icon="mdi:controller-off")
+    out.append((_topic("switch", kid, "game_lock_active"), p))
+
     for obj, name, key, icon in (("remaining_week", "Remaining this week", "week", "mdi:timer-sand"),
                                  ("remaining_today", "Remaining today", "day", "mdi:timer-sand")):
         p = _base(kid, "sensor", obj, name)
@@ -585,7 +591,8 @@ def bonus_entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
         value_template="{{ value_json.bonus_min }}", json_attributes_topic=st,
         json_attributes_template="{{ {'bookings': value_json.bonus_bookings} | tojson }}")
     add("sensor", "request", "Request", state_topic=st, icon="mdi:hand-wave",
-        value_template="{{ value_json.request }}")
+        value_template="{{ value_json.request }}",
+        json_attributes_template="{{ {'pending': value_json.request_pending | default(false)} | tojson }}")
     add("sensor", "learn_today", "Computer time today", state_topic=st, unit_of_measurement="min",
         icon="mdi:school", value_template="{{ value_json.learn_today_min }}")
     add("select", "request_kind", "Request kind", state_topic=st, command_topic=set_topic(kid, "request_kind"),

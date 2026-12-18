@@ -2,6 +2,18 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.25.2 (add-on; tk-agent only the version)
+
+**App card: switches, play groups, active window.**
+
+- **Switches:** a tile for each on/off setting, tap to switch: day unlock, weekly limit, daily limit, play per week and per day, PC + phone, game lock, package management.
+- **Play groups:** one tile per group, above the week.
+- **PCs:** the active window below each PC; a tap opens its history. The kid's other PCs are listed as "not logged in".
+- **Request banner:** only while a request is open; an outcome such as "Day unlock withdrawn" no longer shows as a request.
+- The action tiles stay in one row on a phone.
+
+**New switch "Game lock active"** on the device "Screen time <kid-user> · Parents": off, the game lock lifts for this kid and stays off; on, it follows the time again.
+
 ## 0.25.1 (add-on; tk-agent only the version)
 
 **Fixes saving the tab General on the page Screen time settings** after an update from 0.24 or earlier (error "KeyError: 'advanced'" in the add-on log). Settings stored by an older version are now brought up to date before they are changed; every advanced feature stays on, as for any install from before 0.25.0.

@@ -591,6 +591,10 @@ class BudgetService:
                 self._store.set_request_state(r["id"], "expired")
                 self._queue_edit(r["id"], self._t("msg_expired"))
 
+    def _request_pending(self, kid: str) -> bool:
+        r = self._store.latest_request(kid)
+        return bool(r and r["state"] == "pending")
+
     def _request_text(self, kid: str) -> str:
         note = self._store.get_setting(kid, "request_note", "") or ""
         if note:
@@ -915,6 +919,11 @@ class BudgetService:
             return
         if self._advanced is not None and not discovery.kept(key, self._advanced):
             log.info("%s: %s belongs to an advanced feature that is off; ignored", kid, key)
+            return
+        if key == "game_lock_active":  # tk-budget's own: nothing for the PCs, so no new revision
+            if payload in ("ON", "OFF"):
+                self._store.set_setting(kid, key, payload)
+                self._publish(kid, force=False)
             return
         if key == "screenshot_host":
             if self._shots_on() and payload in self._hosts_of(kid):
@@ -1505,7 +1514,8 @@ class BudgetService:
                                                                          s.play_week_paused, s.play_day_on)
         play_week_min, play_day_min, play_today_s = s.play_week_min, s.play_day_min, s.play_today_s
         play_s = s.play_rem if play_limited else 0
-        game_lock = (limited and eff <= 0) or (play_limited and play_s <= 0)
+        game_lock_active = self._store.get_setting(kid, "game_lock_active") != "OFF"
+        game_lock = game_lock_active and ((limited and eff <= 0) or (play_limited and play_s <= 0))
         if self._game_lock.get(kid) != game_lock:
             self._game_lock[kid] = game_lock
             self._game_lock_listener(kid, game_lock)
@@ -1528,6 +1538,7 @@ class BudgetService:
             "day_locked": s.locked,
             "play_groups": self._play_on(kid),
             "game_lock": game_lock,
+            "game_lock_active": game_lock_active,
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             **self._window(where),
@@ -1566,6 +1577,7 @@ class BudgetService:
             "bonus_min": self._store.bonus_balance_s(kid) // 60,
             "bonus_bookings": self._store.bookings(kid, BOOKINGS_SHOWN),
             "request": self._request_text(kid),
+            "request_pending": self._request_pending(kid),
             "request_kind": discovery.REQUEST_KIND_LABELS[self._lang][self._request_kind(kid)],
             "request_minutes": self._int_setting(kid, "request_minutes", 30),
             "request_reason": self._store.get_setting(kid, "request_reason", "") or "",
