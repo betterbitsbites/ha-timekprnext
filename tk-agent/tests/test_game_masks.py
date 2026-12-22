@@ -23,14 +23,19 @@ ACTIVITIES = parse_activities(";".join(a for g in _mod.DEFAULT_PLAY_GROUPS for a
     ("/usr/lib/jvm/java-21-openjdk/bin/java", ["Minecraft"]),
     ("/home/kid/.local/share/Steam/ubuntu12_32/reaper", ["Steam"]),
     ("/home/kid/.var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32/reaper", ["Steam"]),
-    ("/home/kid/.local/share/Steam/steamrt64/reaper", ["Steam"]),     # the 64-bit client (2026)
+    # the 64-bit client (2026) starts games without reaper: the game's own path counts
+    ("/home/kid/.local/share/Steam/steamapps/common/Counter-Strike Global Offensive/game/bin/linuxsteamrt64/cs2",
+     ["Steam"]),
+    ("/mnt/games/SteamLibrary/steamapps/common/Hollow Knight/hollow_knight.x86_64", ["Steam"]),
+    ("/home/kid/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Celeste/Celeste", ["Steam"]),
+    ("/home/kid/.local/share/Steam/steamrt64/steamwebhelper", []),
     ("/home/kid/.local/share/Steam/steamrt64/steam", []),
     ("/home/kid/.local/share/Steam/ubuntu12_32/steam", []),           # the client: shop, chat, library
     ("/usr/lib/steam/steam", []),
     ("/usr/bin/wine64-preloader", ["Wine"]),
     ("/usr/bin/wine-preloader", ["Wine"]),
     ("/usr/lib/wine/x86_64-unix/wine", ["Wine"]),
-    ("/home/kid/.steam/root/steamapps/common/Proton 9.0/files/bin/wine64", ["Wine"]),
+    ("/home/kid/.steam/root/steamapps/common/Proton 9.0/files/bin/wine64", ["Steam", "Wine"]),
     ("/usr/bin/wineserver", []),                                      # lingers after the program
     ("/usr/bin/winetricks", []),
     ("/usr/bin/retroarch", ["Emulators"]),

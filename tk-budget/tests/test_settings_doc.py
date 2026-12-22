@@ -208,4 +208,4 @@ def test_dashboard_style_app_is_accepted():
 
 def test_migrate_upgrades_old_default_masks():
     doc = sd.migrate({"play_groups": [{"name": "Steam", "masks": ".*/ubuntu12_32/reaper; .*/x", "default": True}]})
-    assert doc["play_groups"][0]["masks"] == ".*/(ubuntu12_32|steamrt64)/reaper;.*/x"
+    assert doc["play_groups"][0]["masks"] == ".*/(ubuntu12_32/reaper|steamapps/common/.*);.*/x"

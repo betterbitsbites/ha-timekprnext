@@ -294,7 +294,7 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 | Group | Counts as play | Default |
 |---|---|---|
 | Minecraft | Minecraft (Java edition and its launchers). One mask is `.*java.*`: **every Java program counts**. | on |
-| Steam | Every Steam game, also Windows games through Proton, from start to end (Steam's `reaper`, in `ubuntu12_32` or, with the 64-bit client, `steamrt64`). Also Steam games started from another launcher's library (e.g. Epic's), since Steam runs them. The Steam client itself (shop, chat, library) does not count. | on |
+| Steam | Every Steam game, also Windows games through Proton, from start to end (the programs in Steam's library folders `steamapps/common`, and with the older 32-bit client Steam's `reaper`). Also Steam games started from another launcher's library (e.g. Epic's), since Steam runs them. The Steam client itself (shop, chat, library) does not count. | on |
 | Wine | Every Windows program through Wine, e.g. games from Lutris, Heroic or Bottles. **Also Windows programs that are no games.** | off |
 | Emulators | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | on |
 | Roblox | Roblox through Sober | on |

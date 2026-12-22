@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.26.1 (add-on; tk-agent only the version)
+
+**Steam games count again with the 64-bit Steam client.** The new client starts games without `reaper`, so 0.26.0's mask still missed them. The group Steam now also counts every program in Steam's library folder: `.*/(ubuntu12_32/reaper|steamapps/common/.*)`. That is every Steam game, native or through Proton, on any library drive and with Flatpak Steam; the Steam client itself (shop, chat, library) still does not count. The masks of 0.26.0 and before are replaced on start, and the settings page now shows the new mask. No action needed; the agents need no update.
+
 ## 0.26.0 (add-on and tk-agent)
 
 **Played without play time.** The agents report programs that look like a game (graphics card or at least 20 % of a CPU core, for at least 3 minutes) while play time does not run for the kid. The add-on shows them:

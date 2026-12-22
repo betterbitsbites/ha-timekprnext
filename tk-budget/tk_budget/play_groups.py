@@ -38,10 +38,11 @@ MINECRAFT_MASKS = (
 )
 EMULATORS_MASK = (".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt"
                   "|melonDS|(C|c)emu|rpcs3|xemu)")
-# Steam's game starter: ubuntu12_32 (32-bit client), steamrt64 (64-bit client since 2026)
-STEAM_MASK = ".*/(ubuntu12_32|steamrt64)/reaper"
+# Steam games: the 32-bit client starts them through ubuntu12_32/reaper; the 64-bit client (2026) has no
+# reaper, so the games themselves count, by Steam's library folder (also Proton; not the client)
+STEAM_MASK = ".*/(ubuntu12_32/reaper|steamapps/common/.*)"
 # default masks of earlier versions, replaced where they still stand in the options
-_UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK}
+_UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK, ".*/(ubuntu12_32|steamrt64)/reaper": STEAM_MASK}
 DEFAULT_PLAY_GROUPS = [
     PlayGroup("Minecraft", MINECRAFT_MASKS, True),
     PlayGroup("Steam", (STEAM_MASK,), True),
