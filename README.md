@@ -302,7 +302,7 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 
 **Change or extend the groups:** **Screen time settings** (sidebar) → tab **General** → **Play groups**. Each group has:
 - `name`: letters, digits, space, `_` and `-`. It is shown by the sensor "Playing".
-- `masks`: timekpr process masks, separated by `;`.
+- `masks`: timekpr process masks. Each mask shows as a chip; × removes it, the field below adds one.
 - `default`: the switch state for a kid that has none yet.
 
 After saving, new groups get their switch and removed groups lose theirs. The masks of a removed group are also removed from the PCs.
@@ -312,6 +312,19 @@ After saving, new groups get their switch and removed groups lose theirs. The ma
 **Not covered:** native Linux games outside Steam (add a group for them), and browser games: block those in the network with [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional).
 
 The agents need 0.22.11 or later ("Update agents"); older agents leave the activities alone.
+
+### Played without play time
+
+A game that no play group knows runs as normal PC time. The agents look for such games: while timekpr counts no PlayTime activity for the kid and the kid's desktop session is active and unlocked, a program of the kid counts as game-like once it has, for at least 3 minutes in a row, used the graphics card for rendering or at least 20 % of one CPU core. Browsers, the desktop, the Steam client, shells and compilers are left out.
+
+- **Binary sensor "Playing without play time"** on the device "Screen time <kid-user> · Parents": on while a PC reports such a program (it goes off at most 2 minutes after the last report). Its attribute `programs` names them with the PC, e.g. `hollow_knight.x86_64 (pc1)`. Use it in an automation for a notification.
+- **List "Played without play time"** on the page **Screen time settings** → tab **General**, below Play groups: name, program path, PC, kid, last run and minutes. Rows stay 14 days after the program last ran.
+  - **Add to:** tick the row, pick a group or "New group …" (with a name), then **Add selected**. The add-on adds the mask `.*/<program name>` to the group; the PCs get it on the next settings update, and the row leaves the list.
+  - **Switch on Play: <group> for <kid>:** shown when a group already matches the program but is off for the kid (e.g. Wine for a Windows game).
+  - **Shared runners** (`wine64-preloader`, `java`, Steam's `reaper`, `umu-run`, …) run many games under one path; a mask for them would count all of them. The row says so; switch on the matching group instead.
+  - **Ignore:** hides the program for this kid on every PC.
+- Only while the feature **Play time** is on. Agents before 0.26.0 report nothing, so the list stays empty there.
+- Not covered: browser games (no program of their own), and releasing a single game without its group (needs timekpr's enhanced activity monitor; later).
 
 ### Game lock: block games in the network when time is up (optional)
 

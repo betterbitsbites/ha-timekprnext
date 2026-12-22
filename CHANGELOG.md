@@ -2,6 +2,17 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.26.0 (add-on and tk-agent)
+
+**Played without play time.** The agents report programs that look like a game (graphics card or at least 20 % of a CPU core, for at least 3 minutes) while play time does not run for the kid. The add-on shows them:
+
+- binary sensor **Playing without play time** on the parents' device, attribute `programs`;
+- list **Played without play time** on the page Screen time settings → General: add a program to a play group (an existing one or a new one), switch on the group that already matches it, or ignore it. Rows stay 14 days.
+
+Only while the feature Play time is on. Update the agent on every PC (`setup-kid-pc.sh` again, or "Update agents"); older agents report nothing.
+
+**Masks as chips.** In the play group editor each mask is a chip; × removes it, a field adds one. The stored form (`;`-separated) is unchanged.
+
 ## 0.25.3 (add-on and tk-agent)
 
 **Screenshot failures say why (agent).** When the capture tool fails, the agent's log warning now ends with the first line of the tool's error output, e.g. `the capture tool wrote no picture: spectacle: symbol lookup error: …` (a Spectacle that does not fit the installed Qt after a partial system update; `pacman -Syu` fixes it).
