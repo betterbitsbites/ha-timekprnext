@@ -17,7 +17,7 @@ from tk_protocol.payloads import Settings
 from test_service import KID, MONDAY
 
 ROOT = Path(__file__).resolve().parents[1]
-STEAM = PlayGroup("Steam", (".*/ubuntu12_32/reaper",), True)
+STEAM = PlayGroup("Steam", (".*/(ubuntu12_32|steamrt64)/reaper",), True)
 WINE = PlayGroup("Wine", (".*/wine(64)?(-preloader)?",), False)
 
 
@@ -80,8 +80,8 @@ def test_switches_announced_and_defaults_sent(tmp_path):
     assert cfg["command_topic"] == discovery.set_topic(KID, "play_group_steam")
     assert cfg["value_template"] == "{{ 'ON' if value_json.play_groups['steam'] else 'OFF' }}"
     s = settings(bus)
-    assert s.play_activities == ".*/ubuntu12_32/reaper[Steam]"
-    assert s.play_known == ".*/ubuntu12_32/reaper;.*/wine(64)?(-preloader)?"
+    assert s.play_activities == ".*/(ubuntu12_32|steamrt64)/reaper[Steam]"
+    assert s.play_known == ".*/(ubuntu12_32|steamrt64)/reaper;.*/wine(64)?(-preloader)?"
     assert state(bus)["play_groups"] == {"steam": True, "wine": False}
 
 
@@ -103,7 +103,7 @@ def test_removed_group_stays_known_and_its_switch_goes(tmp_path):
     bus2 = InMemoryBus()
     BudgetService(bus2, store, FixedClock(MONDAY), play_groups=[STEAM]).start()
     s = Settings.from_json(bus2.retained[topics.settings(KID)])
-    assert s.play_activities == ".*/ubuntu12_32/reaper[Steam]"
+    assert s.play_activities == ".*/(ubuntu12_32|steamrt64)/reaper[Steam]"
     assert ".*/wine(64)?(-preloader)?" in s.play_known.split(";")      # its masks are removed on the PCs
     assert bus2.retained.get(f"homeassistant/switch/tk_{KID}/play_group_wine/config", "") == ""
     assert any(t == f"homeassistant/switch/tk_{KID}/play_group_wine/config" and p == ""
@@ -155,3 +155,9 @@ def test_mask_for_deleted_exe():
     assert mask_for("/opt/g/game (deleted)") == ".*/game"
     assert mask_for("/usr/bin/wine64-preloader (deleted)") is None
     assert group_matching("/usr/bin/wine64-preloader (deleted)", DEFAULT_PLAY_GROUPS).name == "Wine"
+
+
+def test_old_steam_mask_is_upgraded():
+    from tk_budget.play_groups import parse_play_groups
+    g = parse_play_groups([{"name": "Steam", "masks": ".*/ubuntu12_32/reaper; .*/x", "default": True}])
+    assert g[0].masks == (".*/(ubuntu12_32|steamrt64)/reaper", ".*/x")

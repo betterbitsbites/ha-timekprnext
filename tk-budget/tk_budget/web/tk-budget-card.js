@@ -161,6 +161,7 @@ ha-card { background: linear-gradient(160deg, rgba(30,30,38,.96), rgba(20,20,26,
 .chip.play { background: rgba(255,159,26,.18); color: var(--tk-accent); }
 .pcicon { width: 34px; height: 34px; border-radius: 10px; background: var(--tk-tile); display: flex; align-items: center; justify-content: center; flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--tk-muted); }
+.dot.play { background: var(--tk-accent); } b.play { color: var(--tk-accent); }
 .dot.active, .dot.ok { background: var(--tk-ok); } .dot.locked, .dot.warn { background: var(--tk-warn); } .dot.bad { background: var(--tk-bad); }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
 .week div { padding: 8px 0; border-radius: 12px; font-size: 12px; color: var(--tk-muted); }
@@ -283,13 +284,19 @@ class TkBudgetCard extends HTMLElement {
 		if (dayLocked) { cls = 'warn'; state = t.day_locked; } else if (limited && rest <= 0) { cls = 'bad'; state = t.time_up; }
 		const share = limited && used !== null && used + rest > 0 ? Math.min(100, 100 * used / (used + rest)) : 0;
 		const right = used === null ? '' : (todayLimit ? `${fmtMin(used, t)} / ${fmtMin(todayLimit, t)}` : `${fmtMin(used, t)} ${t.used}`);
-		const detail = this.a('status', 'status_detail');
+		const detail = this.a('status', 'status_detail'), bound = this.a('status', 'status_bound');
+		// "Play running (Steam) · 49 min" / "Play not running · 49 min", with a dot of its own (add-on 0.26.0)
+		const play = this.a('status', 'status_play');
+		const playOn = !['none', ...UNKNOWN].includes(this.v('playing'));
+		const statusRest = play === undefined ? (detail ? ' · ' + esc(detail) : '')
+			: `${bound ? ' · ' + esc(bound) : ''}<br><span class="dot ${playOn ? 'play' : ''}"></span>`
+			  + (playOn ? `<b class="play">${esc(play.replace(/^🎮 /, ''))}</b>` : esc(play));
 		const head = `
 		  <div class="head">
 		    <div class="top">${svg('monitor')}<span class="name">${esc(this._c.kid)}</span><span class="used">${esc(right)}</span>
 		      ${kid ? '' : `<button class="iconbtn" data-act="settings" title="${esc(t.settings)}">${svg('cog')}</button>`}</div>
 		    <div class="big">${limited ? esc(fmtMin(rest, t)) : esc(t.unlimited)}${limited ? `<small>${esc(t.left_today)}</small>` : ''}</div>
-		    <div class="status"><span class="dot ${cls}"></span><b class="${cls}">${esc(state)}</b>${detail ? ' · ' + esc(detail) : ''}</div>
+		    <div class="status"><span class="dot ${cls}"></span><b class="${cls}">${esc(state)}</b>${statusRest}</div>
 		    ${limited ? `<div class="bar"><i style="width:${share}%"></i></div>` : ''}
 		  </div>`;
 		if (!this.shadowRoot.getElementById('main')) {

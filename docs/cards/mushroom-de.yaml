@@ -24,8 +24,8 @@ cards:
         chip:
           type: template
           icon: mdi:gamepad-square
-          icon_color: blue
-          content: "{{ states('sensor.tk_kid_a_playing') }}"
+          icon_color: orange
+          content: "Playtime läuft: {{ states('sensor.tk_kid_a_playing') }}"
       - type: template
         icon: mdi:monitor
         content: "{{ states('sensor.tk_kid_a_total_today') }} min PC"

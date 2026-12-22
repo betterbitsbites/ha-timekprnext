@@ -35,6 +35,7 @@ T = {
         "unlimited": "unlimited", "left_today": "min left today", "bound_by": "limited by",
         "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
+        "play_running": "Play running", "play_idle": "Play not running",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
         "min_left": "min left", "kids": "Kids", "update_agents": "Update agents", "agent_update": "Agent update",
         "update_agents_ask": "Update tk-agent on every PC that is on to this add-on's version?", "agent": "Agent", "old_agent": "before 0.7.3",
@@ -73,6 +74,7 @@ T = {
         "unlimited": "unbegrenzt", "left_today": "min heute noch", "bound_by": "begrenzt durch",
         "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
+        "play_running": "Playtime läuft", "play_idle": "Playtime läuft nicht",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
         "min_left": "min übrig", "kids": "Kinder", "update_agents": "Agents aktualisieren", "agent_update": "Agent-Update",
         "update_agents_ask": "tk-agent auf allen eingeschalteten PCs auf die Version dieses Add-ons aktualisieren?",
@@ -276,6 +278,13 @@ def _press(entity: str, confirm: str | None = None) -> dict:
     return a
 
 
+def _playing_badge(e: "_Ids", t: dict) -> dict:
+    """"Play running: Steam" in the heading, only while a play group counts."""
+    return {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square", "color": "orange",
+            "name": t["play_running"], "show_name": True, "show_state": True,
+            "visibility": [_state(e("playing"), "none", "state_not")]}
+
+
 def _state(entity: str, state: str, key: str = "state") -> dict:
     return {"condition": "state", "entity": entity, key: state}
 
@@ -334,7 +343,10 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
           "{% endif %}\n"
           "\n"
           + (f"{{% set play = states('{e('remaining_play')}') %}}\n"
-             f"🎮 {t['play']}: **{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}**\n"
+             + (f"{{% set pg = states('{e('playing')}') %}}\n"
+                f"{{% if pg not in {UNKNOWN} and pg != 'none' %}}🎮 **{t['play_running']}** ({{{{ pg }}}})"
+                f"{{% else %}}⏸️ {t['play_idle']}{{% endif %}} · " if e.has("playing") else f"🎮 {t['play']}: ")
+             + f"**{{{{ '{t['unlimited']}' if play in {UNKNOWN} else play ~ ' min' }}}}**\n"
              "\n" if has_play else "")
           + f"{{% set w = state_attr('{e('presence')}', 'where') or [] %}}\n"
           f"{{% set de = {_where_states(t)} %}}\n"
@@ -380,8 +392,7 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
     badges: list = [{"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
                      "visibility": [_state(e("applying"), "on")]}]
     if e.has("playing"):
-        badges.append({"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square", "show_state": True,
-                       "visibility": [_state(e("playing"), "none", "state_not")]})
+        badges.append(_playing_badge(e, t))
     bonus = [] if not e.has("bonus") else [
         {"type": "entities", "title": t["bonus"], "show_header_toggle": False, "entities": [
             {"entity": e("bonus"), "name": t["bonus"]},
@@ -434,8 +445,8 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
          "chip": {"type": "template", "icon": "mdi:timer-sand", "icon_color": "amber", "content": t["applying"]}}]
     if has_play:
         chips.append({"type": "conditional", "conditions": [{"entity": e("playing"), "state_not": "none"}],
-                      "chip": {"type": "template", "icon": "mdi:gamepad-square", "icon_color": "blue",
-                               "content": f"{{{{ states('{e('playing')}') }}}}"}})
+                      "chip": {"type": "template", "icon": "mdi:gamepad-square", "icon_color": "orange",
+                               "content": f"{t['play_running']}: {{{{ states('{e('playing')}') }}}}"}})
     chips.append({"type": "template", "icon": "mdi:monitor",
                   "content": f"{{{{ states('{e('total_today')}') }}}} {t['min_pc']}"})
     if e.has("phone_today"):
@@ -595,8 +606,7 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
     badges0 = {"type": "entity", "entity": e("applying"), "icon": "mdi:timer-sand", "color": "amber",
                "visibility": [_state(e("applying"), "on")]}
     badges = [badges0,
-              {"type": "entity", "entity": e("playing"), "icon": "mdi:gamepad-square",
-               "visibility": [_state(e("playing"), "none", "state_not")]}] if e.has("playing") else [badges0]
+              _playing_badge(e, t)] if e.has("playing") else [badges0]
     ask = [] if not e.has("request_kind") else [
         {"type": "tile", "entity": e("request"), "name": t["request"], "icon": "mdi:hand-wave",
          "visibility": [_state(e("request"), _no_request(t), "state_not")]},
@@ -620,10 +630,10 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
          "visibility": [_state(presence, "not logged in", "state_not")]},
         # status line from tk-budget's ready-made texts (no templates): "96 min left today · limited by …"
         {"type": "tile", "entity": e("status"), "name": t["today"], "icon": "mdi:timer-sand",
-         "state_content": ["state", "status_bound"],
+         "state_content": ["state", "status_bound", "status_play"],
          "visibility": [_state(e("limited_by"), t["unlimited"], "state_not")]},
         {"type": "tile", "entity": e("status"), "name": t["today"], "icon": "mdi:timer-sand",
-         "state_content": "state", "visibility": [_state(e("limited_by"), t["unlimited"])]},
+         "state_content": ["state", "status_play"], "visibility": [_state(e("limited_by"), t["unlimited"])]},
         *([{"type": "grid", "columns": 2, "square": False, "cards": grid}] if grid else []),
         _tiles(e, t),
         *ask]}

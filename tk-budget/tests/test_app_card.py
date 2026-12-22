@@ -115,3 +115,8 @@ def test_game_lock_switch_and_window_reach_the_parents_card():
     ents = cards.card(KID, IDS.get, "app", "en")["entities"]
     assert "game_lock_active" in ents and "active_window" in ents and "packages" in ents
     assert "active_window" not in cards.card(KID, IDS.get, "app_kid", "en")["entities"]
+
+
+def test_app_card_shows_whether_play_runs():
+    js = frontend.CARD.read_text()
+    assert "status_play" in js and ".dot.play" in js

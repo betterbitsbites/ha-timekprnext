@@ -1238,7 +1238,7 @@ def test_state_has_ready_made_status_texts(tmp_path):
     assert s["presence_text"] == "pc1: aktiv (Wayland)"
     assert s["status"] == "540 min heute noch"
     assert s["status_bound"] == "begrenzt durch Woche"
-    assert s["status_detail"] == "begrenzt durch Woche · Playtime unbegrenzt"
+    assert s["status_detail"] == "begrenzt durch Woche · Playtime läuft nicht · unbegrenzt"
 
 
 def test_status_text_entities_discovered():

@@ -32,23 +32,35 @@ def test_presence_text():
 def test_status_limited():
     s = status.status(lims(week=9000, combined=5760), play_limited=False, play_s=0, lang="de")
     assert s == {"status": "96 min heute noch", "status_bound": "begrenzt durch PC + Handy",
-                 "status_detail": "begrenzt durch PC + Handy · Playtime unbegrenzt"}
+                 "status_detail": "begrenzt durch PC + Handy · Playtime läuft nicht · unbegrenzt",
+                 "status_play": "Playtime läuft nicht · unbegrenzt"}
 
 
 def test_status_play_limited_and_rounding():
     s = status.status(lims(day=89), play_limited=True, play_s=2730, lang="en")
     assert s == {"status": "1 min left today", "status_bound": "limited by Daily limit",
-                 "status_detail": "limited by Daily limit · Play 46 min"}
+                 "status_detail": "limited by Daily limit · Play not running · 46 min",
+                 "status_play": "Play not running · 46 min"}
 
 
 def test_status_unlimited():
     s = status.status(lims(), play_limited=True, play_s=600, lang="de")
-    assert s == {"status": "unbegrenzt", "status_bound": "", "status_detail": "Playtime 10 min"}
+    assert s == {"status": "unbegrenzt", "status_bound": "", "status_detail": "Playtime läuft nicht · 10 min",
+                 "status_play": "Playtime läuft nicht · 10 min"}
 
 
 def test_locked_texts():
     assert status.limited_by(lims(week=3000), "de", locked=True) == "Tagesfreigabe"
     s = status.status(lims(week=3000), play_limited=True, play_s=0, lang="de", locked=True)
     assert s == {"status": "wartet auf Tagesfreigabe", "status_bound": "begrenzt durch Tagesfreigabe",
-                 "status_detail": "begrenzt durch Tagesfreigabe · Playtime 0 min"}
+                 "status_detail": "begrenzt durch Tagesfreigabe · Playtime läuft nicht · 0 min",
+                 "status_play": "Playtime läuft nicht · 0 min"}
     assert status.status(lims(), True, 0, "en", locked=True)["status"] == "waiting for day unlock"
+
+
+def test_status_play_running():
+    s = status.status(lims(day=3000), play_limited=True, play_s=2940, lang="de", playing="Steam")
+    assert s["status_play"] == "🎮 Playtime läuft (Steam) · 49 min"
+    assert s["status_detail"] == "begrenzt durch Tageslimit · 🎮 Playtime läuft (Steam) · 49 min"
+    assert status.status(lims(), False, 0, "en", playing="Minecraft")["status_play"] == "🎮 Play running (Minecraft) · unlimited"
+    assert status.status(lims(), False, 0, "en", playing="none")["status_play"] == "Play not running · unlimited"

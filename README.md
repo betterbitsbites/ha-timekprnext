@@ -239,7 +239,7 @@ To rewrite the dashboard at once, press the button **Update dashboard** (`button
 
 **Copy by hand.** [`docs/cards/`](docs/cards/) holds the same cards for the placeholder kid `kid-a`, one whole card element per file: `builtin-en.yaml`, `builtin-de.yaml`, `mushroom-en.yaml`, `mushroom-de.yaml`, the kid's own card `kid-en.yaml`, `kid-de.yaml`, and the card for the experimental features with every switch on, `experimental-builtin-en.yaml` etc. Replace `kid_a` / `kid-a` with your kid. They include the Family Link parts (phone chip, PC + phone limit); drop those for kids without a mapping. The files are generated from the add-on's code (`scripts/gen-cards.py`) and a test keeps them current.
 
-What the cards show: minutes left today and which limit binds, play time left, where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on, each named with what its number counts ("Week · min left", icon per limit; weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions; the built-in card groups them the same way). The kid's card says the PC time left once, in its status line, and has no unlabelled "used today" numbers in its header.
+What the cards show: minutes left today and which limit binds, play time left and whether it runs now ("Play running (Steam)" / "Play not running"; orange while it runs), where the kid is logged in with the running PlayTime activity, an hourglass while settings are being applied, bars only for limits that are on, each named with what its number counts ("Week · min left", icon per limit; weekly ones also hidden while off for this week), ±15 min for total and play time, and the settings (weekly limits as one control: on / off this week / off; Mushroom: tap cycles, hold opens the list; yellow while on; settings grouped as PC time, Playtime, Day unlock and Sessions; the built-in card groups them the same way). The kid's card says the PC time left once, in its status line, and has no unlabelled "used today" numbers in its header.
 
 #### Card style App
 
@@ -294,7 +294,7 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 | Group | Counts as play | Default |
 |---|---|---|
 | Minecraft | Minecraft (Java edition and its launchers). One mask is `.*java.*`: **every Java program counts**. | on |
-| Steam | Every Steam game, also Windows games through Proton, from start to end (Steam's `reaper`). The Steam client itself (shop, chat, library) does not count. | on |
+| Steam | Every Steam game, also Windows games through Proton, from start to end (Steam's `reaper`, in `ubuntu12_32` or, with the 64-bit client, `steamrt64`). Also Steam games started from another launcher's library (e.g. Epic's), since Steam runs them. The Steam client itself (shop, chat, library) does not count. | on |
 | Wine | Every Windows program through Wine, e.g. games from Lutris, Heroic or Bottles. **Also Windows programs that are no games.** | off |
 | Emulators | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | on |
 | Roblox | Roblox through Sober | on |

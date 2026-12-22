@@ -15,6 +15,10 @@ cards:
       - type: entity
         entity: sensor.tk_kid_a_playing
         icon: mdi:gamepad-square
+        color: orange
+        name: "Playtime läuft"
+        show_name: true
+        show_state: true
         visibility:
           - condition: state
             entity: sensor.tk_kid_a_playing
@@ -41,6 +45,7 @@ cards:
     state_content:
       - state
       - status_bound
+      - status_play
     visibility:
       - condition: state
         entity: sensor.tk_kid_a_limited_by
@@ -49,7 +54,9 @@ cards:
     entity: sensor.tk_kid_a_status
     name: Heute
     icon: mdi:timer-sand
-    state_content: state
+    state_content:
+      - state
+      - status_play
     visibility:
       - condition: state
         entity: sensor.tk_kid_a_limited_by

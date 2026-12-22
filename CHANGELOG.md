@@ -11,6 +11,10 @@ Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent ru
 
 Only while the feature Play time is on. Update the agent on every PC (`setup-kid-pc.sh` again, or "Update agents"); older agents report nothing.
 
+**Play time running, at a glance.** Every card says whether play time runs now: the status line ends with "🎮 Play running (Steam) · 49 min" or "Play not running · 49 min" (new state key and status attribute `status_play`; `status_detail` includes it). The app card shows it as a line of its own with an orange dot while play runs; the built-in and the kid's card name it in the heading badge ("Play running: Steam"), Mushroom in its chip. It follows the sensor "Playing", so it lags up to 45 seconds.
+
+**Steam's 64-bit client.** Since 2026 Steam starts games through `steamrt64/reaper`; the group Steam only knew `ubuntu12_32/reaper`, so no Steam game counted on PCs with the new client. The default mask is now `.*/(ubuntu12_32|steamrt64)/reaper`, and the old mask is replaced on start where it still stands in the options. No action needed.
+
 **Masks as chips.** In the play group editor each mask is a chip; × removes it, a field adds one. The stored form (`;`-separated) is unchanged.
 
 ## 0.25.3 (add-on and tk-agent)

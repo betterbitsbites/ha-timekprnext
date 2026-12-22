@@ -260,8 +260,8 @@ def test_kid_card_status_line(lang):
     assert [x["visibility"] for x in tiles] == [
         [{"condition": "state", "entity": ids["limited_by"], "state_not": t["unlimited"]}],
         [{"condition": "state", "entity": ids["limited_by"], "state": t["unlimited"]}]]
-    assert tiles[0]["state_content"] == ["state", "status_bound"]
-    assert tiles[1]["state_content"] == "state"
+    assert tiles[0]["state_content"] == ["state", "status_bound", "status_play"]
+    assert tiles[1]["state_content"] == ["state", "status_play"]
 
 
 @pytest.mark.parametrize("style", cards.PARENT_STYLES)
@@ -531,3 +531,30 @@ def test_bars_show_the_adjustment_after_the_minutes_left():
         c = cards.card("kid-a", cards.default_ids("kid-a").get, style, "en")
         tiles = [x for x in json.dumps(c).split('"state_content": ')[1:] if x.startswith('"remaining')]
         assert tiles and all(x.startswith('"remaining_text"') for x in tiles), style
+
+
+@pytest.mark.parametrize("style", ["builtin", "kid"])
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_playing_badge_says_play_running(style, lang):
+    ids, c = build(style, lang, False)
+    t = cards.T[lang]
+    badge = next(b for x in c["cards"] if x.get("type") == "heading" for b in x.get("badges", [])
+                 if b.get("entity") == ids["playing"])
+    assert badge["name"] == t["play_running"] and badge["show_name"] and badge["show_state"]
+    assert badge["color"] == "orange"
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_builtin_says_whether_play_runs(lang):
+    ids, c = build("builtin", lang, False)
+    md = next(x["content"] for x in c["cards"] if x.get("type") == "markdown")
+    t = cards.T[lang]
+    assert t["play_running"] in md and t["play_idle"] in md and ids["playing"] in md
+
+
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_mushroom_play_chip_says_play_running(lang):
+    ids, c = build("mushroom", lang, False)
+    chip = next(x["chip"] for x in strings_cards(c) if isinstance(x, dict) and x.get("type") == "conditional"
+                and x.get("conditions", [{}])[0].get("entity") == ids["playing"])
+    assert chip["content"].startswith(cards.T[lang]["play_running"]) and chip["icon_color"] == "orange"

@@ -38,9 +38,13 @@ MINECRAFT_MASKS = (
 )
 EMULATORS_MASK = (".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt"
                   "|melonDS|(C|c)emu|rpcs3|xemu)")
+# Steam's game starter: ubuntu12_32 (32-bit client), steamrt64 (64-bit client since 2026)
+STEAM_MASK = ".*/(ubuntu12_32|steamrt64)/reaper"
+# default masks of earlier versions, replaced where they still stand in the options
+_UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK}
 DEFAULT_PLAY_GROUPS = [
     PlayGroup("Minecraft", MINECRAFT_MASKS, True),
-    PlayGroup("Steam", (".*/ubuntu12_32/reaper",), True),
+    PlayGroup("Steam", (STEAM_MASK,), True),
     PlayGroup("Wine", (".*/wine(64)?(-preloader)?",), False),
     PlayGroup("Emulators", (EMULATORS_MASK,), True),
     PlayGroup("Roblox", (".*/sober",), True),
@@ -81,6 +85,7 @@ def parse_play_groups(raw: object) -> list[PlayGroup]:
         for mask in (m.strip() for m in str(item.get("masks") or "").split(";")):
             if not mask:
                 continue
+            mask = _UPGRADED_MASKS.get(mask, mask)
             if _valid_mask(mask):
                 masks.append(mask)
             else:

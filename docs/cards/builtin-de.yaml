@@ -15,6 +15,9 @@ cards:
       - type: entity
         entity: sensor.tk_kid_a_playing
         icon: mdi:gamepad-square
+        color: orange
+        name: "Playtime läuft"
+        show_name: true
         show_state: true
         visibility:
           - condition: state
@@ -36,7 +39,8 @@ cards:
       {% endif %}
 
       {% set play = states('sensor.tk_kid_a_remaining_play') %}
-      🎮 Playtime: **{{ 'unbegrenzt' if play in ['unknown', 'unavailable'] else play ~ ' min' }}**
+      {% set pg = states('sensor.tk_kid_a_playing') %}
+      {% if pg not in ['unknown', 'unavailable'] and pg != 'none' %}🎮 **Playtime läuft** ({{ pg }}){% else %}⏸️ Playtime läuft nicht{% endif %} · **{{ 'unbegrenzt' if play in ['unknown', 'unavailable'] else play ~ ' min' }}**
 
       {% set w = state_attr('sensor.tk_kid_a_presence', 'where') or [] %}
       {% set de = {'active': 'aktiv', 'locked': 'gesperrt', 'away': 'weggeschaltet', 'none': 'angemeldet'} %}

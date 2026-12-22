@@ -50,14 +50,18 @@ def presence_text(where: list[dict], lang: str) -> str:
 
 
 def status(limits: list[Limit], play_limited: bool, play_s: int, lang: str,
-           locked: bool = False) -> dict[str, str]:
+           locked: bool = False, playing: str = "none") -> dict[str, str]:
     """The parents' status line as state keys: `status` (time left), `status_bound` ("limited by …",
-    "" without a limit) and `status_detail` (bound plus play)."""
+    "" without a limit), `status_play` (whether play time runs now, and what is left of it) and
+    `status_detail` (bound plus play). `playing` is the sensor "Playing": group names or "none"."""
     t = _t(lang)
+    running = not locked and playing not in ("", "none")
+    run = f"🎮 {t['play_running']} ({playing})" if running else t["play_idle"]
     if locked:
         bound = f"{t['bound_by']} {t['day_unlock']}"
-        return {"status": t["waiting_unlock"], "status_bound": bound,
-                "status_detail": f"{bound} · {t['play']} 0 min"}
+        play = f"{run} · 0 min"
+        return {"status": t["waiting_unlock"], "status_bound": bound, "status_play": play,
+                "status_detail": f"{bound} · {play}"}
     active = [lim for lim in limits if lim.active]
     if active:
         rest = min(lim.remaining_s for lim in active)
@@ -65,6 +69,6 @@ def status(limits: list[Limit], play_limited: bool, play_s: int, lang: str,
         bound = f"{t['bound_by']} {limited_by(limits, lang)}"
     else:
         head, bound = t["unlimited"], ""
-    play = f"{t['play']} {_min(play_s)} min" if play_limited else f"{t['play']} {t['unlimited']}"
-    return {"status": head, "status_bound": bound,
+    play = f"{run} · {_min(play_s)} min" if play_limited else f"{run} · {t['unlimited']}"
+    return {"status": head, "status_bound": bound, "status_play": play,
             "status_detail": f"{bound} · {play}" if bound else play}

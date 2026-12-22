@@ -23,6 +23,8 @@ ACTIVITIES = parse_activities(";".join(a for g in _mod.DEFAULT_PLAY_GROUPS for a
     ("/usr/lib/jvm/java-21-openjdk/bin/java", ["Minecraft"]),
     ("/home/kid/.local/share/Steam/ubuntu12_32/reaper", ["Steam"]),
     ("/home/kid/.var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32/reaper", ["Steam"]),
+    ("/home/kid/.local/share/Steam/steamrt64/reaper", ["Steam"]),     # the 64-bit client (2026)
+    ("/home/kid/.local/share/Steam/steamrt64/steam", []),
     ("/home/kid/.local/share/Steam/ubuntu12_32/steam", []),           # the client: shop, chat, library
     ("/usr/lib/steam/steam", []),
     ("/usr/bin/wine64-preloader", ["Wine"]),

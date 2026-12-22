@@ -501,6 +501,7 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     p.update(state_topic=st, icon="mdi:timer-sand", value_template="{{ value_json.status[:255] }}",
              json_attributes_topic=st,
              json_attributes_template=("{{ {'status_bound': value_json.status_bound,"
+                                       " 'status_play': value_json.status_play,"
                                        " 'status_detail': value_json.status_detail} | tojson }}"))
     out.append((_topic("sensor", kid, "status"), p))
 
