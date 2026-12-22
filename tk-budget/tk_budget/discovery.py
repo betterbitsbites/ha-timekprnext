@@ -63,7 +63,7 @@ _FEATURE_OBJECTS = {
     "play_time": {"play_week_paused", "play_week_mode", "playing", "play_limit_active", "weekly_play_budget",
                   "daily_play_active", "daily_play_limit", "play_today", "remaining_play", "play_week_left_pct",
                   "play_today_left_pct", "play_plus_15", "play_minus_15",
-                  "weekly_play_min", "daily_play_min"},  # setting keys of the same feature
+                  "weekly_play_min", "daily_play_min", "playing_unmatched"},  # setting keys of the same feature
     "day_unlock": {"day_unlock", "day_unlock_free_min", "unlock_day", "relock_day", "day_locked",
                    "request", "request_kind", "request_send", "request_withdraw", "request_approve", "request_deny"},
     "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",
@@ -438,6 +438,14 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
     p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:controller-off",
              value_template="{{ 'ON' if value_json.game_lock else 'OFF' }}")
     out.append((_topic("binary_sensor", kid, "game_lock"), p))
+
+    # a game-like program runs while play time does not (spec 2026-12-22-unmatched-games-design.md)
+    p = _base(kid, "binary_sensor", "playing_unmatched", "Playing without play time", _parents_device(kid))
+    p.update(state_topic=st, payload_on="ON", payload_off="OFF", icon="mdi:controller-alert",
+             value_template="{{ 'ON' if value_json.playing_unmatched else 'OFF' }}",
+             json_attributes_topic=st,
+             json_attributes_template="{{ {'programs': value_json.unmatched_programs} | tojson }}")
+    out.append((_topic("binary_sensor", kid, "playing_unmatched"), p))
 
     # off: the kid's game lock entries stay, but nothing is blocked for this kid (a day without the lock)
     p = _base(kid, "switch", "game_lock_active", "Game lock active", _parents_device(kid))

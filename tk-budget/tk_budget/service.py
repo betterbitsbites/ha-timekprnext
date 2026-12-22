@@ -19,7 +19,7 @@ from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
 from tk_protocol.payloads import (Action, Applied, Cmd, Remaining, Screenshot, ScreenshotResult, Sessions,
-                                  Settings, Usage)
+                                  Settings, Unmatched, Usage, decode_programs)
 
 from . import bonus, discovery, status
 from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
@@ -81,6 +81,7 @@ def _start_timer(seconds: float, fn) -> None:
     timer.start()
 
 
+UNMATCHED_FRESH_S = 120  # "Playing without play time" stays on this long after the last report
 PLAY_SLUGS_KEY = "play_group_slugs"  # the play group switches announced for the kid
 PLAY_KNOWN_KEY = "play_masks_known"  # every mask HA ever sent for the kid
 
@@ -179,6 +180,8 @@ class BudgetService:
         self._acked: dict[tuple[str, str], int] = {}  # (host, kid) -> last rev the agent applied
         self._rev_at: dict[str, float] = {}  # kid -> clock time of the last rev bump (in memory)
         self._late_logged: dict[str, int] = {}  # kid -> rev whose late hosts were logged
+        # (host, kid) -> (time, names) of the last non-empty "played without play time" report
+        self._unmatched_live: dict[tuple[str, str], tuple[datetime, list[str]]] = {}
         self._lock = threading.RLock()
 
     @_locked
@@ -198,6 +201,7 @@ class BudgetService:
         self._bus.subscribe(f"{topics.PREFIX}/+/+/applied", self._on_applied)
         self._bus.subscribe(topics.cmd("+"), self._on_cmd, retained=False)  # a button press, never a replay
         self._bus.subscribe(f"{topics.PREFIX}/+/+/screenshot", self._on_shot_result, retained=False)
+        self._bus.subscribe(f"{topics.PREFIX}/+/+/unmatched", self._on_unmatched, retained=False)
         self._bus.subscribe(discovery.set_topic("+", "+"), self._on_set)
         self._bus.on_connect(self._on_reconnect)
         for r in self._store.pending_requests():
@@ -336,6 +340,7 @@ class BudgetService:
         """Call periodically: picks up week and day changes without new messages."""
         now = self._clock.now()
         self._expire(now)
+        self._store.expire_unmatched(now)
         self._close_undo(now.date())
         for kid in self._kids:
             self._expire_packages(kid, now)
@@ -823,6 +828,36 @@ class BudgetService:
         self._presence_changed()
 
     @_locked
+    def _on_unmatched(self, topic: str, payload: str) -> None:
+        """Game-like programs of a kid that run while no PlayTime activity runs (only with Play time on)."""
+        parsed = topics.parse_unmatched_topic(topic)
+        if parsed is None or parsed[1] not in self._kids or not self._on("play_time"):
+            return
+        host, kid = parsed
+        try:
+            items = decode_programs(Unmatched.from_json(payload).programs)
+        except ValueError as e:
+            log.warning("ignoring malformed unmatched report on %s: %s", topic, e)
+            return
+        now = self._clock.now()
+        if items:
+            self._store.record_unmatched(kid, host, items, now)
+            self._unmatched_live[(host, kid)] = (now, [n for _, n in items])
+        else:
+            self._unmatched_live.pop((host, kid), None)
+        self._publish(kid, force=False)
+
+    def _unmatched_now(self, kid: str) -> list[str]:
+        """`name (host)` of the programs reported for the kid in the last UNMATCHED_FRESH_S seconds."""
+        now = self._clock.now()
+        return [f"{n} ({h})" for (h, k), (t, names) in sorted(self._unmatched_live.items())
+                if k == kid and (now - t).total_seconds() <= UNMATCHED_FRESH_S for n in names]
+
+    @_locked
+    def switch_play_group(self, kid: str, slug: str) -> None:
+        """Switch "Play: <group>" on for the kid, as HA's switch would (settings page)."""
+        self._on_set(discovery.set_topic(kid, discovery.PLAY_GROUP_PREFIX + slug), "ON")
+
     def _on_sessions(self, topic: str, payload: str) -> None:
         parsed = topics.parse_sessions_topic(topic)
         if parsed is None:
@@ -1514,6 +1549,7 @@ class BudgetService:
                                                                          s.play_week_paused, s.play_day_on)
         play_week_min, play_day_min, play_today_s = s.play_week_min, s.play_day_min, s.play_today_s
         play_s = s.play_rem if play_limited else 0
+        unmatched_now = self._unmatched_now(kid) if self._on("play_time") else []
         game_lock_active = self._store.get_setting(kid, "game_lock_active") != "OFF"
         game_lock = game_lock_active and ((limited and eff <= 0) or (play_limited and play_s <= 0))
         if self._game_lock.get(kid) != game_lock:
@@ -1539,6 +1575,8 @@ class BudgetService:
             "play_groups": self._play_on(kid),
             "game_lock": game_lock,
             "game_lock_active": game_lock_active,
+            "playing_unmatched": bool(unmatched_now),
+            "unmatched_programs": ", ".join(unmatched_now),
             "playing": self._playing(where),
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             **self._window(where),
