@@ -109,7 +109,7 @@ Without an ACL every MQTT user may read and write every topic (the add-on's defa
    | General | Remote links | How your devices reach the remote-desktop links, default `http://homeassistant.local:8199`, see [Presence and remote links](#presence-and-remote-links). |
    | General | Experimental | Switches for features that reach into the kid's PC, all off by default, see [Experimental features](#experimental-features). |
    | per kid | PCs | The PCs that reported the kid (read only). |
-   | per kid | Family Link | Phone time, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
+   | per kid | Phone time sensor | Phone time, see [Phone time from Google Family Link](#phone-time-from-google-family-link-optional). |
    | per kid | Game lock | What happens in the network when time is up, see [Game lock](#game-lock-block-games-in-the-network-when-time-is-up-optional). |
    | per kid | Remove kid | Deletes the kid's data, settings and entities, e.g. for a test user that will not come back. A PC that still has the user brings the kid back. |
 
@@ -357,7 +357,7 @@ Pi-hole blocks by device, but a kid may log in at any PC. So Pi-hole entries fol
 ### Phone time from Google Family Link (optional)
 
 1. Install the HACS integration "Google Family Link" (github.com/noiwid/HAFamilyLink) and its authentication add-on, and make sure it provides a daily screen-time sensor for the child.
-2. Map the kid to that sensor: **Screen time settings** (sidebar) → the kid's tab → **Family Link**: the kid's Family Link sensor with today's screen time (the field suggests HA's sensors; search `daily_screen_time`). Save.
+2. Map the kid to that sensor: **Screen time settings** (sidebar) → the kid's tab → **Phone time sensor**: the kid's Family Link sensor with today's screen time (the field suggests HA's sensors; search `daily_screen_time`). Save.
 
 3. Such kids get the entities "Phone time today", "Daily combined limit", "Combined limit active", "Remaining combined" and "Combined left". Phone minutes count only against the combined daily limit, not against the weekly or the PC-only daily limit. A midnight guard at 00:15 keeps yesterday's phone value from being counted for the new day.
 

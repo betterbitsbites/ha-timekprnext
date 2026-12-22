@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.25.3 (add-on; tk-agent only the version)
+
+**"Family Link" is now "Phone time sensor"** on the page Screen time settings (kid's tab; German "Handyzeit-Sensor"). The field takes any sensor with today's phone screen time in minutes, not only Google Family Link's. Nothing else changes; the stored mapping stays.
+
 ## 0.25.2 (add-on; tk-agent only the version)
 
 **App card: switches, play groups, active window.**
