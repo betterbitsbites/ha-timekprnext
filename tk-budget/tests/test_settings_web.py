@@ -204,3 +204,12 @@ def test_no_rows_while_play_time_off(web):
     doc["advanced"] = {**doc.get("advanced", {}), "play_time": False}
     store.set_config(doc)
     assert call(base, "GET", "api/unmatched")[1]["rows"] == []
+
+
+def test_page_has_the_unmatched_list_and_mask_chips(web):
+    base, *_ = web
+    status, page = call(base, "GET", "")
+    assert status == 200
+    for needle in ("api/unmatched", "api/unmatched/add", "api/unmatched/ignore", "api/unmatched/play",
+                   '"Played without play time"', '"Gespielt ohne Spielzeit"', 'class: "chip"', "maskChips("):
+        assert needle in page, needle

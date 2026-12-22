@@ -33,6 +33,12 @@
     border: 1px solid var(--line); border-radius: 6px; }
   textarea { min-height: 54px; font-family: ui-monospace, monospace; font-size: 13px; }
   .row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px;
+          padding: 2px 4px 2px 10px; font-family: monospace; font-size: 12px; }
+  .chip button { border: 0; background: none; cursor: pointer; font-size: 14px; color: var(--muted); }
+  .um small { display: block; color: var(--muted); font-family: monospace; font-size: 11px; word-break: break-all; }
+  .um .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
   .row .head { display: flex; gap: 8px; align-items: center; }
   .row .head b { flex: 1; font-weight: 500; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
@@ -71,7 +77,12 @@ const T = {
     pihole: "Pi-hole", pihole_hint: "For game lock entries with Pi-hole (Pi-hole v6). App password from Pi-hole's Settings → Web interface / API.",
     purl: "Address, e.g. http://pi.hole", ppw: "App password", ppw_set: "set; leave empty to keep it", ptls: "Check the TLS certificate",
     groups: "Play groups", groups_hint: "Kinds of games that count as PlayTime; each kid gets a switch \"Play: <name>\". Masks: timekpr process masks, separated by ;.",
-    gname: "Name", gmasks: "Masks", gdefault: "On for new kids",
+    gname: "Name", gmasks: "Masks", gdefault: "On for new kids", madd: "Add mask", mremove: "Remove mask",
+    um: "Played without play time", um_hint: "Programs that looked like a game for at least 3 minutes while play time did not run. Add one to a play group, or ignore it. Kept 14 days after it last ran.",
+    um_none: "Nothing found.", um_load: "Could not load the list", um_pick: "Add to", um_new: "New group …", um_newname: "Name of the new group",
+    um_addsel: "Add selected", um_ignore: "Ignore", um_counted: g => `Counted by the group ${g} once it is on for the kid.`,
+    um_on: (g, k) => `Switch on Play: ${g} for ${k}`, um_runner: "Runs many games under one path: switch on the matching group.",
+    um_meta: (h, k, when, m) => `${h} · ${k} · last ${when} · ${m} min`,
     links: "Remote links", links_hint: "How dashboards reach this add-on's redirect links (HA host and port 8199). Empty: path only.",
     lbase: "Base URL",
     experimental: "Experimental", experimental_hint: "Features that reach into the kid's PC. Off = not visible anywhere.",
@@ -114,7 +125,12 @@ const T = {
     pihole: "Pi-hole", pihole_hint: "Für Spielsperren-Einträge mit Pi-hole (Pi-hole v6). App-Passwort aus Pi-hole: Settings → Web interface / API.",
     purl: "Adresse, z. B. http://pi.hole", ppw: "App-Passwort", ppw_set: "gesetzt; leer lassen, um es zu behalten", ptls: "TLS-Zertifikat prüfen",
     groups: "Spielgruppen", groups_hint: "Arten von Spielen, die als Spielzeit zählen; jedes Kind bekommt einen Schalter „Play: <Name>“. Masken: timekpr-Prozessmasken, getrennt durch ;.",
-    gname: "Name", gmasks: "Masken", gdefault: "Für neue Kinder an",
+    gname: "Name", gmasks: "Masken", gdefault: "Für neue Kinder an", madd: "Maske hinzufügen", mremove: "Maske entfernen",
+    um: "Gespielt ohne Spielzeit", um_hint: "Programme, die mindestens 3 Minuten wie ein Spiel aussahen, während die Spielzeit nicht lief. Füge eins einer Spielgruppe hinzu oder ignoriere es. Bleibt 14 Tage nach dem letzten Lauf.",
+    um_none: "Nichts gefunden.", um_load: "Die Liste konnte nicht geladen werden", um_pick: "Hinzufügen zu", um_new: "Neue Gruppe …", um_newname: "Name der neuen Gruppe",
+    um_addsel: "Ausgewählte hinzufügen", um_ignore: "Ignorieren", um_counted: g => `Zählt über die Gruppe ${g}, sobald sie für das Kind an ist.`,
+    um_on: (g, k) => `Play: ${g} für ${k} einschalten`, um_runner: "Startet viele Spiele unter einem Pfad: schalte die passende Gruppe ein.",
+    um_meta: (h, k, when, m) => `${h} · ${k} · zuletzt ${when} · ${m} min`,
     links: "Fernzugriff-Links", links_hint: "Wie Dashboards die Links dieses Add-ons erreichen (HA-Rechner und Port 8199). Leer: nur der Pfad.",
     lbase: "Basis-URL",
     experimental: "Experimentell", experimental_hint: "Funktionen, die in den PC des Kindes reichen. Aus = nirgends sichtbar.",
@@ -284,11 +300,78 @@ function general() {
             listEditor(g.play_groups, pg => {
               const [dl, d] = check(t.gdefault, pg.default); bind(d, pg, "default", "checked");
               return el("div", {}, field(t.gname, bind(text(pg.name), pg, "name")),
-                        field(t.gmasks, bind(el("textarea", { text: pg.masks || "" }), pg, "masks")), dl);
+                        field(t.gmasks, maskChips(pg)), dl);
             }, () => ({ name: "", masks: "", default: true }), "play_groups")),
+    on.play_time && section(t.um, t.um_hint, unmatchedList()),
     section(t.links, t.links_hint, el("div", { "data-field": "link_base_url" }, field(t.lbase, bind(text(g.link_base_url), g, "link_base_url")))),
     saveBar(() => api("PUT", "api/general", g)),
   ].filter(Boolean);
+}
+
+// masks of a play group as chips with ×; the stored form stays "mask;mask"
+function maskChips(pg) {
+  const box = el("div");
+  const list = () => (pg.masks || "").split(";").map(m => m.trim()).filter(Boolean);
+  const input = text("", { placeholder: ".*/game" });
+  const add = () => { const m = input.value.trim(); if (m && !list().includes(m)) pg.masks = [...list(), m].join(";"); input.value = ""; draw(); };
+  input.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); add(); } });
+  const draw = () => box.replaceChildren(
+    el("div", { class: "chips" }, list().map(m => el("span", { class: "chip" }, m,
+      el("button", { title: t.mremove, "aria-label": t.mremove, text: "×",
+                     on: { click: () => { pg.masks = list().filter(x => x !== m).join(";"); draw(); } } })))),
+    el("div", { class: "grid" }, input, el("button", { class: "small", text: t.madd, on: { click: add } })));
+  draw();
+  return box;
+}
+
+// programs played without play time (spec 2026-12-22-unmatched-games-design.md)
+function unmatchedList() {
+  const box = el("div", {}, el("p", { class: "hint", text: "…" }));
+  const groups = (data.view.general.play_groups || []).map(g => g.name).filter(Boolean);
+  const draw = rows => {
+    if (!rows.length) { box.replaceChildren(el("p", { text: t.um_none })); return; }
+    const picks = [];
+    const msg = el("span", { class: "msg" });
+    const fail = e => { msg.className = "msg err"; msg.textContent = `${t.failed}: ${e.message}`; };
+    const items = rows.map(r => {
+      const when = new Date(r.last_seen).toLocaleString(data.lang, { dateStyle: "short", timeStyle: "short" });
+      const acts = el("div", { class: "acts" });
+      if (r.group) {
+        acts.append(el("span", { class: "hint", text: t.um_counted(r.group) }),
+          el("button", { class: "small", text: t.um_on(r.group, r.kid),
+            on: { click: () => api("PUT", "api/unmatched/play", { kid: r.kid, group: r.group }).then(refresh, fail) } }));
+      } else if (r.mask) {
+        const [cl, c] = check(t.um_pick, false);
+        const sel = select(groups[0] || "__new", [...groups.map(g => [g, g]), ["__new", t.um_new]]);
+        const name = text("", { placeholder: t.um_newname });
+        const sync = () => { name.style.display = sel.value === "__new" ? "" : "none"; };
+        sel.addEventListener("change", sync); sync();
+        picks.push({ r, c, sel, name });
+        acts.append(cl, sel, name);
+      } else {
+        acts.append(el("span", { class: "hint", text: t.um_runner }));
+      }
+      acts.append(el("button", { class: "small", text: t.um_ignore,
+        on: { click: () => api("PUT", "api/unmatched/ignore", { kid: r.kid, exe: r.exe }).then(refresh, fail) } }));
+      return el("div", { class: "row um" }, el("b", { text: r.name }), el("small", { text: r.exe }),
+                el("span", { class: "hint", text: t.um_meta(r.host, r.kid, when, Math.round(r.minutes)) }), acts);
+    });
+    const addSel = el("button", { class: "primary", text: t.um_addsel, on: { click: async () => {
+      try {
+        for (const p of picks.filter(p => p.c.checked)) {
+          const group = p.sel.value === "__new" ? p.name.value.trim() : p.sel.value;
+          await api("PUT", "api/unmatched/add", { kid: p.r.kid, exe: p.r.exe, group });
+        }
+        msg.className = "msg ok"; msg.textContent = t.saved;
+        setTimeout(reloadSoon, 2500);       // the add-on reloads with the new masks
+      } catch (e) { fail(e); }
+    } } });
+    box.replaceChildren(...items, picks.length ? el("div", { class: "bar" }, addSel, msg) : msg);
+  };
+  const refresh = () => api("GET", "api/unmatched").then(j => draw(j.rows),
+    e => box.replaceChildren(el("p", { class: "msg err", text: `${t.um_load}: ${e.message}` })));
+  refresh();
+  return box;
 }
 
 function lockEntry(e, redraw) {
