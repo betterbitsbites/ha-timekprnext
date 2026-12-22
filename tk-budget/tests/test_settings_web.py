@@ -20,6 +20,9 @@ class FakeService:
     def remove_kid(self, kid):
         self.removed.append(kid)
 
+    def switch_play_group(self, kid, slug):
+        self.switched = getattr(self, "switched", []) + [(kid, slug)]
+
 
 @pytest.fixture
 def web(tmp_path):
@@ -117,3 +120,87 @@ def test_save_general_on_settings_saved_before_the_advanced_features(web):
     assert call(base, "PUT", "api/general", g)[0] == 200
     saved = store.get_config()
     assert saved["dashboard_style"] == "app" and all(saved["advanced"].values())
+
+
+# --- played without play time --------------------------------------------------------------------
+
+def _use_default_groups(store):
+    doc = store.get_config()
+    doc["play_groups"] = sd._default_play_groups()
+    store.set_config(doc)
+
+
+def _seen(store, items, kid="kid-c", host="pc1"):
+    from datetime import datetime
+    _use_default_groups(store)
+    store.record_unmatched(kid, host, items, datetime(2026, 12, 22, 18, 0))
+
+
+def _groups(store):
+    return {g["name"]: g for g in store.get_config()["play_groups"]}
+
+
+def test_get_unmatched_rows(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/g/game", "game"), ("/usr/bin/wine64-preloader", "HK.exe")])
+    status, body = call(base, "GET", "api/unmatched")
+    rows = {r["exe"]: r for r in body["rows"]}
+    assert status == 200 and set(rows) == {"/opt/g/game", "/usr/bin/wine64-preloader"}
+    assert rows["/opt/g/game"]["mask"] == ".*/game" and rows["/opt/g/game"]["group"] is None
+    assert rows["/opt/g/game"]["kid"] == "kid-c" and rows["/opt/g/game"]["host"] == "pc1"
+    assert rows["/usr/bin/wine64-preloader"]["mask"] is None and rows["/usr/bin/wine64-preloader"]["group"] == "Wine"
+
+
+def test_rows_hidden_once_masked(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/g/game", "game")])
+    assert call(base, "PUT", "api/unmatched/add", {"kid": "kid-c", "exe": "/opt/g/game", "group": "Steam"})[0] == 200
+    assert call(base, "GET", "api/unmatched")[1]["rows"] == []
+
+
+def test_add_to_existing_group(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/g/game", "game")])
+    for _ in range(2):
+        call(base, "PUT", "api/unmatched/add", {"kid": "kid-c", "exe": "/opt/g/game", "group": "Steam"})
+    assert _groups(store)["Steam"]["masks"].split(";").count(".*/game") == 1
+    assert changes  # saved and reloaded like the tab General
+
+
+def test_add_creates_group(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/h/hk", "hk")])
+    assert call(base, "PUT", "api/unmatched/add", {"kid": "kid-c", "exe": "/opt/h/hk", "group": "Heroic"})[0] == 200
+    assert _groups(store)["Heroic"] == {"name": "Heroic", "masks": ".*/hk", "default": False}
+
+
+def test_add_rejects_runner_and_bad_group(web):
+    base, store, changes, svc, _ = web
+    _use_default_groups(store)
+    assert call(base, "PUT", "api/unmatched/add",
+                {"kid": "kid-c", "exe": "/usr/bin/wine64-preloader", "group": "Wine"})[0] == 400
+    assert call(base, "PUT", "api/unmatched/add", {"kid": "kid-c", "exe": "/opt/g/game", "group": "a;b"})[0] == 400
+
+
+def test_ignore(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/g/game", "game")])
+    assert call(base, "PUT", "api/unmatched/ignore", {"kid": "kid-c", "exe": "/opt/g/game"})[0] == 200
+    assert call(base, "GET", "api/unmatched")[1]["rows"] == []
+
+
+def test_play_switches_group(web):
+    base, store, changes, svc, _ = web
+    _use_default_groups(store)
+    assert call(base, "PUT", "api/unmatched/play", {"kid": "kid-c", "group": "Wine"})[0] == 200
+    assert svc.switched == [("kid-c", "wine")]
+    assert call(base, "PUT", "api/unmatched/play", {"kid": "kid-c", "group": "Nope"})[0] == 400
+
+
+def test_no_rows_while_play_time_off(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/g/game", "game")])
+    doc = store.get_config()
+    doc["advanced"] = {**doc.get("advanced", {}), "play_time": False}
+    store.set_config(doc)
+    assert call(base, "GET", "api/unmatched")[1]["rows"] == []

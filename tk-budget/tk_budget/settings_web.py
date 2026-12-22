@@ -19,6 +19,7 @@ from typing import Any
 
 from . import discovery
 from . import settings_doc as sd
+from .play_groups import PlayGroup, group_matching, mask_for, masks_of, parse_play_groups
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +80,59 @@ class SettingsApi:
                                 doc.get("pihole_verify_tls", False)).choices()
         except Exception as e:
             return {"error": str(e), "groups": [], "clients": []}
+
+    # --- played without play time (spec 2026-12-22-unmatched-games-design.md) -------------------
+
+    def _play_groups(self, doc: dict) -> list[PlayGroup]:
+        return parse_play_groups(doc.get("play_groups"))
+
+    def unmatched(self) -> dict:
+        """Programs played without play time, for every kid, while the feature Play time is on. A row
+        whose mask is already in a group is left out."""
+        doc = self._doc()
+        if not doc.get("advanced", {}).get("play_time"):
+            return {"rows": []}
+        groups = self._play_groups(doc)
+        masked = set(masks_of(groups))
+        rows = []
+        for kid in self._store.kids():
+            for r in self._store.unmatched(kid):
+                mask = mask_for(r["exe"])
+                if mask is not None and mask in masked:
+                    continue
+                g = group_matching(r["exe"], groups)
+                rows.append({**r, "kid": kid, "mask": mask, "group": g.name if g else None})
+        return {"rows": rows}
+
+    @staticmethod
+    def _kid_exe(body: dict) -> tuple[str, str]:
+        kid, exe = body.get("kid"), body.get("exe")
+        if not isinstance(kid, str) or not discovery.valid_kid(kid):
+            raise sd.SettingsError("kid", "not a valid Linux user name")
+        if not isinstance(exe, str) or not exe.startswith("/"):
+            raise sd.SettingsError("exe", "a program path")
+        return kid, exe
+
+    def unmatched_add(self, body: dict) -> None:
+        _, exe = self._kid_exe(body)
+        mask = mask_for(exe)
+        if mask is None:
+            raise sd.SettingsError("exe", "this program runs many games; switch on the matching group instead")
+        with self._lock:
+            self._save(sd.add_mask(self._doc(), str(body.get("group") or ""), mask), f"mask {mask}")
+
+    def unmatched_ignore(self, body: dict) -> None:
+        kid, exe = self._kid_exe(body)
+        self._store.ignore_unmatched(kid, exe)
+
+    def unmatched_play(self, body: dict) -> None:
+        kid = body.get("kid")
+        if not isinstance(kid, str) or not discovery.valid_kid(kid):
+            raise sd.SettingsError("kid", "not a valid Linux user name")
+        g = next((g for g in self._play_groups(self._doc()) if g.name == body.get("group")), None)
+        if g is None:
+            raise sd.SettingsError("group", "no such play group")
+        self._service.switch_play_group(kid, g.slug)
 
     def sensors(self) -> dict:
         try:
@@ -151,6 +205,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._run(api.pihole)
         elif path == "/api/sensors":
             self._run(api.sensors)
+        elif path == "/api/unmatched":
+            self._run(api.unmatched)
         else:
             self._send(404, {"error": "not found"})
 
@@ -164,6 +220,12 @@ class _Handler(BaseHTTPRequestHandler):
         m = _KID_PATH.match(path)
         if path == "/api/general":
             self._run(lambda: api.put_general(body))
+        elif path == "/api/unmatched/add":
+            self._run(lambda: api.unmatched_add(body))
+        elif path == "/api/unmatched/ignore":
+            self._run(lambda: api.unmatched_ignore(body))
+        elif path == "/api/unmatched/play":
+            self._run(lambda: api.unmatched_play(body))
         elif m:
             kid = urllib.parse.unquote(m.group(1))
             self._run(lambda: api.put_kid(kid, body))

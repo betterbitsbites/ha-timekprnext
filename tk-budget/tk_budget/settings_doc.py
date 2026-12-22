@@ -227,3 +227,25 @@ def remove_kid(doc: dict, kid: str) -> dict:
         new[k] = [e for e in new.get(k, []) if e.get("kid") != kid]
     new["dashboard_kids"] = [k for k in new.get("dashboard_kids", []) if k != kid]
     return new
+
+
+def add_mask(doc: dict, group: str, mask: str) -> dict:
+    """The document with `mask` in the play group named `group` (created, off for new kids, if missing)."""
+    name = _text(group)
+    if not _NAME_RE.fullmatch(name):
+        raise SettingsError("group", "the name may hold letters, digits, space, _ and -")
+    if not _valid_mask(mask):
+        raise SettingsError("exe", f"not a valid mask: {mask}")
+    new = copy.deepcopy(doc)
+    groups = new.setdefault("play_groups", [])
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    for g in groups:
+        if g.get("name") == name:
+            masks = [m for m in str(g.get("masks") or "").split(";") if m]
+            if mask not in masks:
+                g["masks"] = ";".join([*masks, mask])
+            return new
+        if re.sub(r"[^a-z0-9]+", "_", str(g.get("name") or "").lower()).strip("_") == slug:
+            raise SettingsError("group", "another group has the same name")
+    groups.append({"name": name, "masks": mask, "default": False})
+    return new
