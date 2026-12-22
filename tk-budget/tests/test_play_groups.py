@@ -148,3 +148,10 @@ def test_group_matching():
     assert steam is not None and steam.name == "Steam"
     assert group_matching("/usr/bin/wine64-preloader", DEFAULT_PLAY_GROUPS).name == "Wine"
     assert group_matching("/opt/x", DEFAULT_PLAY_GROUPS) is None
+
+
+def test_mask_for_deleted_exe():
+    from tk_budget.play_groups import group_matching, mask_for
+    assert mask_for("/opt/g/game (deleted)") == ".*/game"
+    assert mask_for("/usr/bin/wine64-preloader (deleted)") is None
+    assert group_matching("/usr/bin/wine64-preloader (deleted)", DEFAULT_PLAY_GROUPS).name == "Wine"

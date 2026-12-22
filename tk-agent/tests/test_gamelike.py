@@ -160,3 +160,29 @@ def test_reset_forgets(tmp_path):
     det.reset("kid-a")
     fake_proc(tmp_path, 10, "/opt/g/game", ["/opt/g/game"], utime=int(225 * 0.3 * TCK))
     assert det.observe("kid-a", 225.0) == []  # no delta after a reset
+
+
+# --- final review fixes ----------------------------------------------------------------------------
+
+def test_deleted_exe_is_reported_without_suffix(tmp_path):
+    out = run(detector(tmp_path), tmp_path, 6, exe="/opt/g/game (deleted)", cmd=("/opt/g/game",))
+    assert out[-1] == [("/opt/g/game", "game")]
+
+
+def test_deleted_not_game_left_out(tmp_path):
+    out = run(detector(tmp_path), tmp_path, 8, exe="/usr/lib/firefox/firefox (deleted)", cmd=("firefox",), share=0.9)
+    assert out[-1] == []
+
+
+def test_tiny_gpu_growth_is_no_sign(tmp_path):
+    det = detector(tmp_path)
+    for i in range(8):  # 2.5 ms of engine time per 45 s, like an idle browser GPU process
+        fake_proc(tmp_path, 10, "/opt/g/game", ["game"], fdinfo={"5": f"drm-client-id:\t7\ndrm-engine-gfx:\t{i * 2_500_000} ns\n"})
+        last = det.observe("kid-a", i * 45.0)
+    assert last == []
+
+
+def test_compositors_players_and_case(tmp_path):
+    for pid, exe in enumerate(("/usr/bin/sway", "/usr/lib/Xorg", "/usr/bin/mpv", "/app/discord/Discord", "/usr/bin/kitty"), start=30):
+        assert run(detector(tmp_path), tmp_path, 8, pid=pid, exe=exe, cmd=(exe,), share=0.9)[-1] == [], exe
+        shutil.rmtree(tmp_path / str(pid))

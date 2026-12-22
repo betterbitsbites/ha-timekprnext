@@ -842,7 +842,10 @@ class BudgetService:
         now = self._clock.now()
         if items:
             self._store.record_unmatched(kid, host, items, now)
-            self._unmatched_live[(host, kid)] = (now, [n for _, n in items])
+        ignored = self._store.ignored_unmatched(kid) if items else set()
+        live = [n for e, n in items if e not in ignored]  # ignored programs keep the sensor off
+        if live:
+            self._unmatched_live[(host, kid)] = (now, live)
         else:
             self._unmatched_live.pop((host, kid), None)
         self._publish(kid, force=False)

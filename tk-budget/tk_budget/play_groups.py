@@ -104,9 +104,14 @@ SHARED_RUNNERS = frozenset({"wine", "wine64", "wine-preloader", "wine64-preloade
                             "java", "umu-run", "proton"})
 
 
+def _live(exe: str) -> str:
+    """The path without " (deleted)" (a program updated since it started; agents before 0.26.0 sent it)."""
+    return exe[: -len(" (deleted)")] if exe.endswith(" (deleted)") else exe
+
+
 def mask_for(exe: str) -> str | None:
     """The mask for one program, `.*/<basename>`; None for a shared runner or a name no mask can hold."""
-    base = exe.rstrip("/").rsplit("/", 1)[-1]
+    base = _live(exe).rstrip("/").rsplit("/", 1)[-1]
     if not base or base in SHARED_RUNNERS:
         return None
     mask = ".*/" + re.escape(base)
@@ -123,4 +128,5 @@ def _timekpr_match(mask: str, path: str) -> bool:
 
 def group_matching(exe: str, groups: Iterable[PlayGroup]) -> PlayGroup | None:
     """The first group with a mask that timekpr would match against this program path."""
-    return next((g for g in groups if any(_timekpr_match(m, exe) for m in g.masks)), None)
+    path = _live(exe)
+    return next((g for g in groups if any(_timekpr_match(m, path) for m in g.masks)), None)

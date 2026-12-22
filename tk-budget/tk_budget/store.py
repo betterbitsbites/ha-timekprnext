@@ -155,6 +155,10 @@ class Store:
         keys = ("host", "exe", "name", "first_seen", "last_seen", "minutes")
         return [dict(zip(keys, r)) for r in rows]
 
+    def ignored_unmatched(self, kid: str) -> set[str]:
+        with self._lock:
+            return {r[0] for r in self._db.execute("SELECT exe FROM unmatched_ignored WHERE kid=?", (kid,))}
+
     def ignore_unmatched(self, kid: str, exe: str) -> None:
         self._exec("INSERT OR IGNORE INTO unmatched_ignored (kid, exe) VALUES (?, ?)", (kid, exe))
 

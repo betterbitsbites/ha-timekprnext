@@ -14,12 +14,24 @@ from dataclasses import dataclass, field
 
 SUSTAIN_S = 180
 CPU_SHARE = 0.2
+GPU_SHARE = 0.02  # render engine busy at least this share of the time: idle UIs stay far below
+DELETED = " (deleted)"  # /proc/<pid>/exe of a program replaced by an update since it started
 MAX_CMDLINE = 4096
+# lower case; compared with the lower-cased basename
 NOT_GAMES = frozenset({
-    "firefox", "firefox-bin", "librewolf", "chrome", "chromium", "brave", "vivaldi-bin", "opera",
-    "plasmashell", "kwin_wayland", "kwin_x11", "Xwayland", "gnome-shell", "steam", "steamwebhelper",
-    "bash", "zsh", "fish", "sh", "cc1", "cc1plus", "rustc", "cargo", "make", "ninja", "ld", "code",
-    "electron", "discord", "baloo_file", "kded6", "krunner",
+    # browsers
+    "firefox", "firefox-bin", "librewolf", "chrome", "chromium", "brave", "vivaldi-bin", "opera", "msedge",
+    "zen", "zen-bin", "thunderbird",
+    # desktops, compositors, X servers
+    "plasmashell", "kwin_wayland", "kwin_x11", "xwayland", "xorg", "xorg.bin", "gnome-shell", "sway", "hyprland",
+    "labwc", "wayfire", "niri", "cosmic-comp", "river", "weston", "kded6", "krunner", "baloo_file",
+    "plasma-systemmonitor", "plasma-discover", "gnome-software", "spectacle",
+    # video players, terminals, chat, editors
+    "mpv", "vlc", "haruna", "celluloid", "totem", "kitty", "alacritty", "wezterm-gui", "foot", "konsole",
+    "discord", "electron", "code", "obs",
+    # Steam client, shells, build tools
+    "steam", "steamwebhelper", "bash", "zsh", "fish", "sh", "cc1", "cc1plus", "rustc", "cargo", "make",
+    "ninja", "ld",
 })
 _WINE = frozenset({"wine", "wine64", "wine-preloader", "wine64-preloader"})
 _ENGINE_KEYS = ("drm-engine-gfx", "drm-engine-render")
@@ -86,7 +98,8 @@ class GameDetector:
             old = prev.get(key)
             if old is not None and dt > 0:
                 cpu_sign = p.cpu - old.cpu >= CPU_SHARE * dt * self._tck
-                gpu_sign = any(v > old.gpu[c] for c, v in p.gpu.items() if c in old.gpu)
+                gpu_ns = sum(max(0, v - old.gpu[c]) for c, v in p.gpu.items() if c in old.gpu)
+                gpu_sign = gpu_ns >= GPU_SHARE * dt * 1e9
                 if cpu_sign or gpu_sign:
                     p.since = old.since if old.since is not None else now
             cur[key] = p
@@ -102,7 +115,9 @@ class GameDetector:
             if os.lstat(link).st_uid != uid:
                 return None
             exe = os.readlink(link)
-            if os.path.basename(exe) in NOT_GAMES:
+            if exe.endswith(DELETED):
+                exe = exe[: -len(DELETED)]
+            if os.path.basename(exe).lower() in NOT_GAMES:
                 return None
             with open(os.path.join(d, "stat"), encoding="utf-8", errors="replace") as f:
                 fields = f.read().rpartition(")")[2].split()

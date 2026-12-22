@@ -114,12 +114,17 @@ class SettingsApi:
         return kid, exe
 
     def unmatched_add(self, body: dict) -> None:
-        _, exe = self._kid_exe(body)
+        kid, exe = self._kid_exe(body)
         mask = mask_for(exe)
         if mask is None:
             raise sd.SettingsError("exe", "this program runs many games; switch on the matching group instead")
+        group = str(body.get("group") or "")
         with self._lock:
-            self._save(sd.add_mask(self._doc(), str(body.get("group") or ""), mask), f"mask {mask}")
+            doc = sd.add_mask(self._doc(), group, mask)
+            # the parent wants this game counted for this kid: its group's switch goes on (read after the reload)
+            slug = re.sub(r"[^a-z0-9]+", "_", group.strip().lower()).strip("_")
+            self._store.set_setting(kid, discovery.PLAY_GROUP_PREFIX + slug, "ON")
+            self._save(doc, f"mask {mask}")
 
     def unmatched_ignore(self, body: dict) -> None:
         kid, exe = self._kid_exe(body)

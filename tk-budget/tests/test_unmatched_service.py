@@ -113,3 +113,12 @@ def test_switch_play_group(tmp_path):
     assert state(bus)["play_groups"]["wine"] is False
     svc.switch_play_group(KID, "wine")
     assert state(bus)["play_groups"]["wine"] is True
+
+
+def test_ignored_program_does_not_raise_the_sensor(env):
+    bus, store, clock, svc = env
+    store.ignore_unmatched(KID, "/opt/g/game")
+    send(bus, [GAME, ("/opt/h/other", "other")])
+    assert state(bus)["unmatched_programs"] == "other (pc1)"
+    send(bus, [GAME])
+    assert state(bus)["playing_unmatched"] is False

@@ -213,3 +213,10 @@ def test_page_has_the_unmatched_list_and_mask_chips(web):
     for needle in ("api/unmatched", "api/unmatched/add", "api/unmatched/ignore", "api/unmatched/play",
                    '"Played without play time"', '"Gespielt ohne Spielzeit"', 'class: "chip"', "maskChips("):
         assert needle in page, needle
+
+
+def test_add_switches_the_group_on_for_the_kid(web):
+    base, store, changes, svc, _ = web
+    _seen(store, [("/opt/h/hk", "hk")])
+    call(base, "PUT", "api/unmatched/add", {"kid": "kid-c", "exe": "/opt/h/hk", "group": "New Shooter"})
+    assert store.get_setting("kid-c", "play_group_new_shooter") == "ON"
