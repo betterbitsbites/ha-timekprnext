@@ -44,11 +44,13 @@ _COMPOSITORS = {"kwin_wayland": "KDE", "kwin_x11": "KDE", "kwin_wayland_wr": "KD
 _WAYLAND_RE = re.compile(r"^wayland-(\d+)$")
 _WHY = {-1: "timed out or could not run", 3: "cannot create a temp dir in the kid's runtime dir",
         4: "the capture tool wrote no picture"}
+TOOL_ERROR_CHARS = 200
 _WLROOTS = ("sway", "hyprland", "wlroots", "river", "labwc", "wayfire")
 
 # Runs as the kid: $1 = converter (magick|convert), then the capture tool's argv with "{out}" for the
 # picture. The temp dir lives in the kid's runtime dir (visible to an already running spectacle too)
-# and goes on every exit; the JPEG goes to stdout.
+# and goes on every exit; the JPEG goes to stdout. When the tool fails (exit 4), stdout carries the
+# start of its error output instead, for the log.
 CAPTURE_SH = r"""d=$(mktemp -d "$XDG_RUNTIME_DIR/tk-shot-XXXXXX") || exit 3
 trap 'rm -rf "$d"' EXIT
 out="$d/shot.png"
@@ -62,8 +64,8 @@ while [ "$n" -gt 0 ]; do
     set -- "$@" "$a"
     n=$((n - 1))
 done
-"$@" </dev/null >/dev/null 2>&1 || exit 4
-[ -s "$out" ] || exit 4
+"$@" </dev/null >/dev/null 2>"$d/err" || { head -c 400 "$d/err"; exit 4; }
+[ -s "$out" ] || { head -c 400 "$d/err"; exit 4; }
 "$conv" "$out" -resize '1280x>' -quality 70 jpg:- 2>/dev/null"""
 
 
@@ -173,6 +175,13 @@ def choose_tool(env: dict[str, str], session_type: str,
     return argv if which(argv[0]) else "tool_missing"
 
 
+def tool_error(out: bytes) -> str:
+    """The first line of the capture tool's error output, printable characters only and shortened:
+    the kid's session writes it, so it must not forge log lines or flood the log."""
+    line = next((ln for ln in out.decode("utf-8", "replace").splitlines() if ln.strip()), "")
+    return "".join(c for c in line if c.isprintable()).strip()[:TOOL_ERROR_CHARS]
+
+
 class Capturer:
     def __init__(self, runner: Runner = subprocess_runner, which: Callable[[str], str | None] = shutil.which,
                  account_of: Callable[[str], Account] = _account, runtime_root: str = RUNTIME_ROOT,
@@ -225,8 +234,10 @@ class Capturer:
             return False, "tool_missing", ""
         rc, out = self._run(self._as_kid(kid, acct, env, ["sh", "-c", CAPTURE_SH, "tk-shot", conv, *tool]), TIMEOUT_S)
         if rc != 0 or not out.startswith(b"\xff\xd8") or len(out) > MAX_JPEG_BYTES:
+            why = _WHY.get(rc, "the conversion to JPEG failed" if rc else "no JPEG came back")
+            err = tool_error(out) if rc == 4 else ""
             log.warning("screenshot of %s failed (exit %s, %d bytes): %s", kid, rc, len(out),
-                        _WHY.get(rc, "the conversion to JPEG failed" if rc else "no JPEG came back"))
+                        f"{why}: {err}" if err else why)
             return False, "failed", ""
         return True, "", base64.b64encode(out).decode("ascii")
 

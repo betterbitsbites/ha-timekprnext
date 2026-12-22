@@ -204,11 +204,39 @@ def test_capture_shell_failure_and_cleanup(tmp_path, body):
     assert list(rt.iterdir()) == []
 
 
+@pytest.mark.parametrize("body", ["echo 'symbol lookup error: x' >&2; exit 127",
+                                  "echo 'no screen' >&2; exit 0"])
+def test_capture_shell_failure_passes_the_tool_error(tmp_path, body):
+    env, rt = fake_tools(tmp_path, body)
+    p = run_sh(env)
+    assert p.returncode == 4
+    assert p.stdout.strip() in (b"symbol lookup error: x", b"no screen")
+    assert list(rt.iterdir()) == []
+
+
+def test_capture_shell_failure_error_is_capped(tmp_path):
+    env, _ = fake_tools(tmp_path, "head -c 5000 /dev/zero | tr '\\0' e >&2; exit 1")
+    assert len(run_sh(env).stdout) <= 400
+
+
 @pytest.mark.parametrize("rc,why", [(3, "cannot create a temp dir in the kid's runtime dir"),
                                     (4, "the capture tool wrote no picture")])
 def test_capture_failure_reason_logged(tmp_path, caplog, rc, why):
     capturer(tmp_path, FakeRunner(rc=rc, out=b"")).capture("kid-a", sess())
     assert why in caplog.text
+
+
+def test_capture_failure_logs_the_tool_error(tmp_path, caplog):
+    err = b"spectacle: symbol lookup error: spectacle: undefined symbol: _ZN5QMenu\x1b[31m\nsecond line\n"
+    ok = capturer(tmp_path, FakeRunner(rc=4, out=err)).capture("kid-a", sess())
+    assert ok == (False, "failed", "")
+    assert "the capture tool wrote no picture: spectacle: symbol lookup error" in caplog.text
+    assert "\x1b" not in caplog.text and "second line" not in caplog.text
+
+
+def test_capture_failure_error_is_shortened(tmp_path, caplog):
+    capturer(tmp_path, FakeRunner(rc=4, out=b"e" * 400)).capture("kid-a", sess())
+    assert "e" * 201 not in caplog.text and "e" * 200 in caplog.text
 
 
 # --- compositor_desktop: only when logind has no Desktop (e.g. CachyOS's login manager) ---------------
