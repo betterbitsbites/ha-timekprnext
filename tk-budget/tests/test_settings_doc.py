@@ -204,3 +204,8 @@ def test_dashboard_style_app_is_accepted():
     assert sd.apply_general(doc, general(doc, dashboard_style="app"))["dashboard_style"] == "app"
     with pytest.raises(sd.SettingsError):
         sd.apply_general(doc, general(doc, dashboard_style="app_kid"))
+
+
+def test_migrate_upgrades_old_default_masks():
+    doc = sd.migrate({"play_groups": [{"name": "Steam", "masks": ".*/ubuntu12_32/reaper; .*/x", "default": True}]})
+    assert doc["play_groups"][0]["masks"] == ".*/(ubuntu12_32|steamrt64)/reaper;.*/x"

@@ -13,7 +13,7 @@ import re
 
 from . import cards, discovery
 from .game_lock import target_from_option
-from .play_groups import DEFAULT_PLAY_GROUPS, _NAME_RE, _valid_mask
+from .play_groups import _UPGRADED_MASKS, DEFAULT_PLAY_GROUPS, _NAME_RE, _valid_mask
 
 DEFAULT_LINK_BASE_URL = "http://homeassistant.local:8199"
 EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screenshot": False,
@@ -63,6 +63,11 @@ def migrate(raw: dict) -> dict:
     doc.setdefault("pihole_verify_tls", False)
     doc.setdefault("pc_clients", {})
     doc.setdefault("play_groups", _default_play_groups())
+    for pg in doc["play_groups"] if isinstance(doc["play_groups"], list) else []:
+        if isinstance(pg, dict) and isinstance(pg.get("masks"), str):  # old default masks, shown and saved new
+            masks = [m.strip() for m in pg["masks"].split(";") if m.strip()]
+            if any(m in _UPGRADED_MASKS for m in masks):
+                pg["masks"] = ";".join(_UPGRADED_MASKS.get(m, m) for m in masks)
     doc.setdefault("link_base_url", DEFAULT_LINK_BASE_URL)
     exp = doc.get("experimental") if isinstance(doc.get("experimental"), dict) else {}
     doc["experimental"] = {k: (exp[k] if isinstance(exp.get(k), bool) else d) for k, d in EXPERIMENTAL_DEFAULTS.items()}
