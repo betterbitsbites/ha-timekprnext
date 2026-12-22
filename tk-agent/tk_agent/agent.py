@@ -45,7 +45,7 @@ from tk_protocol import topics
 from tk_protocol.bus import Bus
 from tk_protocol.clock import Clock
 from tk_protocol.payloads import (Action, AgentUpdate, AgentUpdateResult, Applied, Event, Remaining, Screenshot,
-                                  ScreenshotResult, Settings, Sessions, Usage)
+                                  ScreenshotResult, Settings, Sessions, Unmatched, Usage, encode_programs)
 
 from . import __version__
 from .config import Config
@@ -86,6 +86,11 @@ class TimekpraLike(Protocol):
 
 class ProcsLike(Protocol):
     def processes(self, user: str) -> list[tuple[str, str]]: ...
+
+
+class DetectorLike(Protocol):
+    def observe(self, user: str, now: float) -> list[tuple[str, str]]: ...
+    def reset(self, user: str) -> None: ...
 
 
 class UpdaterLike(Protocol):
@@ -143,8 +148,12 @@ class Agent:
                  capturer: CapturerLike | None = None,
                  spawn: Callable[[Callable[[], None]], None] | None = None,
                  rustdesk: Callable[[], bool] | None = None, updater: UpdaterLike | None = None,
-                 packages: PackageAccess | None = None) -> None:
+                 packages: PackageAccess | None = None, detector: DetectorLike | None = None) -> None:
         self.cfg = cfg
+        # game-like programs while no PlayTime activity runs (spec 2026-12-22-unmatched-games-design.md)
+        self._detector = detector
+        self._unmatched_sent: dict[str, bool] = {}  # last report per user was non-empty
+        self._detector_warned: set[str] = set()
         # package management (add-on option experimental.package_manager): user -> (on, until epoch s,
         # 0 = no end) from the settings; a user without settings since the start is taken out
         self._packages = packages
@@ -459,6 +468,28 @@ class Agent:
         self._playing_warned.discard(user)
         return ", ".join(n.replace(",", " ") for n in names)[:255]
 
+    def _report_unmatched(self, user: str, p: Session | None) -> None:
+        """Game-like programs while timekpr counts no PlayTime activity, in an active, unlocked desktop
+        session; sent every tick while there are some, and once empty when they are gone."""
+        if self._detector is None:
+            return
+        items: list[tuple[str, str]] = []
+        if (p is not None and p.type in GRAPHICAL and not p.locked and p.state == "active"
+                and not self._activities.get(user)):
+            try:
+                items = self._detector.observe(user, self._clock.now().timestamp())
+                self._detector_warned.discard(user)
+            except Exception as e:
+                if user not in self._detector_warned:
+                    self._detector_warned.add(user)
+                    log.warning("cannot look for game-like programs of %s (%s); not reporting them", user, e)
+        else:
+            self._detector.reset(user)
+        if items or self._unmatched_sent.get(user):
+            self._bus.publish(topics.unmatched(self.cfg.host_id, user),
+                              Unmatched(programs=encode_programs(items)).to_json())
+            self._unmatched_sent[user] = bool(items)
+
     def _window(self, user: str, session: Session | None) -> tuple[str, str]:
         """The kid's active window, only if parents switched it on and the session is in use."""
         if (self._capturer is None or not self._window_on.get(user) or session is None
@@ -489,6 +520,7 @@ class Agent:
             state = ("locked" if p.locked else "active" if p.state == "active"
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
+        self._report_unmatched(user, p)
         window, app = self._window(user, p)
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
                           kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]

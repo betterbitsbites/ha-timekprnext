@@ -1377,6 +1377,100 @@ def test_playing_without_scanner_reports_nothing(senv):
     assert last_playing(bus) == "" and tk.activities_calls == 0
 
 
+# --- played without play time ---------------------------------------------------------------------
+
+class FakeDetector:
+    def __init__(self) -> None:
+        self.items: list[tuple[str, str]] = []
+        self.observed: list[float] = []
+        self.resets = 0
+        self.error: Exception | None = None
+
+    def observe(self, user: str, now: float) -> list[tuple[str, str]]:
+        self.observed.append(now)
+        if self.error:
+            raise self.error
+        return list(self.items)
+
+    def reset(self, user: str) -> None:
+        self.resets += 1
+
+
+@pytest.fixture
+def uenv(env):
+    agent, bus, tk, clock = env
+    fs, fd = FakeSessions(), FakeDetector()
+    fs.by_user[USER] = [sess("1")]
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, fs, FakeProcs(), detector=fd)
+    agent.start()
+    return agent, bus, tk, fs, fd
+
+
+def unmatched(bus):
+    from tk_protocol.payloads import Unmatched, decode_programs
+    return [(decode_programs(Unmatched.from_json(p).programs), r) for t, p, r in bus.published
+            if t == topics.unmatched(HOST, KID)]
+
+
+GAME = ("/opt/g/game", "game")
+
+
+def test_unmatched_published_while_no_activity(uenv):
+    agent, bus, tk, fs, fd = uenv
+    fd.items = [GAME]
+    tk.run(60, playing=False)
+    agent.tick()
+    assert unmatched(bus) == [([GAME], False)]
+
+
+def test_unmatched_repeated_every_tick(uenv):
+    agent, bus, tk, fs, fd = uenv
+    fd.items = [GAME]
+    for _ in range(2):
+        tk.run(60, playing=False)
+        agent.tick()
+    assert unmatched(bus) == [([GAME], False)] * 2
+
+
+def test_unmatched_empty_once(uenv):
+    agent, bus, tk, fs, fd = uenv
+    fd.items = [GAME]
+    tk.run(60, playing=False)
+    agent.tick()
+    fd.items = []
+    for _ in range(2):
+        tk.run(60, playing=False)
+        agent.tick()
+    assert unmatched(bus) == [([GAME], False), ([], False)]
+
+
+def test_unmatched_not_while_playing(uenv):
+    agent, bus, tk, fs, fd = uenv
+    fd.items = [GAME]
+    tk.run(60, playing=True)
+    agent.tick()
+    assert unmatched(bus) == [] and fd.observed == [] and fd.resets >= 1
+
+
+def test_unmatched_not_when_locked(uenv):
+    agent, bus, tk, fs, fd = uenv
+    fs.by_user[USER] = [sess("1", locked=True)]
+    fd.items = [GAME]
+    tk.run(60, playing=False)
+    agent.tick()
+    assert unmatched(bus) == [] and fd.observed == [] and fd.resets >= 1
+
+
+def test_detector_error_logged_once(uenv, caplog):
+    agent, bus, tk, fs, fd = uenv
+    fd.error = PermissionError("no /proc")
+    for _ in range(2):
+        tk.run(60, playing=False)
+        agent.tick()
+    assert unmatched(bus) == []
+    assert len([r for r in caplog.records if "game-like" in r.getMessage()]) == 1
+
+
 # --- screenshots ---------------------------------------------------------------------------------
 
 class FakeCapturer:
