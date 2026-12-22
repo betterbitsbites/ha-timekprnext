@@ -137,3 +137,16 @@ def parse_screenshot_topic(topic: str) -> tuple[str, str] | None:
     if not parts[1] or not parts[2]:
         return None
     return parts[1], parts[2]
+
+
+def unmatched(host: str, kid: str) -> str:
+    """Game-like programs of the kid that run while no PlayTime activity runs (not retained)."""
+    return f"{PREFIX}/{host}/{kid}/unmatched"
+
+
+def parse_unmatched_topic(topic: str) -> tuple[str, str] | None:
+    """Return (host, kid) for an unmatched topic, else None."""
+    parts = topic.split("/")
+    if len(parts) != 4 or parts[0] != PREFIX or parts[3] != "unmatched" or not parts[1] or not parts[2]:
+        return None
+    return parts[1], parts[2]

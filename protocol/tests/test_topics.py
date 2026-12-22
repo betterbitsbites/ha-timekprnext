@@ -68,3 +68,10 @@ def test_agent_update_topics():
     assert topics.parse_agent_update_result_topic("timekpr/pc1/update/result") == "pc1"
     assert topics.parse_agent_update_result_topic("timekpr/pc1/kid-a/result") is None
     assert topics.parse_agent_update_result_topic("timekpr//update/result") is None
+
+
+def test_unmatched_topic_roundtrip():
+    assert topics.unmatched("pc1", "kid-a") == "timekpr/pc1/kid-a/unmatched"
+    assert topics.parse_unmatched_topic("timekpr/pc1/kid-a/unmatched") == ("pc1", "kid-a")
+    assert topics.parse_unmatched_topic("timekpr/pc1/kid-a/sessions") is None
+    assert topics.parse_unmatched_topic("timekpr//kid-a/unmatched") is None

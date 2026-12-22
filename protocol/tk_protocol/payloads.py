@@ -219,3 +219,37 @@ class AgentUpdateResult(_Payload):
     tag: str
     state: UpdateState
     detail: str = ""
+
+
+MAX_PROGRAMS = 20
+MAX_EXE = 512
+MAX_NAME = 120
+
+
+def _clean(s: str, cap: int) -> str:
+    return "".join(c for c in s if c.isprintable() and c != "\t")[:cap]
+
+
+def encode_programs(items: list[tuple[str, str]]) -> str:
+    """One line `exe<TAB>name` per program; control characters dropped, capped like `decode_programs`."""
+    return "\n".join(f"{_clean(e, MAX_EXE)}\t{_clean(n, MAX_NAME)}" for e, n in items[:MAX_PROGRAMS])
+
+
+def decode_programs(s: str) -> list[tuple[str, str]]:
+    """The (exe, name) list of an `Unmatched.programs` field; lines without a tab are skipped."""
+    out = []
+    for line in s.split("\n"):
+        fields = line.split("\t")
+        if len(fields) < 2:
+            continue
+        out.append((_clean(fields[0], MAX_EXE), _clean(fields[1], MAX_NAME)))
+        if len(out) == MAX_PROGRAMS:
+            break
+    return out
+
+
+@dataclass(frozen=True)
+class Unmatched(_Payload):
+    """Game-like programs of a kid on one host while no PlayTime activity runs (`encode_programs`)."""
+
+    programs: str = ""

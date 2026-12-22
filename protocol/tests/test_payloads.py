@@ -209,3 +209,25 @@ def test_settings_and_sessions_packages():
         Settings(time_up_action="lock", packages_until=-1)
     assert Sessions.from_json('{"count":1,"locked":0}').packages == ""   # agents before 0.22.17
     assert Sessions(count=1, locked=0, packages="missing").packages == "missing"
+
+
+def test_programs_roundtrip():
+    from tk_protocol.payloads import Unmatched, decode_programs, encode_programs
+    items = [("/opt/game/bin/game", "game"), ("/usr/bin/wine64-preloader", "Hollow Knight.exe")]
+    assert decode_programs(encode_programs(items)) == items
+    assert Unmatched.from_json(Unmatched(encode_programs(items)).to_json()).programs == encode_programs(items)
+    assert Unmatched.from_json("{}").programs == ""
+    assert decode_programs("") == []
+
+
+def test_encode_programs_strips_control_chars():
+    from tk_protocol.payloads import decode_programs, encode_programs
+    assert decode_programs(encode_programs([("/a\tb", "x\ny\x1b")])) == [("/ab", "xy")]
+
+
+def test_decode_programs_caps():
+    from tk_protocol.payloads import decode_programs
+    s = "\n".join(f"/e{i}\t{'n' * 500}" for i in range(50)) + "\nno-tab-line"
+    out = decode_programs(s)
+    assert len(out) == 20 and all(len(n) == 120 for _, n in out)
+    assert decode_programs("\t".join(["/x"] * 3) + "\n" + "/" + "p" * 900 + "\tn") == [("/x", "/x"), ("/" + "p" * 511, "n")]
