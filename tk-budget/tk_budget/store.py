@@ -9,6 +9,7 @@ from __future__ import annotations
 import sqlite3
 import json
 import threading
+from datetime import datetime, timedelta
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS kids (kid TEXT PRIMARY KEY);
@@ -62,12 +63,18 @@ CREATE TABLE IF NOT EXISTS forgiven (
 CREATE TABLE IF NOT EXISTS returns (
     kid TEXT NOT NULL, day TEXT NOT NULL, returned_s INTEGER NOT NULL, PRIMARY KEY (kid, day));
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS unmatched (
+    kid TEXT NOT NULL, host TEXT NOT NULL, exe TEXT NOT NULL, name TEXT NOT NULL, first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL, minutes REAL NOT NULL, PRIMARY KEY (kid, host, exe));
+CREATE TABLE IF NOT EXISTS unmatched_ignored (kid TEXT NOT NULL, exe TEXT NOT NULL, PRIMARY KEY (kid, exe));
 """
+UNMATCHED_GAP_S = 120  # a longer gap between two reports of a program counts as a new run
+UNMATCHED_KEEP_DAYS = 14
 
 # tables with a kid column: "Remove kid" empties them for that kid
 _KID_TABLES = ("settings", "adjustments", "day_adjustments", "usage", "daily", "play_usage", "play_daily",
                "play_adjustments", "play_day_adjustments", "bonus_bookings", "learn_grants", "redeems",
-               "rollovers", "forgiven", "returns")
+               "rollovers", "forgiven", "returns", "unmatched", "unmatched_ignored")
 
 _REQUEST_COLS = "id, kid, kind, minutes, reason, created, expires, state, decided_by, granted_min, notified"
 
@@ -117,6 +124,43 @@ class Store:
                                  "(SELECT id FROM requests WHERE kid=?)", (kid,))
                 for table in (*_KID_TABLES, "requests", "kids"):
                     self._db.execute(f"DELETE FROM {table} WHERE kid=?", (kid,))  # noqa: S608 - fixed names
+
+    # --- played without play time (spec 2026-12-22-unmatched-games-design.md) ---------------------
+
+    def record_unmatched(self, kid: str, host: str, items: list[tuple[str, str]], now: datetime) -> None:
+        """A report of game-like programs: new rows, or name/last_seen updated and the time since the
+        previous report (at most UNMATCHED_GAP_S) added to the minutes."""
+        stamp = now.isoformat()
+        with self._lock:
+            with self._db:
+                for exe, name in items:
+                    row = self._db.execute("SELECT last_seen FROM unmatched WHERE kid=? AND host=? AND exe=?",
+                                           (kid, host, exe)).fetchone()
+                    if row is None:
+                        self._db.execute("INSERT INTO unmatched VALUES (?, ?, ?, ?, ?, ?, 0)",
+                                         (kid, host, exe, name, stamp, stamp))
+                        continue
+                    gap = (now - datetime.fromisoformat(row[0])).total_seconds()
+                    add = min(max(gap, 0), UNMATCHED_GAP_S) / 60
+                    self._db.execute("UPDATE unmatched SET name=?, last_seen=?, minutes=minutes+? "
+                                     "WHERE kid=? AND host=? AND exe=?", (name, stamp, add, kid, host, exe))
+
+    def unmatched(self, kid: str) -> list[dict]:
+        """The kid's rows without ignored programs, newest last_seen first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT host, exe, name, first_seen, last_seen, minutes FROM unmatched u WHERE kid=? AND NOT EXISTS "
+                "(SELECT 1 FROM unmatched_ignored i WHERE i.kid=u.kid AND i.exe=u.exe) "
+                "ORDER BY last_seen DESC, host, exe", (kid,)).fetchall()
+        keys = ("host", "exe", "name", "first_seen", "last_seen", "minutes")
+        return [dict(zip(keys, r)) for r in rows]
+
+    def ignore_unmatched(self, kid: str, exe: str) -> None:
+        self._exec("INSERT OR IGNORE INTO unmatched_ignored (kid, exe) VALUES (?, ?)", (kid, exe))
+
+    def expire_unmatched(self, now: datetime) -> None:
+        cut = (now - timedelta(days=UNMATCHED_KEEP_DAYS)).isoformat()
+        self._exec("DELETE FROM unmatched WHERE last_seen < ?", (cut,))
 
     def get_setting(self, kid: str, key: str, default: str | None = None) -> str | None:
         row = self._one("SELECT value FROM settings WHERE kid=? AND key=?", (kid, key))

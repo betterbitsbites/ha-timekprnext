@@ -113,3 +113,38 @@ def test_removed_group_stays_known_and_its_switch_goes(tmp_path):
 def test_no_groups_ever_means_unmanaged(tmp_path):
     bus, store, svc = make(tmp_path, [])
     assert settings(bus).play_known == "" and state(bus)["play_groups"] == {}
+
+
+# --- masks for found programs --------------------------------------------------------------------
+
+def _matches_like_timekpr(mask, path):
+    import re
+    return any(re.search(p, path) for p in (f"^{mask}$", rf"[/\\]{mask}$", rf"[/\\]{mask} "))
+
+
+def test_mask_for():
+    from tk_budget.play_groups import mask_for
+    exe = "/home/k/Games/x/Game Bin.x86_64"
+    m = mask_for(exe)
+    assert m == ".*/Game\\ Bin\\.x86_64"
+    assert _matches_like_timekpr(m, exe) and not _matches_like_timekpr(m, "/opt/Game Bin.x86_64.old")
+
+
+def test_mask_for_shared_runner():
+    from tk_budget.play_groups import mask_for
+    assert mask_for("/usr/bin/wine64-preloader") is None
+    assert mask_for("/usr/lib/jvm/bin/java") is None
+
+
+def test_mask_for_refuses_brackets():
+    from tk_budget.play_groups import mask_for
+    assert mask_for("/opt/g/[game]") is None
+    assert mask_for("/opt/g/a;b") is None
+
+
+def test_group_matching():
+    from tk_budget.play_groups import group_matching
+    steam = group_matching("/home/k/.local/share/Steam/ubuntu12_32/reaper", DEFAULT_PLAY_GROUPS)
+    assert steam is not None and steam.name == "Steam"
+    assert group_matching("/usr/bin/wine64-preloader", DEFAULT_PLAY_GROUPS).name == "Wine"
+    assert group_matching("/opt/x", DEFAULT_PLAY_GROUPS) is None

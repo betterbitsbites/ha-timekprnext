@@ -95,3 +95,32 @@ def parse_play_groups(raw: object) -> list[PlayGroup]:
 
 def masks_of(groups: Iterable[PlayGroup]) -> list[str]:
     return [m for g in groups for m in g.masks]
+
+
+# --- masks for programs played without play time (spec 2026-12-22-unmatched-games-design.md) --------
+
+# programs that run every game of their kind under the same path: a mask for them would count them all
+SHARED_RUNNERS = frozenset({"wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "reaper",
+                            "java", "umu-run", "proton"})
+
+
+def mask_for(exe: str) -> str | None:
+    """The mask for one program, `.*/<basename>`; None for a shared runner or a name no mask can hold."""
+    base = exe.rstrip("/").rsplit("/", 1)[-1]
+    if not base or base in SHARED_RUNNERS:
+        return None
+    mask = ".*/" + re.escape(base)
+    return mask if _valid_mask(mask) else None
+
+
+def _timekpr_match(mask: str, path: str) -> bool:
+    """timekpr's three forms of a mask (server/user/playtime.py)."""
+    try:
+        return any(re.search(p, path) for p in (f"^{mask}$", rf"[/\\]{mask}$", rf"[/\\]{mask} "))
+    except re.error:
+        return False
+
+
+def group_matching(exe: str, groups: Iterable[PlayGroup]) -> PlayGroup | None:
+    """The first group with a mask that timekpr would match against this program path."""
+    return next((g for g in groups if any(_timekpr_match(m, exe) for m in g.masks)), None)

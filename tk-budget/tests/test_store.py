@@ -163,3 +163,56 @@ def test_learn_and_redeem_per_day(tmp_path):
     s.add_redeemed_s("kid-a", "2026-11-16", 3600)
     s.add_redeemed_s("kid-a", "2026-11-16", 600)
     assert s.redeemed_days("kid-a") == {"2026-11-16": 4200}
+
+
+# --- played without play time --------------------------------------------------------------------
+
+def _t(seconds):
+    from datetime import datetime, timedelta
+    return datetime(2026, 12, 22, 18, 0) + timedelta(seconds=seconds)
+
+
+def test_record_and_minutes(tmp_path):
+    s = Store(str(tmp_path / "db.sqlite"))
+    for sec in (0, 60, 300):
+        s.record_unmatched("kid-a", "pc1", [("/opt/g/game", "game")], _t(sec))
+    [row] = s.unmatched("kid-a")
+    assert row["host"] == "pc1" and row["exe"] == "/opt/g/game" and row["name"] == "game"
+    assert row["minutes"] == 3.0  # 1 min, then a 240 s gap capped at 120 s
+    assert row["first_seen"] == _t(0).isoformat() and row["last_seen"] == _t(300).isoformat()
+
+
+def test_unmatched_newest_first(tmp_path):
+    s = Store(str(tmp_path / "db.sqlite"))
+    s.record_unmatched("kid-a", "pc1", [("/a", "a")], _t(0))
+    s.record_unmatched("kid-a", "pc2", [("/b", "b")], _t(60))
+    assert [r["exe"] for r in s.unmatched("kid-a")] == ["/b", "/a"]
+    assert s.unmatched("kid-b") == []
+
+
+def test_ignore_hides_on_every_host(tmp_path):
+    s = Store(str(tmp_path / "db.sqlite"))
+    for host in ("pc1", "pc2"):
+        s.record_unmatched("kid-a", host, [("/opt/g/game", "game")], _t(0))
+    s.ignore_unmatched("kid-a", "/opt/g/game")
+    assert s.unmatched("kid-a") == []
+    s.record_unmatched("kid-a", "pc1", [("/opt/g/game", "game")], _t(60))
+    assert s.unmatched("kid-a") == []
+
+
+def test_expire_after_14_days(tmp_path):
+    from datetime import timedelta
+    s = Store(str(tmp_path / "db.sqlite"))
+    s.record_unmatched("kid-a", "pc1", [("/old", "old")], _t(0))
+    s.record_unmatched("kid-a", "pc1", [("/new", "new")], _t(0) + timedelta(days=10))
+    s.expire_unmatched(_t(0) + timedelta(days=14, seconds=1))
+    assert [r["exe"] for r in s.unmatched("kid-a")] == ["/new"]
+
+
+def test_delete_kid_drops_rows(tmp_path):
+    s = Store(str(tmp_path / "db.sqlite"))
+    s.record_unmatched("kid-a", "pc1", [("/opt/g/game", "game")], _t(0))
+    s.ignore_unmatched("kid-a", "/x")
+    s.delete_kid("kid-a")
+    s.record_unmatched("kid-a", "pc1", [("/x", "x")], _t(60))
+    assert [r["exe"] for r in s.unmatched("kid-a")] == ["/x"]
