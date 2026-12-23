@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.3 (add-on; tk-agent only the version)
+
+**Launchers no longer count as play time; new play group Launchers.** The play group Minecraft now counts Minecraft only while it runs, no longer an open launcher (Lunar Client often stays in the tray); Lunar's game is matched by its own Java (`.*/.lunarclient/jre/.*/bin/java`). The launchers (Lunar Client, Epic Games Launcher, Heroic, Badlion, NoRisk, Prism Launcher, MultiMC, PolyMC, Feather, Modrinth, GDLauncher, CurseForge) are the new group **Launchers**, off by default: switch **Play: Launchers** on for a kid whose open launchers should count. At the update a Minecraft group with the default masks is split in two; a changed one keeps its masks, only `.*(L|l)unar.*` becomes the Lunar Java mask.
+
 ## 0.27.2 (add-on; tk-agent only the version)
 
 **Stop play time asks first.** All cards ask "Stop play time? All games on all PCs are closed; unsaved progress is lost." before stopping. The app card has it with the add-on update; the built-in, Mushroom and kid cards in existing dashboards get it when you add them again with "Add to dashboard" (or copy the YAML from `docs/cards/`).
