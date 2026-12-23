@@ -209,3 +209,16 @@ def test_dashboard_style_app_is_accepted():
 def test_migrate_upgrades_old_default_masks():
     doc = sd.migrate({"play_groups": [{"name": "Steam", "masks": ".*/ubuntu12_32/reaper; .*/x", "default": True}]})
     assert doc["play_groups"][0]["masks"] == ".*/(ubuntu12_32/reaper|steamapps/common/.*);.*/x"
+
+
+def test_game_lock_mode_per_kid():
+    doc = sd.migrate({})
+    assert doc["game_lock_mode"] == {}
+    doc = sd.apply_kid(doc, "kid-a", {"game_lock": [], "game_lock_mode": "running"})
+    assert doc["game_lock_mode"] == {"kid-a": "running"}
+    assert sd.view(doc, ["kid-a"], {})["kids"]["kid-a"]["game_lock_mode"] == "running"
+    doc = sd.apply_kid(doc, "kid-a", {"game_lock": [], "game_lock_mode": "left"})
+    assert doc["game_lock_mode"] == {}  # the default is not stored
+    assert sd.view(doc, ["kid-a"], {})["kids"]["kid-a"]["game_lock_mode"] == "left"
+    with pytest.raises(sd.SettingsError):
+        sd.apply_kid(doc, "kid-a", {"game_lock": [], "game_lock_mode": "sometimes"})

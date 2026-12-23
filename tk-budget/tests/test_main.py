@@ -386,3 +386,10 @@ def test_settings_page_port_taken_is_logged_not_fatal(monkeypatch, tmp_path):
     from tk_budget import main
     monkeypatch.setattr(main.SettingsServer, "start", lambda self: (_ for _ in ()).throw(OSError("in use")))
     assert main.start_settings_page(Store(str(tmp_path / "db.sqlite")), object(), object()) is None
+
+
+def test_game_lock_modes_only_with_the_feature():
+    doc = _sd.migrate({"advanced": {"game_lock": True}, "game_lock_mode": {"kid-a": "running", "kid-b": "x"}})
+    assert options_from_doc(doc)["game_lock_modes"] == {"kid-a": "running"}
+    doc["advanced"]["game_lock"] = False
+    assert options_from_doc(doc)["game_lock_modes"] == {}

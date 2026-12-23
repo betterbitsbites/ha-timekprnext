@@ -87,6 +87,8 @@ def options_from_doc(opts: Mapping) -> dict:
         "familylink": _load_familylink(opts.get("familylink")) if advanced["phone_time"] else {},
         "game_lock": game_lock,
         "pihole_lock": pihole_lock,
+        "game_lock_modes": ({k: m for k, m in opts["game_lock_mode"].items() if m in settings_doc.GAME_LOCK_MODES}
+                            if advanced["game_lock"] and isinstance(opts.get("game_lock_mode"), dict) else {}),
         "pc_clients": _load_pc_clients(opts.get("pc_clients")),
         "pihole_url": str(opts.get("pihole_url") or "").strip(),
         "pihole_password": str(opts.get("pihole_password") or ""),
@@ -443,7 +445,8 @@ def main() -> None:
     service = BudgetService(bus, store, SystemClock(), phone_kids=phone.keys(), link_base=opts["link_base_url"],
                             lang=opts["dashboard_language"], parents=opts["parents"],
                             features=opts["experimental"], dashboard_kids=opts["dashboard_kids"],
-                            play_groups=opts["play_groups"], advanced=opts["advanced"])
+                            play_groups=opts["play_groups"], advanced=opts["advanced"],
+                            game_lock_modes=opts["game_lock_modes"])
     poller = PhonePoller(phone, os.environ, _urllib_fetch)
     service.start()
     start_links(service.connect_url, opts["link_port"])

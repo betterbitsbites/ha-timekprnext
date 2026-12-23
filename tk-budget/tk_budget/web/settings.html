@@ -98,6 +98,7 @@ const T = {
     pcs: "PCs", no_pcs: "not reported by a PC yet (only in the settings)",
     familylink: "Phone time sensor", familylink_hint: "A sensor with today's phone screen time in minutes, e.g. from Google Family Link; it counts into the daily total.",
     fsensor: "Sensor entity (empty: none)",
+    lock_mode: "Network open for games", lock_mode_left: "while play time is left", lock_mode_running: "only while play time runs (a game, or Start play time)",
     lock: "Game lock", lock_hint: "What happens when the kid's playtime or time is up, undone when time is back. In this order.",
     type: "Type", t_entity: "Switch an entity", t_action: "Call an action", t_pihole: "Pi-hole group",
     entity: "Entity, e.g. switch.games_allowed", owl: "On when locked (a rule that blocks games); off: off when locked",
@@ -146,6 +147,7 @@ const T = {
     pcs: "PCs", no_pcs: "noch von keinem PC gemeldet (nur in den Einstellungen)",
     familylink: "Handyzeit-Sensor", familylink_hint: "Ein Sensor mit der heutigen Bildschirmzeit des Handys in Minuten, z. B. aus Google Family Link; sie zählt in die Tagessumme.",
     fsensor: "Sensor-Entität (leer: keine)",
+    lock_mode: "Netz offen für Spiele", lock_mode_left: "solange Spielzeit übrig ist", lock_mode_running: "nur solange Spielzeit läuft (ein Spiel, oder Spielzeit starten)",
     lock: "Spielsperre", lock_hint: "Was passiert, wenn Spielzeit oder Zeit des Kindes aufgebraucht ist; rückgängig, wenn wieder Zeit da ist. In dieser Reihenfolge.",
     type: "Art", t_entity: "Entität schalten", t_action: "Aktion aufrufen", t_pihole: "Pi-hole-Gruppe",
     entity: "Entität, z. B. switch.games_allowed", owl: "Bei Sperre an (eine Regel, die Spiele sperrt); aus: bei Sperre aus",
@@ -455,8 +457,10 @@ function kid(name) {
     on.phone_time && section(t.familylink, t.familylink_hint,
             el("div", { "data-field": "familylink" }, field(t.fsensor, bind(text(k.familylink, { list: "sensors" }), k, "familylink")))),
     on.game_lock && section(t.lock, t.lock_hint, el("p", { class: "hint", text: t.pihole_lock_note }), missingPcs(k),
+            el("div", { "data-field": "game_lock_mode" }, field(t.lock_mode, bind(select(k.game_lock_mode || "left",
+              [["left", t.lock_mode_left], ["running", t.lock_mode_running]]), k, "game_lock_mode"))),
             listEditor(k.game_lock, lockEntry, () => ({ entity: "", when: "both" }), "game_lock")),
-    saveBar(() => api("PUT", "api/kid/" + encodeURIComponent(name), { familylink: k.familylink, game_lock: k.game_lock })),
+    saveBar(() => api("PUT", "api/kid/" + encodeURIComponent(name), { familylink: k.familylink, game_lock: k.game_lock, game_lock_mode: k.game_lock_mode || "left" })),
     section(t.remove_kid, t.remove_hint, remove),
   ].filter(Boolean);
 }

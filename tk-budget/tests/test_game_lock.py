@@ -291,3 +291,8 @@ def test_same_failure_is_logged_once(caplog):
         assert w.apply_once() is True
     warnings = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(warnings) == 1 and "retrying every 0s" in warnings[0].getMessage()
+
+
+def test_settings_page_has_the_game_lock_mode():
+    page = (ROOT / "tk_budget" / "web" / "settings.html").read_text()
+    assert "game_lock_mode" in page and "lock_mode_running" in page and page.count("lock_mode_left") >= 3

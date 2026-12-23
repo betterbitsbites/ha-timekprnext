@@ -52,8 +52,15 @@ DIRECT_MIN, DIRECT_STEP = 5, 5
 REASON_MAX = 100
 DIRECT_MAX = 600
 # The only entities a kid's ha-rbac role may control (spec: kid card, README ha-rbac guide).
-KID_CONTROLS = ("request_kind", "request_minutes", "request_reason", "request_send", "request_withdraw")
-BONUS_SET_KEYS = KID_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct", "bonus_revoke",
+REQUEST_CONTROLS = ("request_kind", "request_minutes", "request_reason", "request_send", "request_withdraw")
+# play time on demand (spec 2026-12-23-play-session-design.md): the kid may use these too
+PLAY_CONTROLS = ("play_start", "play_stop", "play_duration")
+KID_CONTROLS = REQUEST_CONTROLS + PLAY_CONTROLS
+# play duration: stored minutes (0 = until stopped) -> label per language
+PLAY_DURATIONS = {"en": {15: "15 min", 30: "30 min", 60: "60 min", 0: "until stopped"},
+                  "de": {15: "15 Min", 30: "30 Min", 60: "60 Min", 0: "bis gestoppt"}}
+PLAY_DURATION_DEFAULT = 30
+BONUS_SET_KEYS = REQUEST_CONTROLS + ("direct_minutes", "direct_reason", "bonus_book", "bonus_deduct", "bonus_revoke",
                                   "request_approve", "request_deny")
 _KID_RE = re.compile(r"^[a-z0-9-][a-z0-9_-]*$")  # leading "_" is reserved (`_budget`)
 
@@ -63,7 +70,7 @@ _FEATURE_OBJECTS = {
     "play_time": {"play_week_paused", "play_week_mode", "playing", "play_limit_active", "weekly_play_budget",
                   "daily_play_active", "daily_play_limit", "play_today", "remaining_play", "play_week_left_pct",
                   "play_today_left_pct", "play_plus_15", "play_minus_15",
-                  "weekly_play_min", "daily_play_min", "playing_unmatched"},  # setting keys of the same feature
+                  "weekly_play_min", "daily_play_min", "playing_unmatched", "play_session", *PLAY_CONTROLS},  # setting keys of the same feature
     "day_unlock": {"day_unlock", "day_unlock_free_min", "unlock_day", "relock_day", "day_locked",
                    "request", "request_kind", "request_send", "request_withdraw", "request_approve", "request_deny"},
     "bonus": {"bonus", "learn_today", "direct_minutes", "direct_reason", "bonus_book", "bonus_revoke",
@@ -531,6 +538,20 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              json_attributes_topic=st,
              json_attributes_template="{{ {'playing_by_host': value_json.playing_by_host} | tojson }}")
     out.append((_topic("sensor", kid, "playing"), p))
+
+    # play time on demand, on the kid's device (the kid's card uses them)
+    for obj, name, icon in (("play_start", "Start play time", "mdi:play-circle"),
+                            ("play_stop", "Stop play time", "mdi:stop-circle")):
+        p = _base(kid, "button", obj, name)
+        p.update(command_topic=set_topic(kid, obj), payload_press="PRESS", icon=icon)
+        out.append((_topic("button", kid, obj), p))
+    p = _base(kid, "select", "play_duration", "Play duration")
+    p.update(state_topic=st, command_topic=set_topic(kid, "play_duration"), value_template="{{ value_json.play_duration }}",
+             options=list(PLAY_DURATIONS.get(lang, PLAY_DURATIONS["en"]).values()), icon="mdi:timer-play-outline")
+    out.append((_topic("select", kid, "play_duration"), p))
+    p = _base(kid, "sensor", "play_session", "Play time on demand")
+    p.update(state_topic=st, icon="mdi:gamepad-round", value_template="{{ value_json.play_session }}")
+    out.append((_topic("sensor", kid, "play_session"), p))
 
     p = _base(kid, "switch", PLAY_WEEK_KEY, "Weekly play limit active")
     p.update(state_topic=st, command_topic=set_topic(kid, PLAY_WEEK_KEY), payload_on="ON", payload_off="OFF",

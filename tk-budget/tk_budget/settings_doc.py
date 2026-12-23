@@ -23,7 +23,9 @@ EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screen
 # the old option names; everything else (broker, db_path, link_port) stays an add-on option
 DOC_KEYS = ("dashboard_kids", "dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard",
             "parents", "telegram_config_entry_id", "familylink", "game_lock", "pihole_url", "pihole_password",
-            "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients", "advanced")
+            "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients", "advanced",
+            "game_lock_mode")
+GAME_LOCK_MODES = ("left", "running")  # open while play time is left (default) / only while play runs
 GENERAL_KEYS = ("dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard", "parents",
                 "telegram_config_entry_id", "pihole_url", "pihole_password", "pihole_verify_tls", "play_groups",
                 "link_base_url", "experimental", "pc_clients", "advanced")
@@ -62,6 +64,9 @@ def migrate(raw: dict) -> dict:
     doc.setdefault("pihole_password", "")
     doc.setdefault("pihole_verify_tls", False)
     doc.setdefault("pc_clients", {})
+    modes = doc.get("game_lock_mode")
+    doc["game_lock_mode"] = ({k: m for k, m in modes.items() if m in GAME_LOCK_MODES and m != "left"}
+                             if isinstance(modes, dict) else {})
     doc.setdefault("play_groups", _default_play_groups())
     for pg in doc["play_groups"] if isinstance(doc["play_groups"], list) else []:
         if isinstance(pg, dict) and isinstance(pg.get("masks"), str):  # old default masks, shown and saved new
@@ -92,7 +97,8 @@ def view(doc: dict, kids, hosts) -> dict:
     for kid in sorted(set(kids) | set(kids_in(doc))):
         fl = next((e.get("entity", "") for e in doc.get("familylink", []) if e.get("kid") == kid), "")
         lock = [_entry_view(e) for e in doc.get("game_lock", []) if e.get("kid") == kid]
-        out[kid] = {"familylink": fl, "game_lock": lock, "hosts": list(hosts.get(kid, []))}
+        out[kid] = {"familylink": fl, "game_lock": lock, "hosts": list(hosts.get(kid, [])),
+                    "game_lock_mode": doc.get("game_lock_mode", {}).get(kid, "left")}
     return {"general": general, "kids": out}
 
 
@@ -198,6 +204,9 @@ def apply_kid(doc: dict, kid: str, data: dict) -> dict:
     entity = _text(data.get("familylink"))
     if entity and not _SENSOR_RE.fullmatch(entity):
         raise SettingsError("familylink", "a sensor entity like sensor.<child>_daily_screen_time")
+    mode = data.get("game_lock_mode", "left")
+    if mode not in GAME_LOCK_MODES:
+        raise SettingsError("game_lock_mode", "left or running")
     entries = []
     for i, e in enumerate(data.get("game_lock") or []):
         if not isinstance(e, dict):
@@ -215,6 +224,9 @@ def apply_kid(doc: dict, kid: str, data: dict) -> dict:
             raise SettingsError(f"game_lock.{i}", str(err)) from None
         entries.append({"kid": kid, **clean})
     new = copy.deepcopy(doc)
+    new["game_lock_mode"] = {k: m for k, m in (new.get("game_lock_mode") or {}).items() if k != kid}
+    if mode != "left":
+        new["game_lock_mode"][kid] = mode
     new["familylink"] = [e for e in new.get("familylink", []) if e.get("kid") != kid]
     if entity:
         new["familylink"].append({"kid": kid, "entity": entity})

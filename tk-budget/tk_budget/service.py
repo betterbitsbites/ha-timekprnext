@@ -136,13 +136,34 @@ class Snapshot:
 OLD_AGENT = {"en": "before 0.7.3", "de": "vor 0.7.3"}  # agents before 0.7.3 publish no version
 
 
+GAME_LOCK_MODES = ("left", "running")
+PLAY_GRACE = timedelta(minutes=2)  # a started session counts as play until a report shows it
+PLAY_CLOSE_DELAY = timedelta(seconds=60)  # mode "running": no play this long closes the network
+PLAY_TEXTS = {
+    "en": {"running": "runs until {time}", "idle": "not started", "day_locked": "day not unlocked",
+           "no_play": "no play time left", "not_at_pc": "not active at any PC",
+           "not_started": "not started at any PC"},
+    "de": {"running": "läuft bis {time}", "idle": "nicht gestartet", "day_locked": "Tag nicht freigegeben",
+           "no_play": "keine Spielzeit übrig", "not_at_pc": "an keinem PC aktiv",
+           "not_started": "an keinem PC gestartet"},
+}
+
+
 class BudgetService:
     CLOCK_SKEW_S = 600  # a PC's clock may be ahead of the add-on's
     def __init__(self, bus: Bus, store: Store, clock: Clock, phone_kids: Collection[str] = (),
                  link_base: str = "", lang: str = "en", parents: Collection[Mapping] = (),
                  features: Mapping[str, bool] | None = None, timer=_start_timer,
                  dashboard_kids: Collection[str] = (), play_groups: Collection[PlayGroup] = (),
-                 advanced: Mapping[str, bool] | None = None) -> None:
+                 advanced: Mapping[str, bool] | None = None,
+                 game_lock_modes: Mapping[str, str] | None = None) -> None:
+        # game lock per kid: "left" (open while play time is left) or "running" (open only while play runs)
+        self._game_lock_modes = {k: m for k, m in (game_lock_modes or {}).items() if m in GAME_LOCK_MODES}
+        # play time on demand (spec 2026-12-23-play-session-design.md), in memory:
+        # kid -> (started, until, shown in a report yet); kid -> note key; kid -> last time play was seen
+        self._play_sessions: dict[str, tuple[datetime, datetime, bool]] = {}
+        self._play_note: dict[str, str] = {}
+        self._play_seen: dict[str, datetime] = {}
         # advanced features (settings page); None: all on (an install from before, and the tests)
         self._advanced = dict(advanced) if advanced is not None else None
         self._play_groups = list(play_groups)  # option play_groups
@@ -977,6 +998,20 @@ class BudgetService:
             if self._packages_feature():
                 self._on_packages_set(kid, key, payload)
             return
+        if key in discovery.PLAY_CONTROLS:
+            if key == "play_duration":
+                labels = discovery.PLAY_DURATIONS.get(self._lang, discovery.PLAY_DURATIONS["en"])
+                minutes = next((m for m, label in labels.items() if label == payload), None)
+                if minutes is None:
+                    log.warning("ignoring play_duration %r", payload)
+                    return
+                self._store.set_setting(kid, "play_duration", str(minutes))
+            elif key == "play_start":
+                self._play_start(kid)
+            else:
+                self._play_stop(kid)
+            self._publish(kid, force=False)
+            return
         if key in ("message", "message_send"):
             if self._messages_on():
                 if key == "message":
@@ -1216,6 +1251,71 @@ class BudgetService:
 
     def _messages_on(self) -> bool:
         return bool(self._features.get("messages"))
+
+    def _play_minutes(self, kid: str) -> int:
+        v = self._store.get_setting(kid, "play_duration") or ""
+        return int(v) if v.isdigit() and int(v) in discovery.PLAY_DURATIONS["en"] else discovery.PLAY_DURATION_DEFAULT
+
+    def _play_start(self, kid: str) -> None:
+        now = self._clock.now()
+        s = self._snapshot(kid, now.date())
+        play_left = s.play_rem if s.play_limited else None
+        live = {h: v for (h, k), v in self._sessions.items() if k == kid and h not in self._offline}
+        if s.locked:
+            self._play_note[kid] = "day_locked"
+        elif play_left is not None and play_left <= 0:
+            self._play_note[kid] = "no_play"
+        elif not any(v.state == "active" and v.count > v.locked for v in live.values()):
+            self._play_note[kid] = "not_at_pc"
+        else:
+            midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
+            minutes = self._play_minutes(kid)
+            until = min(now + timedelta(minutes=minutes), midnight) if minutes else midnight
+            self._bus.publish(topics.action(kid), Action(op="play_start", ts=now.isoformat(),
+                              seconds=int((until - now).total_seconds())).to_json(), retain=False)
+            self._play_sessions[kid] = (now, until, False)
+            self._play_note.pop(kid, None)
+            log.info("play time on demand for %s until %s", kid, f"{until:%H:%M}")
+            return
+        log.info("play time on demand for %s refused: %s", kid, self._play_note[kid])
+
+    def _play_stop(self, kid: str) -> None:
+        now = self._clock.now()
+        self._bus.publish(topics.action(kid), Action(op="play_stop", ts=now.isoformat()).to_json(), retain=False)
+        self._play_sessions.pop(kid, None)
+        self._play_seen.pop(kid, None)
+        self._play_note.pop(kid, None)
+        log.info("play time of %s stopped", kid)
+
+    def _play_runs(self, kid: str, playing: str, now: datetime) -> bool:
+        """Whether play runs now (mode "running" opens the network); updates the on-demand session."""
+        label = PLACEHOLDER_LABEL.get(self._lang, PLACEHOLDER_LABEL["en"])
+        shown = label in [n.strip() for n in playing.split(",")]
+        session = self._play_sessions.get(kid)
+        in_grace = False
+        if session is not None:
+            started, until, seen = session
+            if now >= until or (seen and not shown):
+                del self._play_sessions[kid]  # over, or ended on the PC (timekpr, logout, lock)
+            elif shown and not seen:
+                self._play_sessions[kid] = (started, until, True)
+            elif not seen and now - started >= PLAY_GRACE:
+                del self._play_sessions[kid]
+                self._play_note[kid] = "not_started"
+            elif not seen:
+                in_grace = True
+        if playing != "none" or in_grace:
+            self._play_seen[kid] = now
+            return True
+        seen_at = self._play_seen.get(kid)
+        return seen_at is not None and now - seen_at < PLAY_CLOSE_DELAY
+
+    def _play_session_text(self, kid: str) -> str:
+        t = PLAY_TEXTS.get(self._lang, PLAY_TEXTS["en"])
+        session = self._play_sessions.get(kid)
+        if session is not None:
+            return t["running"].format(time=f"{session[1]:%H:%M}")
+        return t[self._play_note.get(kid, "idle")]
 
     def _send_message(self, kid: str) -> None:
         """A critical notification on every PC where the kid has a desktop session; nothing comes back,
@@ -1558,16 +1658,19 @@ class BudgetService:
         play_s = s.play_rem if play_limited else 0
         unmatched_now = self._unmatched_now(kid) if self._on("play_time") else []
         game_lock_active = self._store.get_setting(kid, "game_lock_active") != "OFF"
-        game_lock = game_lock_active and ((limited and eff <= 0) or (play_limited and play_s <= 0))
+        live = {h: v for (h, k), v in sorted(self._sessions.items()) if k == kid and h not in self._offline}
+        where = self._where(kid, live)
+        playing = self._playing(where)
+        play_runs = self._play_runs(kid, playing, self._clock.now())
+        idle = self._game_lock_modes.get(kid) == "running" and not play_runs
+        game_lock = game_lock_active and ((limited and eff <= 0) or (play_limited and play_s <= 0) or idle)
         if self._game_lock.get(kid) != game_lock:
             self._game_lock[kid] = game_lock
             self._game_lock_listener(kid, game_lock)
         rev = self._rev(kid)
         rem_json = Remaining(week=week, total_s=eff if limited else 0, limited=limited,
                              play_s=play_s, play_limited=play_limited, rev=rev).to_json()
-        live = {h: v for (h, k), v in sorted(self._sessions.items()) if k == kid and h not in self._offline}
         by_host = {h: v.count for h, v in live.items() if v.count > 0}
-        where = self._where(kid, live)
         state_json = json.dumps({
             "rev": rev,
             "applying": self._applying(kid, rev, live),
@@ -1585,7 +1688,10 @@ class BudgetService:
             "game_lock_active": game_lock_active,
             "playing_unmatched": bool(unmatched_now),
             "unmatched_programs": ", ".join(unmatched_now),
-            "playing": self._playing(where),
+            "playing": playing,
+            "play_session": self._play_session_text(kid),
+            "play_duration": discovery.PLAY_DURATIONS.get(self._lang, discovery.PLAY_DURATIONS["en"])[
+                self._play_minutes(kid)],
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},
             **self._window(where),
             "sessions": sum(by_host.values()),
