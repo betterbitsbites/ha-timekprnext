@@ -1,0 +1,7 @@
+{
+  "checks": [
+    {"name": "protocol tests", "cwd": "protocol", "cmd": ["{python}", "-m", "pytest", "-q"]},
+    {"name": "tk-agent tests", "cwd": "tk-agent", "cmd": ["{python}", "-m", "pytest", "-q"]},
+    {"name": "tk-budget tests", "cwd": "tk-budget", "cmd": ["{python}", "-m", "pytest", "-q"]}
+  ]
+}
