@@ -14,7 +14,7 @@ if TYPE_CHECKING:  # typing.Self is Python 3.11+; Ubuntu 22.04 ships 3.10
 
 EventType = Literal["time_low", "time_up", "login", "logout"]
 CmdOp = Literal["adjust_total", "adjust_play", "end_inactive", "logout", "screenshot", "message"]
-ActionOp = Literal["end_inactive", "logout", "message"]
+ActionOp = Literal["end_inactive", "logout", "message", "play_start", "play_stop"]
 UpdateState = Literal["started", "failed", "skipped"]
 _TAG_RE = re.compile(r"v\d+\.\d+\.\d+")
 _VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
@@ -172,12 +172,18 @@ class Sessions(_Payload):
 @dataclass(frozen=True)
 class Action(_Payload):
     """An action on the kid's sessions on every PC. op "message": show `title`/`text` as a critical
-    desktop notification (add-on option experimental.messages; nothing is reported back)."""
+    desktop notification (add-on option experimental.messages; nothing is reported back).
+    op "play_start": run play time for `seconds` without a game, at the PC where the kid is active;
+    op "play_stop": end that and every game of the kid (spec 2026-12-23-play-session-design.md)."""
 
     op: ActionOp
     ts: str
     title: str = ""
     text: str = ""
+    seconds: int = 0
+
+    def __post_init__(self) -> None:
+        _non_negative(seconds=self.seconds)
 
 
 @dataclass(frozen=True)

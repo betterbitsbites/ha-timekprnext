@@ -231,3 +231,11 @@ def test_decode_programs_caps():
     out = decode_programs(s)
     assert len(out) == 20 and all(len(n) == 120 for _, n in out)
     assert decode_programs("\t".join(["/x"] * 3) + "\n" + "/" + "p" * 900 + "\tn") == [("/x", "/x"), ("/" + "p" * 511, "n")]
+
+
+def test_action_play_start_and_stop():
+    a = Action(op="play_start", ts="2026-12-23T17:00:00", seconds=1800)
+    assert Action.from_json(a.to_json()) == a
+    assert Action.from_json('{"op":"play_stop","ts":"x"}').seconds == 0
+    with pytest.raises(ValueError):
+        Action(op="play_start", ts="x", seconds=-1)
