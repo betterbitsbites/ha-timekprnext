@@ -23,7 +23,7 @@ from tk_protocol.payloads import (Action, Applied, Cmd, Remaining, Screenshot, S
 
 from . import bonus, discovery, status
 from .engine import Limit, UsageLedger, capped_play_s, effective, limit, week_key
-from .play_groups import PlayGroup, masks_of
+from .play_groups import PLACEHOLDER_LABEL, PLACEHOLDER_MASK, PlayGroup, masks_of
 from .store import Store
 
 log = logging.getLogger(__name__)
@@ -329,7 +329,8 @@ class BudgetService:
     def _play_known(self, kid: str) -> list[str]:
         """Every mask HA ever managed for the kid, so the agents also remove masks of removed groups."""
         known = json.loads(self._store.get_setting(kid, PLAY_KNOWN_KEY) or "[]")
-        new = [m for m in dict.fromkeys(masks_of(self._play_groups)) if m not in known]
+        own = [PLACEHOLDER_MASK] if self._play_groups else []
+        new = [m for m in dict.fromkeys([*masks_of(self._play_groups), *own]) if m not in known]
         if new:
             known += new
             self._store.set_setting(kid, PLAY_KNOWN_KEY, json.dumps(known))
@@ -1439,8 +1440,11 @@ class BudgetService:
 
     def _publish_settings(self, kid: str) -> None:
         on = self._play_on(kid)
-        wanted = (";".join(a for g in self._play_groups if on[g.slug] for a in g.activities())
-                  if self._on("play_time") else "")
+        acts = [a for g in self._play_groups if on[g.slug] for a in g.activities()]
+        label = PLACEHOLDER_LABEL.get(self._lang, PLACEHOLDER_LABEL["en"])
+        # the placeholder only where HA manages play groups at all (no groups: timekpr stays untouched)
+        own = [f"{PLACEHOLDER_MASK}[{label}]"] if self._play_groups else []
+        wanted = ";".join([*acts, *own]) if self._on("play_time") else ""
         s = Settings(time_up_action=self._time_up_action(kid), rev=self._rev(kid), play_activities=wanted,
                      play_known=";".join(self._play_known(kid)), window_title=self._window_on(),
                      packages=self._packages(kid)[0], packages_until=self._packages(kid)[1])

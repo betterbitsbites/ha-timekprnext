@@ -53,6 +53,12 @@ DEFAULT_PLAY_GROUPS = [
 ]
 
 
+# play time on demand (spec 2026-12-23-play-session-design.md): the agents' placeholder program, counted
+# like a game for every kid while the feature Play time is on; its label is the add-on's language
+PLACEHOLDER_MASK = ".*/tk-agent/tk-playtime"
+PLACEHOLDER_LABEL = {"en": "Play time", "de": "Spielzeit"}
+
+
 def _valid_mask(mask: str) -> bool:
     if any(c in mask for c in "[];"):
         return False

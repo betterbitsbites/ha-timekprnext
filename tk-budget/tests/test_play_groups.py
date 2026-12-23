@@ -80,8 +80,8 @@ def test_switches_announced_and_defaults_sent(tmp_path):
     assert cfg["command_topic"] == discovery.set_topic(KID, "play_group_steam")
     assert cfg["value_template"] == "{{ 'ON' if value_json.play_groups['steam'] else 'OFF' }}"
     s = settings(bus)
-    assert s.play_activities == ".*/(ubuntu12_32/reaper|steamapps/common/.*)[Steam]"
-    assert s.play_known == ".*/(ubuntu12_32/reaper|steamapps/common/.*);.*/wine(64)?(-preloader)?"
+    assert s.play_activities == ".*/(ubuntu12_32/reaper|steamapps/common/.*)[Steam];.*/tk-agent/tk-playtime[Play time]"
+    assert s.play_known == ".*/(ubuntu12_32/reaper|steamapps/common/.*);.*/wine(64)?(-preloader)?;.*/tk-agent/tk-playtime"
     assert state(bus)["play_groups"] == {"steam": True, "wine": False}
 
 
@@ -91,7 +91,7 @@ def test_switch_changes_activities_and_bumps_rev(tmp_path):
     bus.publish(discovery.set_topic(KID, "play_group_wine"), "ON")
     bus.publish(discovery.set_topic(KID, "play_group_steam"), "OFF")
     s = settings(bus)
-    assert s.play_activities == ".*/wine(64)?(-preloader)?[Wine]" and s.rev == rev + 2
+    assert s.play_activities == ".*/wine(64)?(-preloader)?[Wine];.*/tk-agent/tk-playtime[Play time]" and s.rev == rev + 2
     assert state(bus)["play_groups"] == {"steam": False, "wine": True}
     bus.publish(discovery.set_topic(KID, "play_group_wine"), "maybe")
     bus.publish(discovery.set_topic(KID, "play_group_gone"), "ON")
@@ -103,7 +103,7 @@ def test_removed_group_stays_known_and_its_switch_goes(tmp_path):
     bus2 = InMemoryBus()
     BudgetService(bus2, store, FixedClock(MONDAY), play_groups=[STEAM]).start()
     s = Settings.from_json(bus2.retained[topics.settings(KID)])
-    assert s.play_activities == ".*/(ubuntu12_32/reaper|steamapps/common/.*)[Steam]"
+    assert s.play_activities == ".*/(ubuntu12_32/reaper|steamapps/common/.*)[Steam];.*/tk-agent/tk-playtime[Play time]"
     assert ".*/wine(64)?(-preloader)?" in s.play_known.split(";")      # its masks are removed on the PCs
     assert bus2.retained.get(f"homeassistant/switch/tk_{KID}/play_group_wine/config", "") == ""
     assert any(t == f"homeassistant/switch/tk_{KID}/play_group_wine/config" and p == ""
@@ -167,3 +167,14 @@ def test_steam_mask_of_0_26_0_is_upgraded():
     from tk_budget.play_groups import STEAM_MASK, parse_play_groups
     g = parse_play_groups([{"name": "Steam", "masks": ".*/(ubuntu12_32|steamrt64)/reaper", "default": True}])
     assert g[0].masks == (STEAM_MASK,) == (".*/(ubuntu12_32/reaper|steamapps/common/.*)",)
+
+
+def test_placeholder_activity_for_play_time_on_demand(tmp_path):
+    from tk_budget.play_groups import PLACEHOLDER_MASK
+    bus, store, svc = make(tmp_path, [STEAM])
+    s = settings(bus)
+    assert PLACEHOLDER_MASK == ".*/tk-agent/tk-playtime"
+    assert s.play_activities.split(";")[-1] == ".*/tk-agent/tk-playtime[Play time]"
+    assert PLACEHOLDER_MASK in s.play_known.split(";")
+    bus.publish(discovery.set_topic(KID, "play_group_steam"), "OFF")
+    assert settings(bus).play_activities == ".*/tk-agent/tk-playtime[Play time]"  # no group on: still there
