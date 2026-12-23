@@ -1839,3 +1839,123 @@ def test_message_old_or_without_graphical_session_is_dropped(shot_env):
     for job in jobs:
         job()
     assert cap.messages is None
+
+
+# --- play time on demand (spec 2026-12-23-play-session-design.md) ----------------------------------
+
+class FakePlay:
+    def __init__(self) -> None:
+        self.on: dict[str, int] = {}
+        self.stopped: list[str] = []
+        self.killed: list[tuple[str, list[str]]] = []
+        self.installed = 0
+
+    def install(self) -> None:
+        self.installed += 1
+
+    def running(self, kid):
+        return kid in self.on
+
+    def start(self, kid, seconds):
+        if kid in self.on:
+            return False
+        self.on[kid] = seconds
+        return True
+
+    def stop(self, kid):
+        self.stopped.append(kid)
+        self.on.pop(kid, None)
+
+    def kill_games(self, kid, activities):
+        self.killed.append((kid, [a.label for a in activities]))
+        return []
+
+
+PLAY_ACTS = ".*/g/game[Game];.*/tk-agent/tk-playtime[Play time]"
+
+
+@pytest.fixture
+def odenv(env):
+    agent, bus, tk, clock = env
+    fs, fp = FakeSessions(), FakePlay()
+    fs.by_user[USER] = [sess("1")]
+    tk.activities = PLAY_ACTS
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, fs, play=fp, spawn=lambda job: job())
+    agent.start()
+    agent.tick()
+    return agent, bus, tk, clock, fs, fp
+
+
+def play_action(bus, op, clock, seconds=0, kid=KID):
+    bus.publish(topics.action(kid), Action(op=op, ts=clock.now().isoformat(), seconds=seconds).to_json())
+
+
+def test_placeholder_installed_at_start(odenv):
+    assert odenv[5].installed == 1
+
+
+def test_play_start_runs_the_placeholder_in_an_active_session(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    assert fp.on == {USER: 1800}
+
+
+@pytest.mark.parametrize("session", [sess("1", locked=True), sess("1", state="online"),
+                                     Session(id="1", cls="user", type="tty", state="active", locked=False,
+                                             remote=False)])
+def test_play_start_needs_an_active_unlocked_desktop(odenv, session):
+    agent, bus, tk, clock, fs, fp = odenv
+    fs.by_user[USER] = [session]
+    play_action(bus, "play_start", clock, 1800)
+    assert fp.on == {}
+
+
+def test_play_stop_ends_placeholder_and_games(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    play_action(bus, "play_stop", clock)
+    assert fp.on == {} and fp.stopped == [USER]
+    assert fp.killed == [(USER, ["Game", "Play time"])]
+
+
+def test_placeholder_ends_at_logout(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    fs.by_user[USER] = []
+    agent.tick()
+    assert fp.on == {}
+
+
+def test_placeholder_ends_after_5_minutes_locked(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    fs.by_user[USER] = [sess("1", locked=True)]
+    agent.tick()
+    clock.set(clock.now() + timedelta(minutes=4))
+    agent.tick()
+    assert fp.on == {USER: 1800}
+    clock.set(clock.now() + timedelta(minutes=1, seconds=1))
+    agent.tick()
+    assert fp.on == {}
+
+
+def test_placeholder_survives_a_short_lock(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    fs.by_user[USER] = [sess("1", locked=True)]
+    agent.tick()
+    clock.set(clock.now() + timedelta(minutes=4))
+    fs.by_user[USER] = [sess("1")]
+    agent.tick()
+    fs.by_user[USER] = [sess("1", locked=True)]
+    clock.set(clock.now() + timedelta(minutes=4))
+    agent.tick()
+    assert fp.on == {USER: 1800}
+
+
+def test_placeholder_ends_when_its_mask_is_gone(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    play_action(bus, "play_start", clock, 1800)
+    tk.activities = ".*/g/game[Game]"
+    agent.tick()
+    assert fp.on == {}

@@ -17,6 +17,7 @@ from .config import load
 from .meter import UsageMeter
 from .packages import PackageAccess
 from .gamelike import GameDetector
+from .play_session import PlaySessions
 from .playing import ProcScanner
 from .screenshot import Capturer
 from .sessions import Loginctl, RustdeskProbe
@@ -44,7 +45,7 @@ def main() -> None:
                   lambda name: UsageMeter(os.path.join(cfg.state_dir, f"{name}.json"), clock), clock, Loginctl(), ProcScanner(), Capturer(),
                   rustdesk=RustdeskProbe(cfg.rustdesk_port).available,
                   updater=Updater(os.path.join(cfg.state_dir, "update")), packages=PackageAccess(),
-                  detector=GameDetector())
+                  detector=GameDetector(), play=PlaySessions())
     agent.start()
     log.info("tk-agent %s on %s running for all timekpr users", __version__, cfg.host_id)
     while True:

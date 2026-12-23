@@ -106,6 +106,18 @@ class CapturerLike(Protocol):
     def message(self, kid: str, session: Session | None, title: str, text: str) -> None: ...
 
 
+class PlayLike(Protocol):
+    def install(self) -> None: ...
+    def running(self, kid: str) -> bool: ...
+    def start(self, kid: str, seconds: int) -> bool: ...
+    def stop(self, kid: str) -> None: ...
+    def kill_games(self, kid: str, activities: list) -> list[int]: ...
+
+
+PLAY_LOCKED_MAX = timedelta(minutes=5)  # a placeholder ends after this long on a locked screen
+PLACEHOLDER_MASK = "tk-agent/tk-playtime"
+
+
 class SessionsLike(Protocol):
     def sessions(self, user: str) -> list[Session]: ...
     def terminate_session(self, session_id: str) -> None: ...
@@ -148,8 +160,12 @@ class Agent:
                  capturer: CapturerLike | None = None,
                  spawn: Callable[[Callable[[], None]], None] | None = None,
                  rustdesk: Callable[[], bool] | None = None, updater: UpdaterLike | None = None,
-                 packages: PackageAccess | None = None, detector: DetectorLike | None = None) -> None:
+                 packages: PackageAccess | None = None, detector: DetectorLike | None = None,
+                 play: PlayLike | None = None) -> None:
         self.cfg = cfg
+        # play time on demand (spec 2026-12-23-play-session-design.md)
+        self._play = play
+        self._play_locked_since: dict[str, datetime] = {}
         # game-like programs while no PlayTime activity runs (spec 2026-12-22-unmatched-games-design.md)
         self._detector = detector
         self._unmatched_sent: dict[str, bool] = {}  # last report per user was non-empty
@@ -210,6 +226,12 @@ class Agent:
         self._bus.subscribe(topics.usage(host, "+"), self._on_own_usage)
         self._bus.subscribe(topics.remaining("+"), self._on_remaining)
         self._bus.subscribe(topics.settings("+"), self._on_settings)
+        if self._play is not None:
+            try:
+                self._play.install()
+            except OSError as e:
+                log.warning("cannot install the play time placeholder (%s); play time on demand is off", e)
+                self._play = None
         if self._sessions is not None:
             self._bus.subscribe(topics.action("+"), self._on_action, retained=False)
             if self._capturer is not None:
@@ -521,6 +543,7 @@ class Agent:
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
         self._report_unmatched(user, p)
+        self._watch_play(user, p)
         window, app = self._window(user, p)
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
                           kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]
@@ -662,6 +685,9 @@ class Agent:
         if a.op == "message":
             self._show_message(user, a.title, a.text)
             return
+        if a.op in ("play_start", "play_stop"):
+            self._play_action(user, a)
+            return
         try:
             if a.op == "logout":
                 self._sessions.terminate_user(user)
@@ -674,6 +700,61 @@ class Agent:
         except Exception as e:
             log.warning("action %s for %s failed: %s", a.op, user, e)
         self._sess_sent.pop(user, None)  # republish on the next tick
+
+    def _play_action(self, user: str, a: Action) -> None:
+        if self._play is None or self._sessions is None:
+            return
+        play = self._play
+        if a.op == "play_stop":
+            play.stop(user)
+            self._play_locked_since.pop(user, None)
+
+            def end_games() -> None:
+                try:
+                    ended = play.kill_games(user, parse_activities(self._tk.play_activities(user)))
+                    log.info("stopped play time of %s; ended processes %s", user, ended)
+                except Exception as e:
+                    log.warning("ending the games of %s failed: %s", user, e)
+            self._spawn(end_games)  # waits a few seconds before SIGKILL: never on the MQTT thread
+            return
+        try:
+            p = primary([s for s in self._sessions.sessions(user) if s.state != "closing"])
+        except Exception as e:
+            log.warning("play time for %s not started: %s", user, e)
+            return
+        if p is None or p.type not in GRAPHICAL or p.locked or p.state != "active":
+            log.info("play time for %s not started here: not active at this PC", user)
+            return
+        try:
+            if play.start(user, a.seconds):
+                log.info("started play time of %s for %d s", user, a.seconds)
+        except Exception as e:
+            log.warning("play time for %s not started: %s", user, e)
+
+    def _watch_play(self, user: str, p: Session | None) -> None:
+        """End the placeholder at logout, after PLAY_LOCKED_MAX on a locked screen, or when its mask is gone."""
+        if self._play is None or not self._play.running(user):
+            self._play_locked_since.pop(user, None)
+            return
+        why = ""
+        if p is None:
+            why = "logged out"
+        elif p.locked or p.state != "active":
+            since = self._play_locked_since.setdefault(user, self._clock.now())
+            if self._clock.now() - since >= PLAY_LOCKED_MAX:
+                why = "screen locked for 5 minutes"
+        else:
+            self._play_locked_since.pop(user, None)
+        if not why:
+            try:
+                if PLACEHOLDER_MASK not in self._tk.play_activities(user):
+                    why = "play time on demand is off"
+            except Exception:
+                pass  # cannot tell: keep it
+        if why:
+            self._play.stop(user)
+            self._play_locked_since.pop(user, None)
+            log.info("ended play time of %s: %s", user, why)
 
     def _show_message(self, user: str, title: str, text: str) -> None:
         """A parent's message as a critical notification in the kid's graphical session; nothing is
