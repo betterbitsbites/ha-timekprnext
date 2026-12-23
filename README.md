@@ -332,7 +332,7 @@ timekpr counts play only for the processes it knows. Browser games, unlisted gam
 
 - **Network open for games** (per kid, tab of the kid → Game lock):
   - **while play time is left** (default): **locked** when the kid's play time or total time is used up, and while the day is not unlocked (see [Day unlock](#day-unlock-optional)); **unlocked** again when both are available: a new day or week, "+15 min", a bonus.
-  - **only while play time runs**: locked also while the kid plays nothing. It opens while a play group counts (a game runs) and at once on **Start play time** (see [Play time on demand](#play-time-on-demand)); it closes 60 seconds after the last report with play (so about 1–1.5 minutes after the game ends), and at once on **Stop play time**. Time used up locks as before.
+  - **only while play time runs**: locked also while the kid plays nothing. It opens while a play group counts (a game runs) and at once on **Start play time** (see [Play time on demand](#play-time-on-demand)); it closes 60 seconds after play was last seen (so about 1–2 minutes after the game ends: the PCs report about every 45 seconds), and at once on **Stop play time**. Time used up locks as before.
 - **Only on these transitions.** If you change something by hand, it stays until the next transition. After an add-on start, the current state is applied once.
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
@@ -363,9 +363,9 @@ Browser games, phone or console games and online games that need the network bef
 
 - Play time runs and counts at the PC where the kid is active, as if a game ran: the agent starts a small placeholder program as the kid (`/usr/local/lib/tk-agent/tk-playtime`, a copy of `sleep`; every kid gets the play activity `.*/tk-agent/tk-playtime[Play time]`). With the mode "only while play time runs", the game lock opens at once.
 - **Duration** (select next to the buttons): 15, 30, 60 min or until stopped (until midnight); default 30.
-- **Refused** while the day waits for the parents' unlock, without play time left, or while the kid is not active at any PC. The status ("Started play time") says why; while it runs, until when.
+- **Refused** while the day waits for the parents' unlock, without play time or PC time left, while the kid is not active at a desktop of any PC, or without play groups. A second Start while it runs changes nothing. The status ("Started play time") says why; while it runs, until when.
 - **Ends** after the duration, when play time is used up (timekpr ends it like a game), at logout, after 5 minutes of locked screen, or on **Stop play time**.
-- **Stop play time** also ends every game of the kid on every PC: each of the kid's processes that matches the kid's play masks (the play groups switched on for the kid), first politely, after 5 seconds by force. It helps when a game hangs in the background or in the tray. Mind wide masks: the Minecraft group's `.*java.*` matches every Java program of the kid.
+- **Stop play time** also ends every game of the kid on every PC: each of the kid's processes that matches the kid's play masks (the play groups switched on for the kid), first politely, after 5 seconds by force. It helps when a game hangs in the background or in the tray. Only the program path counts here, not the command line. Mind wide masks: the Minecraft group's `.*java.*` matches every Java program of the kid.
 - The sensor "Playing" names it "Play time" (German "Spielzeit") while it runs. Needs agent 0.27.0 on the PCs.
 
 #### Pi-hole follows the kid

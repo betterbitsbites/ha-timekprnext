@@ -145,7 +145,7 @@ def test_session_ends_at_its_time(run):
     press(bus, "play_start")
     at_pc(bus, playing=PLAY_LABEL)
     clock.set(clock.now() + timedelta(minutes=31))
-    svc.tick()
+    at_pc(bus, playing="")  # the placeholder ended by itself
     assert state(bus)["play_session"] == "not started"
 
 
@@ -165,3 +165,71 @@ def test_entities_on_the_kids_device(tmp_path):
         cfg = json.loads(bus.retained[f"homeassistant/{comp}/tk_{KID}/{obj}/config"])
         assert "Parents" not in cfg["device"]["name"], obj
     assert set(discovery.PLAY_CONTROLS) <= set(discovery.KID_CONTROLS)
+
+
+# --- final review fixes ----------------------------------------------------------------------------
+
+def test_stop_closes_at_once_after_play_showed(run):
+    bus, store, clock, svc, locks = run
+    press(bus, "play_start")
+    at_pc(bus, playing=PLAY_LABEL)
+    clock.set(clock.now() + timedelta(seconds=150))
+    svc.tick()
+    press(bus, "play_stop")
+    assert locks[-1] is True
+    clock.set(clock.now() + timedelta(seconds=30))
+    svc.tick()
+    assert locks[-1] is True  # the old report with play does not reopen it
+    clock.set(clock.now() + timedelta(seconds=5))
+    at_pc(bus, playing="")  # the agent's report after the stop
+    clock.set(clock.now() + timedelta(seconds=60))
+    at_pc(bus, playing="Steam")  # a new game later counts again
+    assert locks[-1] is False
+
+
+def test_second_start_while_running_is_ignored(run):
+    bus, store, clock, svc, locks = run
+    press(bus, "play_start")
+    at_pc(bus, playing=PLAY_LABEL)
+    clock.set(clock.now() + timedelta(minutes=20))
+    press(bus, "play_duration", "60 min")
+    press(bus, "play_start")
+    assert [a.op for a in actions(bus)] == ["play_start"]
+    assert state(bus)["play_session"] == "runs until 10:30" and state(bus)["play_session_on"] is True
+
+
+def test_session_lost_by_a_restart_still_shows_running(run):
+    bus, store, clock, svc, locks = run
+    svc._play_sessions.clear()  # as after an add-on restart
+    at_pc(bus, playing=PLAY_LABEL)
+    assert state(bus)["play_session"] == "running" and state(bus)["play_session_on"] is True
+
+
+def test_start_refused_in_a_text_session_only(run):
+    bus, store, clock, svc, locks = run
+    bus.publish(topics.sessions("pc1", KID), Sessions(count=1, locked=0, state="active", kind="tty").to_json(),
+                retain=True)
+    press(bus, "play_start")
+    assert actions(bus) == [] and state(bus)["play_session"] == "not active at any PC"
+
+
+def test_start_refused_when_pc_time_is_up(tmp_path):
+    bus, store, clock, svc, locks = make(tmp_path, mode="running")
+    store.set_setting(KID, "weekly_total_min", "1")
+    store.set_setting(KID, "limit_active", "ON")
+    store.set_setting(KID, discovery.PLAY_DAY_KEY, "OFF")
+    at_pc(bus)
+    press(bus, "play_start")
+    assert actions(bus) == [] and state(bus)["play_session"] == "no time left"
+
+
+def test_start_refused_without_play_groups(tmp_path):
+    bus = InMemoryBus()
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.add_kid(KID)
+    svc = BudgetService(bus, store, FixedClock(MONDAY))
+    svc.start()
+    report(bus, "pc1", 60)
+    at_pc(bus)
+    press(bus, "play_start")
+    assert actions(bus) == [] and state(bus)["play_session"] == "no play groups"

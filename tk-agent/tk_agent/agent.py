@@ -715,6 +715,9 @@ class Agent:
                     log.info("stopped play time of %s; ended processes %s", user, ended)
                 except Exception as e:
                     log.warning("ending the games of %s failed: %s", user, e)
+                with self._lock:
+                    self._sess_sent.pop(user, None)  # report the end now, not on the next change
+                self.wake.set()
             self._spawn(end_games)  # waits a few seconds before SIGKILL: never on the MQTT thread
             return
         try:

@@ -1959,3 +1959,11 @@ def test_placeholder_ends_when_its_mask_is_gone(odenv):
     tk.activities = ".*/g/game[Game]"
     agent.tick()
     assert fp.on == {}
+
+
+def test_play_stop_reports_again_at_once(odenv):
+    agent, bus, tk, clock, fs, fp = odenv
+    agent.tick()
+    agent.wake.clear()
+    play_action(bus, "play_stop", clock)
+    assert agent.wake.is_set() and USER not in agent._sess_sent

@@ -341,7 +341,8 @@ class TkBudgetCard extends HTMLElement {
 	_playNow() {
 		if (!this.has('play_start')) return '';
 		const t = this._t, opts = this.a('play_duration', 'options') || [], cur = this.v('play_duration');
-		const on = !['none', ...UNKNOWN].includes(this.v('playing'));
+		// Stop while anything plays, or while a started session waits for its first report
+		const on = !['none', ...UNKNOWN].includes(this.v('playing')) || this.a('play_session', 'running') === true;
 		const act = on ? 'play_stop' : 'play_start';
 		return `<div class="playnow"><span class="sub">${esc(this.v('play_session') || '')}</span>
 		  ${on ? '' : `<span class="durs">${opts.map(o => `<button class="${o === cur ? 'sel' : ''}" data-dur="${esc(o)}">${esc(o)}</button>`).join('')}</span>`}

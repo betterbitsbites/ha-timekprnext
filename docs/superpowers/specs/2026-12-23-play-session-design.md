@@ -49,7 +49,7 @@ That leaves a gap: browser games, console or phone games, and online games that 
 
 ### Placeholder
 
-- The agent installs `/var/lib/tk-agent/tk-playtime` at start (a copy of `/usr/bin/sleep`, mode 755, directory 755), replacing it if it differs.
+- The agent installs `/usr/local/lib/tk-agent/tk-playtime` at start (not the state dir `/var/lib/tk-agent`: it is 0700, the kid could not run it) (a copy of `/usr/bin/sleep`, mode 755, directory 755), replacing it if it differs.
 - The add-on adds the activity `.*/tk-agent/tk-playtime[<play time label>]` to `play_activities` of every kid while the feature Play time is on (and to `play_known`, so it is removed when the feature goes off). Label: "Play time" / "Spielzeit", shown by the sensor "Playing".
 - Start runs `tk-playtime <seconds>` as the kid (setpriv, own process group); the duration ends it by itself. "Until stopped" = until midnight.
 
@@ -72,7 +72,7 @@ That leaves a gap: browser games, console or phone games, and online games that 
 ## Calls made after the builder check (author's calls, not the human partner's)
 
 - **Closing delay:** with `running`, the lock closes when no play has been reported for 60 s (a report without play, and the next one too, or 60 s since the last report with play). So a launcher handing over to its game does not blink the network shut; play that really stopped closes it within about 1.5 minutes. Stop closes it at once.
-- **Start without effect:** no acknowledgement in the protocol. The placeholder shows in the agent's next sessions report like any game (sensor "Playing" names the label "Play time"). The 2-minute grace ends at the first report after the start from any PC; if none shows play, the lock closes and `play_session` says "not started at any PC".
+- **Start without effect:** no acknowledgement in the protocol. The placeholder shows in the agent's next sessions report like any game (sensor "Playing" names the label "Play time"). The 2-minute grace ends when a report shows the placeholder, or after 2 minutes; if none shows it by then, the lock closes and `play_session` says "not started at any PC".
 - **Duration and midnight:** the add-on computes the seconds (its clock and time zone, as for day boundaries) and sends them; "until stopped" = until the add-on's midnight.
 - **Feature or mode changes:** the buttons work in both modes (with `left` they only make play time run; the network is open anyway). When the feature Play time goes off, the add-on sends `play_stop` for kids with a running session, and an agent ends its placeholder when the placeholder's mask is no longer in the kid's activities.
 - **Pi-hole and other targets:** they get the same `game_lock` value through the existing listener and reconciler; nothing else changes there.
@@ -85,3 +85,10 @@ That leaves a gap: browser games, console or phone games, and online games that 
 - Exact entity names and texts in both languages; the place of the buttons on each card.
 - Where the agent keeps track of its placeholder process (pid, start time) and how it finds it again after an agent restart (a restart may end it with the agent's cgroup: acceptable, play simply stops).
 - Logging.
+
+## Calls made after the final review
+
+- After Stop, play in reports that came within 15 s after it does not count (it is the stopped play), and the agent reports right after ending the games: the lock closes at once and stays closed.
+- A second Start while a session runs is ignored. After an add-on restart, a running placeholder shows as "running".
+- Start is also refused without PC time left, outside a desktop session, and without play groups.
+- The closing delay counts from the add-on's last evaluation with play, so play that stopped closes within about 1–2 minutes.

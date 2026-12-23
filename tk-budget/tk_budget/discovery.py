@@ -550,7 +550,9 @@ def entities(kid: str, lang: str = "en") -> list[tuple[str, dict]]:
              options=list(PLAY_DURATIONS.get(lang, PLAY_DURATIONS["en"]).values()), icon="mdi:timer-play-outline")
     out.append((_topic("select", kid, "play_duration"), p))
     p = _base(kid, "sensor", "play_session", "Play time on demand")
-    p.update(state_topic=st, icon="mdi:gamepad-round", value_template="{{ value_json.play_session }}")
+    p.update(state_topic=st, icon="mdi:gamepad-round", value_template="{{ value_json.play_session }}",
+             json_attributes_topic=st,
+             json_attributes_template="{{ {'running': value_json.play_session_on} | tojson }}")
     out.append((_topic("sensor", kid, "play_session"), p))
 
     p = _base(kid, "switch", PLAY_WEEK_KEY, "Weekly play limit active")

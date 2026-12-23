@@ -139,13 +139,16 @@ OLD_AGENT = {"en": "before 0.7.3", "de": "vor 0.7.3"}  # agents before 0.7.3 pub
 GAME_LOCK_MODES = ("left", "running")
 PLAY_GRACE = timedelta(minutes=2)  # a started session counts as play until a report shows it
 PLAY_CLOSE_DELAY = timedelta(seconds=60)  # mode "running": no play this long closes the network
+PLAY_STOP_QUIET = timedelta(seconds=15)  # after Stop, play in reports until then is the stopped play
 PLAY_TEXTS = {
     "en": {"running": "runs until {time}", "idle": "not started", "day_locked": "day not unlocked",
            "no_play": "no play time left", "not_at_pc": "not active at any PC",
-           "not_started": "not started at any PC"},
+           "not_started": "not started at any PC", "running_unknown": "running", "no_time": "no time left",
+           "no_groups": "no play groups"},
     "de": {"running": "läuft bis {time}", "idle": "nicht gestartet", "day_locked": "Tag nicht freigegeben",
            "no_play": "keine Spielzeit übrig", "not_at_pc": "an keinem PC aktiv",
-           "not_started": "an keinem PC gestartet"},
+           "not_started": "an keinem PC gestartet", "running_unknown": "läuft", "no_time": "keine Zeit übrig",
+           "no_groups": "keine Spielgruppen"},
 }
 
 
@@ -164,6 +167,8 @@ class BudgetService:
         self._play_sessions: dict[str, tuple[datetime, datetime, bool]] = {}
         self._play_note: dict[str, str] = {}
         self._play_seen: dict[str, datetime] = {}
+        self._play_stopped: dict[str, datetime] = {}  # kid -> when Stop was pressed
+        self._sess_at: dict[tuple[str, str], datetime] = {}  # (host, kid) -> when its sessions report came
         # advanced features (settings page); None: all on (an install from before, and the tests)
         self._advanced = dict(advanced) if advanced is not None else None
         self._play_groups = list(play_groups)  # option play_groups
@@ -895,6 +900,7 @@ class BudgetService:
         except ValueError as e:
             log.warning("ignoring malformed sessions on %s: %s", topic, e)
             return
+        self._sess_at[(host, kid)] = self._clock.now()
         if self._shots_on() and self._hosts_of(kid) != self._shot_hosts.get(kid):
             self._announce_shots(kid)  # a new PC for the select
         self._publish(kid, force=False)
@@ -1261,11 +1267,18 @@ class BudgetService:
         s = self._snapshot(kid, now.date())
         play_left = s.play_rem if s.play_limited else None
         live = {h: v for (h, k), v in self._sessions.items() if k == kid and h not in self._offline}
-        if s.locked:
+        if kid in self._play_sessions:
+            return  # runs already: a second press changes nothing (the agent would refuse it too)
+        if not self._play_groups:
+            self._play_note[kid] = "no_groups"  # no placeholder mask without play groups
+        elif s.locked:
             self._play_note[kid] = "day_locked"
         elif play_left is not None and play_left <= 0:
             self._play_note[kid] = "no_play"
-        elif not any(v.state == "active" and v.count > v.locked for v in live.values()):
+        elif s.limited and s.eff <= 0:
+            self._play_note[kid] = "no_time"
+        elif not any(v.state == "active" and v.count > v.locked and v.kind in ("wayland", "x11")
+                     for v in live.values()):
             self._play_note[kid] = "not_at_pc"
         else:
             midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
@@ -1285,10 +1298,16 @@ class BudgetService:
         self._play_sessions.pop(kid, None)
         self._play_seen.pop(kid, None)
         self._play_note.pop(kid, None)
+        self._play_stopped[kid] = now
         log.info("play time of %s stopped", kid)
 
-    def _play_runs(self, kid: str, playing: str, now: datetime) -> bool:
-        """Whether play runs now (mode "running" opens the network); updates the on-demand session."""
+    def _play_runs(self, kid: str, where: list[dict], now: datetime) -> bool:
+        """Whether play runs now (mode "running" opens the network); updates the on-demand session.
+        After Stop, play counts only from reports that came later than PLAY_STOP_QUIET after it."""
+        stopped = self._play_stopped.get(kid)
+        if stopped is not None:
+            where = [w for w in where if self._sess_at.get((w["host"], kid), stopped) > stopped + PLAY_STOP_QUIET]
+        playing = self._playing(where)
         label = PLACEHOLDER_LABEL.get(self._lang, PLACEHOLDER_LABEL["en"])
         shown = label in [n.strip() for n in playing.split(",")]
         session = self._play_sessions.get(kid)
@@ -1310,12 +1329,16 @@ class BudgetService:
         seen_at = self._play_seen.get(kid)
         return seen_at is not None and now - seen_at < PLAY_CLOSE_DELAY
 
-    def _play_session_text(self, kid: str) -> str:
+    def _play_session_text(self, kid: str, playing: str) -> tuple[str, bool]:
+        """(status text, whether play time on demand runs)."""
         t = PLAY_TEXTS.get(self._lang, PLAY_TEXTS["en"])
         session = self._play_sessions.get(kid)
         if session is not None:
-            return t["running"].format(time=f"{session[1]:%H:%M}")
-        return t[self._play_note.get(kid, "idle")]
+            return t["running"].format(time=f"{session[1]:%H:%M}"), True
+        label = PLACEHOLDER_LABEL.get(self._lang, PLACEHOLDER_LABEL["en"])
+        if label in [n.strip() for n in playing.split(",")]:  # e.g. started before an add-on restart
+            return t["running_unknown"], True
+        return t[self._play_note.get(kid, "idle")], False
 
     def _send_message(self, kid: str) -> None:
         """A critical notification on every PC where the kid has a desktop session; nothing comes back,
@@ -1661,7 +1684,8 @@ class BudgetService:
         live = {h: v for (h, k), v in sorted(self._sessions.items()) if k == kid and h not in self._offline}
         where = self._where(kid, live)
         playing = self._playing(where)
-        play_runs = self._play_runs(kid, playing, self._clock.now())
+        play_runs = self._play_runs(kid, where, self._clock.now())
+        session_text, session_on = self._play_session_text(kid, playing)
         idle = self._game_lock_modes.get(kid) == "running" and not play_runs
         game_lock = game_lock_active and ((limited and eff <= 0) or (play_limited and play_s <= 0) or idle)
         if self._game_lock.get(kid) != game_lock:
@@ -1689,7 +1713,8 @@ class BudgetService:
             "playing_unmatched": bool(unmatched_now),
             "unmatched_programs": ", ".join(unmatched_now),
             "playing": playing,
-            "play_session": self._play_session_text(kid),
+            "play_session": session_text,
+            "play_session_on": session_on,
             "play_duration": discovery.PLAY_DURATIONS.get(self._lang, discovery.PLAY_DURATIONS["en"])[
                 self._play_minutes(kid)],
             "playing_by_host": {w["host"]: w["playing"] for w in where if w["playing"]},

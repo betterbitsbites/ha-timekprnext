@@ -125,3 +125,8 @@ def test_app_card_shows_whether_play_runs():
 def test_app_card_has_play_start_and_stop():
     js = frontend.CARD.read_text()
     assert "'play_start'" in js and "'play_stop'" in js and "play_duration" in js and "play_session" in js
+
+
+def test_app_card_offers_stop_while_a_started_session_runs():
+    js = frontend.CARD.read_text()
+    assert "this.a('play_session', 'running')" in js
