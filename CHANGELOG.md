@@ -2,6 +2,14 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.0 (add-on and tk-agent)
+
+**Play time on demand.** Buttons **Start play time** and **Stop play time** and a select **Play duration** (15/30/60 min, until stopped) on the kid's card and the parents' cards, with the status **Started play time**. Start makes play time run at the PC where the kid is active, without a game (for browser, phone or console games); it is refused while the day waits for the unlock, without play time left, or when the kid is not active at any PC. It ends after the duration, when play time is used up, at logout or after 5 minutes of locked screen. **Stop also ends every game of the kid** on every PC (each process matching a play mask), also one hanging in the background. With ha-rbac, grant the kid control of `button.tk_<kid>_play_start`, `button.tk_<kid>_play_stop` and `select.tk_<kid>_play_duration`.
+
+**Game lock: open only while play time runs.** New per-kid setting on the page Screen time settings → kid's tab → Game lock: **Network open for games** "while play time is left" (as before, default) or "only while play time runs". With the second, Pi-hole groups and the other game lock entries lock whenever the kid plays nothing (60 seconds after the last play), open at once on Start play time and close at once on Stop.
+
+Update the agent on every PC (`setup-kid-pc.sh` again, or "Update agents"); older agents ignore Start and Stop.
+
 ## 0.26.1 (add-on; tk-agent only the version)
 
 **Steam games count again with the 64-bit Steam client.** The new client starts games without `reaper`, so 0.26.0's mask still missed them. The group Steam now also counts every program in Steam's library folder: `.*/(ubuntu12_32/reaper|steamapps/common/.*)`. That is every Steam game, native or through Proton, on any library drive and with Flatpak Steam; the Steam client itself (shop, chat, library) still does not count. The masks of 0.26.0 and before are replaced on start, and the settings page now shows the new mask. No action needed; the agents need no update.

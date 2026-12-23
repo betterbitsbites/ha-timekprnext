@@ -330,8 +330,9 @@ A game that no play group knows runs as normal PC time. The agents look for such
 
 timekpr counts play only for the processes it knows. Browser games, unlisted games and games on phones or consoles are not counted. If you block games in your network, tk-budget can switch the block for you. Examples: a pfSense rule, or a Pi-hole group assignment.
 
-- **Locked** when the kid's play time or total time is used up, and while the day is not unlocked (see [Day unlock](#day-unlock-optional)).
-- **Unlocked** again when both are available: a new day or week, "+15 min", a bonus.
+- **Network open for games** (per kid, tab of the kid → Game lock):
+  - **while play time is left** (default): **locked** when the kid's play time or total time is used up, and while the day is not unlocked (see [Day unlock](#day-unlock-optional)); **unlocked** again when both are available: a new day or week, "+15 min", a bonus.
+  - **only while play time runs**: locked also while the kid plays nothing. It opens while a play group counts (a game runs) and at once on **Start play time** (see [Play time on demand](#play-time-on-demand)); it closes 60 seconds after the last report with play (so about 1–1.5 minutes after the game ends), and at once on **Stop play time**. Time used up locks as before.
 - **Only on these transitions.** If you change something by hand, it stays until the next transition. After an add-on start, the current state is applied once.
 - If Home Assistant is not reachable, the add-on retries every 30 seconds. A failing entry does not hold up the others.
 - The binary sensor **Game lock** on the parents' device shows the state, for dashboards and automations.
@@ -355,6 +356,17 @@ A kid's entries run in their order on the page (↑ ↓ move them); an entry wai
 **Firewall rules need a state reset.** A changed rule applies only to new connections; a game that is already connected keeps playing. The pfSense integration has the action `pfsense.kill_states` for this. Add it right **after** the rule, with **When: only when locked**, so it runs only when time runs out. Its data names the pfSense entity and the kid PC's address (see the integration's README for the fields). If states come back because the rule is not active yet, put the switch, a short delay and `pfsense.kill_states` into one script of your own and call that instead.
 
 Invalid entries are skipped with a warning in the add-on log. Step by step with Pi-hole: [Game lock with Pi-hole](docs/game-lock-pihole.md).
+
+#### Play time on demand
+
+Browser games, phone or console games and online games that need the network before they start have no process timekpr counts. For them the kid presses **Start play time** (kid's card and parents' cards; needs the feature Play time):
+
+- Play time runs and counts at the PC where the kid is active, as if a game ran: the agent starts a small placeholder program as the kid (`/usr/local/lib/tk-agent/tk-playtime`, a copy of `sleep`; every kid gets the play activity `.*/tk-agent/tk-playtime[Play time]`). With the mode "only while play time runs", the game lock opens at once.
+- **Duration** (select next to the buttons): 15, 30, 60 min or until stopped (until midnight); default 30.
+- **Refused** while the day waits for the parents' unlock, without play time left, or while the kid is not active at any PC. The status ("Started play time") says why; while it runs, until when.
+- **Ends** after the duration, when play time is used up (timekpr ends it like a game), at logout, after 5 minutes of locked screen, or on **Stop play time**.
+- **Stop play time** also ends every game of the kid on every PC: each of the kid's processes that matches the kid's play masks (the play groups switched on for the kid), first politely, after 5 seconds by force. It helps when a game hangs in the background or in the tray. Mind wide masks: the Minecraft group's `.*java.*` matches every Java program of the kid.
+- The sensor "Playing" names it "Play time" (German "Spielzeit") while it runs. Needs agent 0.27.0 on the PCs.
 
 #### Pi-hole follows the kid
 
@@ -612,14 +624,14 @@ The kid gets their own Home Assistant user whose only control is the request. Ho
 4. In Access Control create a role "Kid" based on **Read only**.
 5. Grant **read** on the kid's tk-budget device ("Screen time <kid-user>"). Do **not** grant the device "Screen time <kid-user> · Parents": it holds the session buttons (and later the screenshots).
 6. Grant **control** only on the five request entities:
-   `select.tk_<kid>_request_kind`, `number.tk_<kid>_request_minutes`, `text.tk_<kid>_request_reason`, `button.tk_<kid>_request_send`, `button.tk_<kid>_request_withdraw` (`<kid>` = the Linux user name with `-` as `_`).
+   `select.tk_<kid>_request_kind`, `number.tk_<kid>_request_minutes`, `text.tk_<kid>_request_reason`, `button.tk_<kid>_request_send`, `button.tk_<kid>_request_withdraw` (`<kid>` = the Linux user name with `-` as `_`), and, with the feature Play time, on the three play controls `button.tk_<kid>_play_start`, `button.tk_<kid>_play_stop`, `select.tk_<kid>_play_duration`.
 7. Allow only the dashboard `/<kid-user>-tk-budget` in the sidebar; deny the parents' `/screen-time`, history, logbook, energy and settings panels.
 8. Assign the role to the kid's user.
 9. Check as the kid: searching for "limit" finds nothing to change, opening `/screen-time` is refused, sending a request works. If a card stays empty, the **Denials** tab of Access Control shows what was refused. Also make sure the role denies services that need no entity, above all `mqtt.publish` (with it the kid could publish to tk-budget's topics directly): as the kid, calling `mqtt.publish` must be refused.
 
 With the card style App the kid's card is the add-on's own card; it needs the same five entities, plus read access to the statistics for the charts (if ha-rbac refuses them, the charts stay empty and the rest works).
 
-ha-rbac must stay installed and enabled; it protects Home Assistant only, not add-ons or the machine itself. Every tk-budget entity except the five above stays read-only for the kid.
+ha-rbac must stay installed and enabled; it protects Home Assistant only, not add-ons or the machine itself. Every tk-budget entity except the ones above stays read-only for the kid.
 
 ## Development
 
