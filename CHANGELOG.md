@@ -2,6 +2,10 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.2 (add-on; tk-agent only the version)
+
+**Stop play time asks first.** All cards ask "Stop play time? All games on all PCs are closed; unsaved progress is lost." before stopping. The app card has it with the add-on update; the built-in, Mushroom and kid cards in existing dashboards get it when you add them again with "Add to dashboard" (or copy the YAML from `docs/cards/`).
+
 ## 0.27.1 (setup script and tk-agent; add-on only the version)
 
 **Ubuntu 26.04: a broken Timekpr-nExT is no longer reported as OK.** Ubuntu 26.04's own `timekpr-next` 0.5.4 does not work (empty launchers, crash with Python 3.14). `setup-kid-pc.sh` now checks that `timekpra` works and that the timekpr service is still running a few seconds after the start. On Ubuntu and its derivatives it offers the PPA of the Timekpr-nExT author (`ppa:mjasnik/ppa`) when the distribution's package does not work. If a PC already has the broken package: run `setup-kid-pc.sh` again.
