@@ -51,12 +51,19 @@ EMULATORS_MASK = (".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|
 # Steam games: the 32-bit client starts them through ubuntu12_32/reaper; the 64-bit client (2026) has no
 # reaper, so the games themselves count, by Steam's library folder (also Proton; not the client)
 STEAM_MASK = ".*/(ubuntu12_32/reaper|steamapps/common/.*)"
+# Windows games: Wine/Proton from a game launcher's own folder (Epic Games Launcher measured 2026; Heroic,
+# Lutris, Bottles and custom Protons in compatibilitytools.d by their usual folders), not the system's Wine
+WINDOWS_GAMES_MASK = (".*/(com.epicgames.eglv2/compat|heroic/tools|lutris/runners|bottles/runners"
+                      "|compatibilitytools.d)/.*/wine(64)?(-preloader)?")
+# default groups up to 0.27.3: settings of then hold no record of the groups they were offered
+OFFERED_UP_TO_0_27_3 = ("Minecraft", "Steam", "Wine", "Emulators", "Roblox", "gamescope", "Launchers")
 # default masks of earlier versions, replaced where they still stand in the options
 _UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK, ".*/(ubuntu12_32|steamrt64)/reaper": STEAM_MASK,
                    ".*(L|l)unar.*": LUNAR_MASK}
 DEFAULT_PLAY_GROUPS = [
     PlayGroup("Minecraft", MINECRAFT_MASKS, True),
     PlayGroup("Steam", (STEAM_MASK,), True),
+    PlayGroup("Windows games", (WINDOWS_GAMES_MASK,), True),
     PlayGroup("Wine", (".*/wine(64)?(-preloader)?",), False),
     PlayGroup("Emulators", (EMULATORS_MASK,), True),
     PlayGroup("Roblox", (".*/sober",), True),

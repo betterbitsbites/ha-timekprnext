@@ -39,14 +39,14 @@ def test_parse_play_groups():
 
 
 def test_slugs():
-    assert [g.slug for g in DEFAULT_PLAY_GROUPS] == ["minecraft", "steam", "wine", "emulators", "roblox", "gamescope", "launchers"]
+    assert [g.slug for g in DEFAULT_PLAY_GROUPS] == ["minecraft", "steam", "windows_games", "wine", "emulators", "roblox", "gamescope", "launchers"]
     assert PlayGroup("My Game-2", ("x",), False).slug == "my_game_2"
 
 
 def test_defaults_are_the_settings_defaults():
     from tk_budget.settings_doc import migrate
     assert parse_play_groups(migrate({})["play_groups"]) == DEFAULT_PLAY_GROUPS
-    assert [g.default for g in DEFAULT_PLAY_GROUPS] == [True, True, False, True, True, True, False]
+    assert [g.default for g in DEFAULT_PLAY_GROUPS] == [True, True, True, False, True, True, True, False]
 
 
 def test_load_options_reads_play_groups(tmp_path):
@@ -241,3 +241,29 @@ def test_split_keeps_a_launchers_group_of_the_parents():
     g = parse_play_groups([{"name": "Minecraft", "masks": OLD_MINECRAFT, "default": True},
                            {"name": "Launchers", "masks": ".*/mine", "default": True}])
     assert [(x.name, x.masks) for x in g] == [("Minecraft", MINECRAFT_MASKS), ("Launchers", (".*/mine",))]
+
+
+@pytest.mark.parametrize("exe", [
+    # measured: a game of the Epic Games Launcher (native, 2026)
+    "/home/k/.local/share/com.epicgames.eglv2/compat/runtime/GE-Proton11-14/files/lib/wine/x86_64-unix/wine-preloader",
+    "/home/k/.local/share/com.epicgames.eglv2/compat/runtime/GE-Proton11-14/files/lib/wine/i386-unix/wine64-preloader",
+    # the launchers' usual folders, not measured
+    "/home/k/.config/heroic/tools/proton/GE-Proton9-20/files/bin/wine64-preloader",
+    "/home/k/.var/app/com.heroicgameslauncher.hgl/config/heroic/tools/wine/Wine-GE-8-26/bin/wine",
+    "/home/k/.local/share/lutris/runners/wine/wine-ge-8-26-x86_64/bin/wine64-preloader",
+    "/home/k/.var/app/net.lutris.Lutris/data/lutris/runners/wine/lutris-7.2/bin/wine64",
+    "/home/k/.var/app/com.usebottles.bottles/data/bottles/runners/soda-9.0/bin/wine-preloader",
+    "/home/k/.local/share/Steam/compatibilitytools.d/UMU-Proton-9.0/files/bin/wine64-preloader",
+])
+def test_windows_games_of_launchers_count(exe):
+    from tk_budget.play_groups import group_matching
+    g = group_matching(exe, DEFAULT_PLAY_GROUPS)
+    assert g.name == "Windows games" and g.default is True
+
+
+def test_system_wine_is_no_windows_game():
+    import re
+    from tk_budget.play_groups import WINDOWS_GAMES_MASK, group_matching
+    assert not re.fullmatch(WINDOWS_GAMES_MASK, "/usr/lib/wine/x86_64-unix/wine-preloader")
+    assert group_matching("/usr/lib/wine/x86_64-unix/wine-preloader", DEFAULT_PLAY_GROUPS).name == "Wine"
+    assert "\\" not in WINDOWS_GAMES_MASK

@@ -169,7 +169,7 @@ def test_parent_options(tmp_path):
 def test_config_yaml_version():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "config.yaml").read_text()
-    assert 'version: "0.27.3"' in text
+    assert 'version: "0.27.4"' in text
 
 
 def test_start_telegram_needs_parents_and_token():
@@ -393,3 +393,11 @@ def test_game_lock_modes_only_with_the_feature():
     assert options_from_doc(doc)["game_lock_modes"] == {"kid-a": "running"}
     doc["advanced"]["game_lock"] = False
     assert options_from_doc(doc)["game_lock_modes"] == {}
+
+
+def test_stored_settings_are_migrated_at_start(tmp_path):
+    store = Store(str(tmp_path / "db.sqlite"))
+    store.set_config({**_sd.migrate({}), "play_groups": [{"name": "Steam", "masks": ".*/x", "default": True}],
+                      "play_groups_offered": ["Steam"]})
+    doc = load_settings(store, {"db_path": "/d"}, trim=lambda o: None)
+    assert "Windows games" in [g["name"] for g in doc["play_groups"]]

@@ -135,7 +135,7 @@ def load_settings(store: Store, raw: Mapping, trim, fetch_raw=None) -> dict:
             log.info("add-on options trimmed to %s", ", ".join(k for k in TECH_KEYS if k in current))
         except Exception as e:
             log.warning("could not trim the add-on options (%s); they are ignored, the page's settings count", e)
-    return doc
+    return settings_doc.migrate(doc)  # as the page shows it: a document of an older version lacks newer parts
 
 
 SUPERVISOR_INFO_URL = "http://supervisor/addons/self/info"

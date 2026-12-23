@@ -23,7 +23,9 @@ OLD = {
 def test_migrate_keeps_every_setting_and_drops_technical_ones():
     doc = sd.migrate(OLD)
     for k in sd.DOC_KEYS:
-        if k in OLD and k != "experimental":
+        if k == "play_groups":  # kept, with the default groups added since
+            assert doc[k][:len(OLD[k])] == OLD[k]
+        elif k in OLD and k != "experimental":
             assert doc[k] == OLD[k], k
     assert doc["experimental"]["screenshot"] is True and doc["experimental"]["messages"] is False  # filled in
     assert "db_path" not in doc and "broker_host" not in doc
@@ -231,9 +233,29 @@ def test_migrate_upgrades_the_lunar_mask():
 
 
 def test_migrate_splits_the_minecraft_group_of_0_27():
-    from tk_budget.play_groups import LAUNCHER_MASKS, MINECRAFT_MASKS
+    from tk_budget.play_groups import LAUNCHER_MASKS, MINECRAFT_MASKS, WINDOWS_GAMES_MASK
     from tests.test_play_groups import OLD_MINECRAFT
     doc = sd.migrate({"play_groups": [{"name": "Minecraft", "masks": OLD_MINECRAFT, "default": True}]})
     assert doc["play_groups"] == [
         {"name": "Minecraft", "masks": ";".join(MINECRAFT_MASKS), "default": True},
-        {"name": "Launchers", "masks": ";".join(LAUNCHER_MASKS), "default": False}]
+        {"name": "Launchers", "masks": ";".join(LAUNCHER_MASKS), "default": False},
+        {"name": "Windows games", "masks": WINDOWS_GAMES_MASK, "default": True}]
+
+
+def _names(doc):
+    return [g["name"] for g in doc["play_groups"]]
+
+
+def test_migrate_offers_windows_games_once_to_stored_groups():
+    stored = [{"name": "Steam", "masks": ".*/x", "default": True}]
+    doc = sd.migrate({"play_groups": stored, "advanced": {}})   # groups of 0.27.3: no record what was offered
+    assert _names(doc) == ["Steam", "Windows games"] and doc["play_groups"][1]["default"] is True
+    assert "Windows games" in doc["play_groups_offered"]
+    doc["play_groups"] = stored                                 # the parents removed it again
+    assert _names(sd.migrate(doc)) == ["Steam"]
+
+
+def test_migrate_of_a_new_install_offers_every_default():
+    from tk_budget.play_groups import DEFAULT_PLAY_GROUPS
+    doc = sd.migrate({})
+    assert _names(doc) == [g.name for g in DEFAULT_PLAY_GROUPS] and set(doc["play_groups_offered"]) >= set(_names(doc))

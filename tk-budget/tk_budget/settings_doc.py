@@ -13,7 +13,7 @@ import re
 
 from . import cards, discovery
 from .game_lock import target_from_option
-from .play_groups import DEFAULT_PLAY_GROUPS, _NAME_RE, _valid_mask
+from .play_groups import DEFAULT_PLAY_GROUPS, OFFERED_UP_TO_0_27_3, _NAME_RE, _valid_mask
 from .play_groups import upgrade as upgrade_play_groups
 
 DEFAULT_LINK_BASE_URL = "http://homeassistant.local:8199"
@@ -25,7 +25,7 @@ EXPERIMENTAL_DEFAULTS = {"remote_connect": False, "end_sessions": False, "screen
 DOC_KEYS = ("dashboard_kids", "dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard",
             "parents", "telegram_config_entry_id", "familylink", "game_lock", "pihole_url", "pihole_password",
             "pihole_verify_tls", "play_groups", "link_base_url", "experimental", "pc_clients", "advanced",
-            "game_lock_mode")
+            "game_lock_mode", "play_groups_offered")
 GAME_LOCK_MODES = ("left", "running")  # open while play time is left (default) / only while play runs
 GENERAL_KEYS = ("dashboard_style", "dashboard_language", "dashboard_title", "kid_dashboard", "parents",
                 "telegram_config_entry_id", "pihole_url", "pihole_password", "pihole_verify_tls", "play_groups",
@@ -71,6 +71,12 @@ def migrate(raw: dict) -> dict:
     doc.setdefault("play_groups", _default_play_groups())
     if isinstance(doc["play_groups"], list):  # old default masks, shown and saved new
         doc["play_groups"] = upgrade_play_groups(doc["play_groups"])
+        # default groups added in a later version, each offered once (the parents may remove it)
+        offered = doc.get("play_groups_offered")
+        offered = set(offered) if isinstance(offered, list) else set(OFFERED_UP_TO_0_27_3)
+        have = {pg.get("name") for pg in doc["play_groups"] if isinstance(pg, dict)}
+        doc["play_groups"] += [d for d in _default_play_groups() if d["name"] not in offered | have]
+        doc["play_groups_offered"] = sorted(offered | {g.name for g in DEFAULT_PLAY_GROUPS})
     doc.setdefault("link_base_url", DEFAULT_LINK_BASE_URL)
     exp = doc.get("experimental") if isinstance(doc.get("experimental"), dict) else {}
     doc["experimental"] = {k: (exp[k] if isinstance(exp.get(k), bool) else d) for k, d in EXPERIMENTAL_DEFAULTS.items()}

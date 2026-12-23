@@ -295,7 +295,8 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 |---|---|---|
 | Minecraft | Minecraft while it runs (Java and Bedrock edition), not its launchers. One mask is `.*java.*`: **every Java program counts**. | on |
 | Steam | Every Steam game, also Windows games through Proton, from start to end (the programs in Steam's library folders `steamapps/common`, and with the older 32-bit client Steam's `reaper`). Also Steam games started from another launcher's library (e.g. Epic's), since Steam runs them. The Steam client itself (shop, chat, library) does not count. | on |
-| Wine | Every Windows program through Wine, e.g. games from Lutris, Heroic or Bottles. **Also Windows programs that are no games.** | off |
+| Windows games | Windows games through Wine or Proton from a game launcher: Epic Games Launcher, Heroic, Lutris, Bottles, and Protons in `compatibilitytools.d` (e.g. from ProtonUp-Qt). Only the launchers' own Wine/Proton counts, not the system's Wine. | on |
+| Wine | Every Windows program through Wine, also Windows programs that are no games (e.g. Notepad through the system's Wine). Switch it off where Windows games is enough. | off |
 | Emulators | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | on |
 | Roblox | Roblox through Sober | on |
 | gamescope | everything started in gamescope | on |
