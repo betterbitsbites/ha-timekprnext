@@ -23,6 +23,7 @@ const STR = {
 		left_today: 'left today', running: 'Time is running', unlimited: 'No limit', no_limit_sub: 'No PC limit is on', used: 'used today',
 		of: 'of', time_up: 'Time is up', day_locked: 'Day locked', min: 'min', h: 'h',
 		play_start: 'Start play time', play_stop: 'Stop play time',
+		play_stop_confirm: 'Stop play time? All games on all PCs are closed; unsaved progress is lost.',
 		plus: '+15 min', minus: '−15 min', play: 'Play time', bonus: 'Reserve', unlock: 'Unlock day', relock: 'Withdraw',
 		relock_confirm: 'Lock today again? The kid has 2 minutes to save and then has to ask again.',
 		pcs: 'PCs', nowhere: 'Not logged in on any PC', agent: 'agent', old_agent: 'old agent',
@@ -50,6 +51,7 @@ const STR = {
 		left_today: 'heute übrig', running: 'Zeit läuft', unlimited: 'Keine Grenze', no_limit_sub: 'Keine PC-Grenze ist an', used: 'heute genutzt',
 		of: 'von', time_up: 'Zeit ist um', day_locked: 'Tag gesperrt', min: 'Min', h: 'Std',
 		play_start: 'Spielzeit starten', play_stop: 'Spielzeit stoppen',
+		play_stop_confirm: 'Spielzeit stoppen? Alle Spiele auf allen PCs werden beendet, nicht gespeicherter Fortschritt geht verloren.',
 		plus: '+15 Min', minus: '−15 Min', play: 'Spielzeit', bonus: 'Reserve', unlock: 'Tag freigeben', relock: 'Zurückziehen',
 		relock_confirm: 'Tag wieder sperren? Das Kind hat 2 Minuten zum Speichern und muss dann neu fragen.',
 		pcs: 'PCs', nowhere: 'An keinem PC angemeldet', agent: 'Agent', old_agent: 'alter Agent',
@@ -507,7 +509,8 @@ class TkBudgetCard extends HTMLElement {
 	// --- actions and sheets ---
 	_act(a) {
 		const t = this._t;
-		if (a === 'play_start' || a === 'play_stop') return this.press(a);
+		if (a === 'play_start') return this.press(a);
+		if (a === 'play_stop') { if (confirm(t.play_stop_confirm)) this.press('play_stop'); return; }
 		if (a === 'plus') return this.press('adjust_plus_15');
 		if (a === 'minus') return this.press('adjust_minus_15');
 		if (a === 'unlock') return this.press('unlock_day');

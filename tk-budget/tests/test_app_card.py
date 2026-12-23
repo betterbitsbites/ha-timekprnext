@@ -130,3 +130,9 @@ def test_app_card_has_play_start_and_stop():
 def test_app_card_offers_stop_while_a_started_session_runs():
     js = frontend.CARD.read_text()
     assert "this.a('play_session', 'running')" in js
+
+
+def test_app_card_asks_before_stopping_play_time():
+    js = frontend.CARD.read_text()
+    assert "if (confirm(t.play_stop_confirm)) this.press('play_stop')" in js
+    assert js.count("play_stop_confirm:") == 2  # en and de

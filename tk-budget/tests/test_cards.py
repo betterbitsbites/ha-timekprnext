@@ -581,3 +581,14 @@ def test_cards_have_play_start_stop_and_duration(style, lang):
 def test_app_kid_card_gets_the_play_controls():
     c = cards.card("kid-a", cards.default_ids("kid-a").get, "app_kid", "en")
     assert {"play_start", "play_stop", "play_duration", "play_session"} <= set(c["entities"])
+
+
+@pytest.mark.parametrize("style", ["builtin", "mushroom", "kid"])
+@pytest.mark.parametrize("lang", cards.LANGS)
+def test_stop_play_time_asks_first(style, lang):
+    ids, c = build(style, lang, False)
+    taps = [x["tap_action"] for x in strings_cards(c) if isinstance(x, dict) and isinstance(x.get("tap_action"), dict)
+            and x["tap_action"].get("target", {}).get("entity_id") in (ids["play_start"], ids["play_stop"])]
+    by = {a["target"]["entity_id"]: a for a in taps}
+    assert by[ids["play_stop"]]["confirmation"]["text"] == cards.T[lang]["play_stop_confirm"]
+    assert "confirmation" not in by[ids["play_start"]]  # starting ends nothing

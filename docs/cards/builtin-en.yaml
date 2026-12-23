@@ -189,6 +189,8 @@ cards:
           perform_action: button.press
           target:
             entity_id: button.tk_kid_a_play_stop
+          confirmation:
+            text: "Stop play time? All games on all PCs are closed; unsaved progress is lost."
   - type: tile
     entity: sensor.tk_kid_a_play_session
     name: Started play time

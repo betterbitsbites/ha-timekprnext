@@ -36,7 +36,8 @@ T = {
         "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
         "play_running": "Play running", "play_idle": "Play not running",
-        "play_start": "Start play time", "play_stop": "Stop play time", "play_session": "Started play time",
+        "play_start": "Start play time", "play_stop": "Stop play time", "play_stop_confirm": "Stop play time? All games on all PCs are closed; unsaved progress is lost.",
+        "play_session": "Started play time",
         "play_duration": "Duration",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
         "min_left": "min left", "kids": "Kids", "update_agents": "Update agents", "agent_update": "Agent update",
@@ -77,7 +78,8 @@ T = {
         "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
         "play_running": "Playtime läuft", "play_idle": "Playtime läuft nicht",
-        "play_start": "Spielzeit starten", "play_stop": "Spielzeit stoppen", "play_session": "Gestartete Spielzeit",
+        "play_start": "Spielzeit starten", "play_stop": "Spielzeit stoppen", "play_stop_confirm": "Spielzeit stoppen? Alle Spiele auf allen PCs werden beendet, nicht gespeicherter Fortschritt geht verloren.",
+        "play_session": "Gestartete Spielzeit",
         "play_duration": "Dauer",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
         "min_left": "min übrig", "kids": "Kinder", "update_agents": "Agents aktualisieren", "agent_update": "Agent-Update",
@@ -294,13 +296,18 @@ def _play_now(e: "_Ids", t: dict, mushroom: bool = False) -> list:
     so the kid's card can use it too."""
     if not e.has("play_start"):  # advanced feature play time is off
         return []
+
+    def ask(obj: str) -> str | None:  # Stop ends every game of the kid: ask first
+        return t["play_stop_confirm"] if obj == "play_stop" else None
+
     if mushroom:
         buttons = [{"type": "custom:mushroom-entity-card", "entity": e(obj), "name": t[obj], "icon": icon,
-                    "icon_color": color, "secondary_info": "none", "fill_container": True, "tap_action": _press(e(obj))}
+                    "icon_color": color, "secondary_info": "none", "fill_container": True, "tap_action": _press(e(obj), ask(obj))}
                    for obj, icon, color in (("play_start", "mdi:play-circle", "green"),
                                             ("play_stop", "mdi:stop-circle", "red"))]
     else:
-        buttons = [{"type": "button", "name": t[obj], "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
+        buttons = [{"type": "button", "name": t[obj], "icon": icon, "icon_height": "28px",
+                    "tap_action": _press(e(obj), ask(obj))}
                    for obj, icon in (("play_start", "mdi:play-circle"), ("play_stop", "mdi:stop-circle"))]
     return [{"type": "grid", "columns": 2, "square": False, "cards": buttons},
             {"type": "tile", "entity": e("play_session"), "name": t["play_session"], "icon": "mdi:gamepad-round"},

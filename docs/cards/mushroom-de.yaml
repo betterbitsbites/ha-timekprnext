@@ -195,6 +195,8 @@ cards:
           perform_action: button.press
           target:
             entity_id: button.tk_kid_a_play_stop
+          confirmation:
+            text: "Spielzeit stoppen? Alle Spiele auf allen PCs werden beendet, nicht gespeicherter Fortschritt geht verloren."
   - type: tile
     entity: sensor.tk_kid_a_play_session
     name: Gestartete Spielzeit
