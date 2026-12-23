@@ -167,6 +167,38 @@ cards:
           perform_action: button.press
           target:
             entity_id: button.tk_kid_a_play_minus_15
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        name: Start play time
+        icon: mdi:play-circle
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_start
+      - type: button
+        name: Stop play time
+        icon: mdi:stop-circle
+        icon_height: "28px"
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.tk_kid_a_play_stop
+  - type: tile
+    entity: sensor.tk_kid_a_play_session
+    name: Started play time
+    icon: mdi:gamepad-round
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: select.tk_kid_a_play_duration
+        name: Duration
+        icon: mdi:timer-play-outline
   - type: entities
     title: Settings
     state_color: true

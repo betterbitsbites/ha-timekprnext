@@ -36,6 +36,8 @@ T = {
         "left_on_pc": "left today on the PC", "no_pc_limit": "no PC limit on", "time_up": "Time is up",
         "week": "Week", "daily_limit": "Daily limit", "combined": "PC + phone", "play": "Play",
         "play_running": "Play running", "play_idle": "Play not running",
+        "play_start": "Start play time", "play_stop": "Stop play time", "play_session": "Started play time",
+        "play_duration": "Duration",
         "today": "Today", "play_week": "Play week", "play_today": "Play today", "connect": "connect",
         "min_left": "min left", "kids": "Kids", "update_agents": "Update agents", "agent_update": "Agent update",
         "update_agents_ask": "Update tk-agent on every PC that is on to this add-on's version?", "agent": "Agent", "old_agent": "before 0.7.3",
@@ -75,6 +77,8 @@ T = {
         "left_on_pc": "heute noch am PC", "no_pc_limit": "kein PC-Limit aktiv", "time_up": "Zeit aufgebraucht",
         "week": "Woche", "daily_limit": "Tageslimit", "combined": "PC + Handy", "play": "Playtime",
         "play_running": "Playtime läuft", "play_idle": "Playtime läuft nicht",
+        "play_start": "Spielzeit starten", "play_stop": "Spielzeit stoppen", "play_session": "Gestartete Spielzeit",
+        "play_duration": "Dauer",
         "today": "Heute", "play_week": "Playtime Woche", "play_today": "Playtime heute", "connect": "aufschalten",
         "min_left": "min übrig", "kids": "Kinder", "update_agents": "Agents aktualisieren", "agent_update": "Agent-Update",
         "update_agents_ask": "tk-agent auf allen eingeschalteten PCs auf die Version dieses Add-ons aktualisieren?",
@@ -285,6 +289,25 @@ def _playing_badge(e: "_Ids", t: dict) -> dict:
             "visibility": [_state(e("playing"), "none", "state_not")]}
 
 
+def _play_now(e: "_Ids", t: dict, mushroom: bool = False) -> list:
+    """Start/Stop play time, its duration and status (spec 2026-12-23-play-session-design.md); no templates,
+    so the kid's card can use it too."""
+    if not e.has("play_start"):  # advanced feature play time is off
+        return []
+    if mushroom:
+        buttons = [{"type": "custom:mushroom-entity-card", "entity": e(obj), "name": t[obj], "icon": icon,
+                    "icon_color": color, "secondary_info": "none", "fill_container": True, "tap_action": _press(e(obj))}
+                   for obj, icon, color in (("play_start", "mdi:play-circle", "green"),
+                                            ("play_stop", "mdi:stop-circle", "red"))]
+    else:
+        buttons = [{"type": "button", "name": t[obj], "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
+                   for obj, icon in (("play_start", "mdi:play-circle"), ("play_stop", "mdi:stop-circle"))]
+    return [{"type": "grid", "columns": 2, "square": False, "cards": buttons},
+            {"type": "tile", "entity": e("play_session"), "name": t["play_session"], "icon": "mdi:gamepad-round"},
+            {"type": "entities", "show_header_toggle": False, "entities": [
+                {"entity": e("play_duration"), "name": t["play_duration"], "icon": "mdi:timer-play-outline"}]}]
+
+
 def _state(entity: str, state: str, key: str = "state") -> dict:
     return {"condition": "state", "entity": entity, key: state}
 
@@ -415,6 +438,7 @@ def _builtin(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "grid", "columns": 2, "square": False, "cards": [
             {"type": "button", "name": name, "icon": icon, "icon_height": "28px", "tap_action": _press(e(obj))}
             for obj, name, icon in buttons]},
+        *_play_now(e, t),
         {"type": "entities", "title": t["settings"], "state_color": True, "show_header_toggle": False,
          "entities": settings},
         *bonus]}
@@ -521,6 +545,7 @@ def _mushroom(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "custom:mushroom-chips-card", "alignment": "center", "chips": [
             {"type": "template", "icon": icon, "content": content, "tap_action": _press(e(obj))}
             for obj, icon, content in play_chips]},
+        *_play_now(e, t, mushroom=True),
         *settings,
         *_mushroom_bonus(kid, e, t)]}
 
@@ -556,7 +581,7 @@ _APP_KID_OBJECTS = ("remaining_total", "total_today", "status", "limited_by", "p
                     "applying", "day_locked", "week_left_pct", "today_left_pct", "combined_left_pct",
                     "play_week_left_pct", "play_today_left_pct", "remaining_play", "play_today", "playing", "bonus",
                     "learn_today", "request", "request_kind", "request_minutes", "request_reason", "request_send",
-                    "request_withdraw")
+                    "request_withdraw", "play_start", "play_stop", "play_duration", "play_session")
 
 
 def _app_config(kid: str, e: _Ids, t: dict, mode: str, objects) -> dict:
@@ -635,6 +660,7 @@ def _kid(kid: str, e: _Ids, t: dict) -> dict:
         {"type": "tile", "entity": e("status"), "name": t["today"], "icon": "mdi:timer-sand",
          "state_content": ["state", "status_play"], "visibility": [_state(e("limited_by"), t["unlimited"])]},
         *([{"type": "grid", "columns": 2, "square": False, "cards": grid}] if grid else []),
+        *_play_now(e, t),
         _tiles(e, t),
         *ask]}
 

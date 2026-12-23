@@ -22,6 +22,7 @@ const STR = {
 	en: {
 		left_today: 'left today', running: 'Time is running', unlimited: 'No limit', no_limit_sub: 'No PC limit is on', used: 'used today',
 		of: 'of', time_up: 'Time is up', day_locked: 'Day locked', min: 'min', h: 'h',
+		play_start: 'Start play time', play_stop: 'Stop play time',
 		plus: '+15 min', minus: '−15 min', play: 'Play time', bonus: 'Reserve', unlock: 'Unlock day', relock: 'Withdraw',
 		relock_confirm: 'Lock today again? The kid has 2 minutes to save and then has to ask again.',
 		pcs: 'PCs', nowhere: 'Not logged in on any PC', agent: 'agent', old_agent: 'old agent',
@@ -48,6 +49,7 @@ const STR = {
 	de: {
 		left_today: 'heute übrig', running: 'Zeit läuft', unlimited: 'Keine Grenze', no_limit_sub: 'Keine PC-Grenze ist an', used: 'heute genutzt',
 		of: 'von', time_up: 'Zeit ist um', day_locked: 'Tag gesperrt', min: 'Min', h: 'Std',
+		play_start: 'Spielzeit starten', play_stop: 'Spielzeit stoppen',
 		plus: '+15 Min', minus: '−15 Min', play: 'Spielzeit', bonus: 'Reserve', unlock: 'Tag freigeben', relock: 'Zurückziehen',
 		relock_confirm: 'Tag wieder sperren? Das Kind hat 2 Minuten zum Speichern und muss dann neu fragen.',
 		pcs: 'PCs', nowhere: 'An keinem PC angemeldet', agent: 'Agent', old_agent: 'alter Agent',
@@ -161,6 +163,13 @@ ha-card { background: linear-gradient(160deg, rgba(30,30,38,.96), rgba(20,20,26,
 .chip.play { background: rgba(255,159,26,.18); color: var(--tk-accent); }
 .pcicon { width: 34px; height: 34px; border-radius: 10px; background: var(--tk-tile); display: flex; align-items: center; justify-content: center; flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--tk-muted); }
+.playnow { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--tk-line); flex-wrap: wrap; }
+.playnow .sub { flex: 1 1 120px; color: var(--tk-muted); font-size: 13px; }
+.playnow .durs { display: flex; gap: 6px; }
+.playnow .durs button { background: var(--tk-tile); color: var(--tk-fg); border: 1px solid var(--tk-line); border-radius: 14px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+.playnow .durs button.sel { border-color: var(--tk-accent); color: var(--tk-accent); }
+.playnow .go { display: flex; align-items: center; gap: 6px; background: var(--tk-accent); color: #111; border: 0; border-radius: 18px; padding: 8px 14px; cursor: pointer; font: inherit; font-weight: 600; }
+.playnow .go.stop { background: var(--tk-bad); color: #fff; }
 .dot.play { background: var(--tk-accent); } b.play { color: var(--tk-accent); }
 .dot.active, .dot.ok { background: var(--tk-ok); } .dot.locked, .dot.warn { background: var(--tk-warn); } .dot.bad { background: var(--tk-bad); }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
@@ -304,8 +313,9 @@ class TkBudgetCard extends HTMLElement {
 			this.shadowRoot.innerHTML = `<style>${CSS}</style><div id="main"></div><div id="sheet"></div>`;
 		}
 		const main = this.shadowRoot.getElementById('main');
-		main.innerHTML = `<ha-card lang="${esc(this._c.lang || "en")}">${head}${this._tiles(kid)}${this._banner(kid)}${kid ? '' : this._toggles()}${this._pcs(kid)}${this._limits()}${kid ? '' : this._groups()}${this._charts()}</ha-card>`;
+		main.innerHTML = `<ha-card lang="${esc(this._c.lang || "en")}">${head}${this._tiles(kid)}${this._playNow()}${this._banner(kid)}${kid ? '' : this._toggles()}${this._pcs(kid)}${this._limits()}${kid ? '' : this._groups()}${this._charts()}</ha-card>`;
 		main.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => this._act(el.dataset.act)));
+		main.querySelectorAll('[data-dur]').forEach(el => el.addEventListener('click', () => this.call('select', 'select_option', 'play_duration', { option: el.dataset.dur })));
 		main.querySelectorAll('[data-tg]').forEach(el => el.addEventListener('click', () => this._toggle(el.dataset.tg)));
 		main.querySelectorAll('[data-info]').forEach(el => el.addEventListener('click', () => this._moreInfo(el.dataset.info)));
 	}
@@ -325,6 +335,17 @@ class TkBudgetCard extends HTMLElement {
 		if (!out.length) return '';
 		// one row: as many columns as tiles
 		return `<div class="tiles" style="grid-template-columns:repeat(${out.length},minmax(0,1fr))">${out.map(([act, icon, label, c]) => `<button class="tile ${c || ''}" data-act="${act}">${svg(icon, 24)}${esc(label)}</button>`).join('')}</div>`;
+	}
+
+	// play time on demand (add-on 0.27.0): duration, status and Start or Stop; the kid's card has it too
+	_playNow() {
+		if (!this.has('play_start')) return '';
+		const t = this._t, opts = this.a('play_duration', 'options') || [], cur = this.v('play_duration');
+		const on = !['none', ...UNKNOWN].includes(this.v('playing'));
+		const act = on ? 'play_stop' : 'play_start';
+		return `<div class="playnow"><span class="sub">${esc(this.v('play_session') || '')}</span>
+		  ${on ? '' : `<span class="durs">${opts.map(o => `<button class="${o === cur ? 'sel' : ''}" data-dur="${esc(o)}">${esc(o)}</button>`).join('')}</span>`}
+		  <button class="go ${on ? 'stop' : ''}" data-act="${act}">${svg('gamepad', 18)}${esc(t[act])}</button></div>`;
 	}
 
 	_banner(kid) {
@@ -485,6 +506,7 @@ class TkBudgetCard extends HTMLElement {
 	// --- actions and sheets ---
 	_act(a) {
 		const t = this._t;
+		if (a === 'play_start' || a === 'play_stop') return this.press(a);
 		if (a === 'plus') return this.press('adjust_plus_15');
 		if (a === 'minus') return this.press('adjust_minus_15');
 		if (a === 'unlock') return this.press('unlock_day');

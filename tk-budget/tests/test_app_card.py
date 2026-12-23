@@ -120,3 +120,8 @@ def test_game_lock_switch_and_window_reach_the_parents_card():
 def test_app_card_shows_whether_play_runs():
     js = frontend.CARD.read_text()
     assert "status_play" in js and ".dot.play" in js
+
+
+def test_app_card_has_play_start_and_stop():
+    js = frontend.CARD.read_text()
+    assert "'play_start'" in js and "'play_stop'" in js and "play_duration" in js and "play_session" in js
