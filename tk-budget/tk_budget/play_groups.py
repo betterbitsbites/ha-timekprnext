@@ -31,18 +31,29 @@ class PlayGroup:
         return [f"{m}[{self.name}]" for m in self.masks]
 
 
-MINECRAFT_MASKS = (
+# Minecraft counts the game only: the launchers (Lunar Client often stays open in the tray) are a group of
+# their own, off by default; Lunar's game is its own Java
+LUNAR_MASK = ".*/.lunarclient/jre/.*/bin/java"
+MINECRAFT_MASKS = (".*java.*", ".*minecraft.*", ".*Minecraft.*", LUNAR_MASK, ".*mcpelauncher.*")
+LAUNCHER_MASKS = (
+    ".*/lunarclient", ".*/EpicGamesLauncher", ".*/heroic", ".*(B|b)adlion.*", ".*(N|n)o(R|r)isk.*",
+    ".*(P|p)rism(L|l)auncher.*", ".*multimc.*", ".*MultiMC.*", ".*(P|p)oly(M|m)(C|c).*", ".*(F|f)eather.*",
+    ".*(M|m)odrinth.*", ".*(G|g)(D|d)(L|l)auncher.*", ".*(C|c)urse(F|f)orge.*",
+)
+# the Minecraft group up to 0.27.2, split into MINECRAFT_MASKS and LAUNCHER_MASKS where it still stands
+_MINECRAFT_0_27 = frozenset((
     ".*java.*", ".*minecraft.*", ".*Minecraft.*", ".*(L|l)unar.*", ".*(B|b)adlion.*", ".*(N|n)o(R|r)isk.*",
     ".*(P|p)rism(L|l)auncher.*", ".*multimc.*", ".*MultiMC.*", ".*(P|p)oly(M|m)(C|c).*", ".*(F|f)eather.*",
     ".*(M|m)odrinth.*", ".*(G|g)(D|d)(L|l)auncher.*", ".*mcpelauncher.*", ".*(C|c)urse(F|f)orge.*",
-)
+))
 EMULATORS_MASK = (".*/(retroarch|dolphin-emu|pcsx2-qt|PPSSPP(SDL|Qt)?|ppsspp|(R|r)yujinx|duckstation-qt|mgba-qt"
                   "|melonDS|(C|c)emu|rpcs3|xemu)")
 # Steam games: the 32-bit client starts them through ubuntu12_32/reaper; the 64-bit client (2026) has no
 # reaper, so the games themselves count, by Steam's library folder (also Proton; not the client)
 STEAM_MASK = ".*/(ubuntu12_32/reaper|steamapps/common/.*)"
 # default masks of earlier versions, replaced where they still stand in the options
-_UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK, ".*/(ubuntu12_32|steamrt64)/reaper": STEAM_MASK}
+_UPGRADED_MASKS = {".*/ubuntu12_32/reaper": STEAM_MASK, ".*/(ubuntu12_32|steamrt64)/reaper": STEAM_MASK,
+                   ".*(L|l)unar.*": LUNAR_MASK}
 DEFAULT_PLAY_GROUPS = [
     PlayGroup("Minecraft", MINECRAFT_MASKS, True),
     PlayGroup("Steam", (STEAM_MASK,), True),
@@ -50,6 +61,7 @@ DEFAULT_PLAY_GROUPS = [
     PlayGroup("Emulators", (EMULATORS_MASK,), True),
     PlayGroup("Roblox", (".*/sober",), True),
     PlayGroup("gamescope", (".*/gamescope",), True),
+    PlayGroup("Launchers", LAUNCHER_MASKS, False),
 ]
 
 
@@ -69,6 +81,28 @@ def _valid_mask(mask: str) -> bool:
     return True
 
 
+def upgrade(raw: list) -> list:
+    """Stored groups with default masks of earlier versions brought up to date: single masks replaced, and
+    the Minecraft group of 0.27.2 split into Minecraft and Launchers (unless the parents changed it)."""
+    out, split = [], False
+    names = {str(i.get("name") or "").strip() for i in raw if isinstance(i, dict)}
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("masks"), str):
+            out.append(item)
+            continue
+        masks = [m.strip() for m in item["masks"].split(";") if m.strip()]
+        item = dict(item)
+        if str(item.get("name") or "").strip() == "Minecraft" and set(masks) == _MINECRAFT_0_27:
+            item["masks"] = ";".join(MINECRAFT_MASKS)
+            split = "Launchers" not in names
+        elif any(m in _UPGRADED_MASKS for m in masks):
+            item["masks"] = ";".join(_UPGRADED_MASKS.get(m, m) for m in masks)
+        out.append(item)
+    if split:  # last, as in the defaults
+        out.append({"name": "Launchers", "masks": ";".join(LAUNCHER_MASKS), "default": False})
+    return out
+
+
 def parse_play_groups(raw: object) -> list[PlayGroup]:
     """The option play_groups; missing (older options) = the defaults. Invalid parts are skipped
     with a warning."""
@@ -76,7 +110,7 @@ def parse_play_groups(raw: object) -> list[PlayGroup]:
         return list(DEFAULT_PLAY_GROUPS)
     out: list[PlayGroup] = []
     slugs: set[str] = set()
-    for item in raw if isinstance(raw, list) else []:
+    for item in upgrade(raw) if isinstance(raw, list) else []:
         if not isinstance(item, dict):
             log.warning("ignoring play_groups entry %r", item)
             continue
@@ -92,7 +126,6 @@ def parse_play_groups(raw: object) -> list[PlayGroup]:
         for mask in (m.strip() for m in str(item.get("masks") or "").split(";")):
             if not mask:
                 continue
-            mask = _UPGRADED_MASKS.get(mask, mask)
             if _valid_mask(mask):
                 masks.append(mask)
             else:

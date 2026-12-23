@@ -222,3 +222,18 @@ def test_game_lock_mode_per_kid():
     assert sd.view(doc, ["kid-a"], {})["kids"]["kid-a"]["game_lock_mode"] == "left"
     with pytest.raises(sd.SettingsError):
         sd.apply_kid(doc, "kid-a", {"game_lock": [], "game_lock_mode": "sometimes"})
+
+
+def test_migrate_upgrades_the_lunar_mask():
+    from tk_budget.play_groups import LUNAR_MASK
+    doc = sd.migrate({"play_groups": [{"name": "Minecraft", "masks": ".*java.*;.*(L|l)unar.*", "default": True}]})
+    assert doc["play_groups"][0]["masks"] == f".*java.*;{LUNAR_MASK}"
+
+
+def test_migrate_splits_the_minecraft_group_of_0_27():
+    from tk_budget.play_groups import LAUNCHER_MASKS, MINECRAFT_MASKS
+    from tests.test_play_groups import OLD_MINECRAFT
+    doc = sd.migrate({"play_groups": [{"name": "Minecraft", "masks": OLD_MINECRAFT, "default": True}]})
+    assert doc["play_groups"] == [
+        {"name": "Minecraft", "masks": ";".join(MINECRAFT_MASKS), "default": True},
+        {"name": "Launchers", "masks": ";".join(LAUNCHER_MASKS), "default": False}]

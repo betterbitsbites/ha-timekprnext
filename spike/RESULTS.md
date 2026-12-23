@@ -41,3 +41,11 @@ Replace real host names with `<client-host>` before pasting.
 ## Play limits on a real client (2026-12-08)
 
 Confirmed in daily use on a real client by the human partner: the play limits apply (the agent's `--setplaytimeleft` takes effect with PlayTime enabled for the kid and the global switch on). This replaces the open item "verify play limits with `spike/probe-play.sh write`".
+
+## Game process paths on a real client (2026-12-23)
+
+Process listing of the kid account while playing, on an Arch-based client with KDE Plasma (Wayland). Paths with placeholders.
+
+- **Steam (64-bit client, 2026).** No `reaper`: steam → srt-client-container → steam-runtime-supervisor → srt-bwrap → pv-adverb → the game under `<library>/steamapps/common/<game>/`. Mask: `.*/(ubuntu12_32/reaper|steamapps/common/.*)` (0.26.1).
+- **Minecraft through Lunar Client (AppImage).** The game is Lunar's own Java: `/home/<kid-user>/.lunarclient/jre/<hash>/zulu<version>-linux_x64/bin/java`. The launcher, which often stays open in the tray, runs as `/home/<kid-user>/Applications/Lunar Client-<version>.AppImage`, `/tmp/.mount_Lunar<random>/lunarclient` and its `chrome_crashpad_handler`. The old mask `.*(L|l)unar.*` counted the open launcher as play; since 0.27.3 Minecraft uses `.*/.lunarclient/jre/.*/bin/java` and the launcher (`.*/lunarclient`) is in the group Launchers, off by default.
+- **Epic Games Launcher** here is a native package (`/usr/lib/epic-games-launcher/bin/EpicGamesLauncher`, WebKitGTK), not a Flatpak. How a game started by it runs is still to be recorded.

@@ -293,12 +293,13 @@ Each kid has a switch **Play: <group>** per play group on its device. The agents
 
 | Group | Counts as play | Default |
 |---|---|---|
-| Minecraft | Minecraft (Java edition and its launchers). One mask is `.*java.*`: **every Java program counts**. | on |
+| Minecraft | Minecraft while it runs (Java and Bedrock edition), not its launchers. One mask is `.*java.*`: **every Java program counts**. | on |
 | Steam | Every Steam game, also Windows games through Proton, from start to end (the programs in Steam's library folders `steamapps/common`, and with the older 32-bit client Steam's `reaper`). Also Steam games started from another launcher's library (e.g. Epic's), since Steam runs them. The Steam client itself (shop, chat, library) does not count. | on |
 | Wine | Every Windows program through Wine, e.g. games from Lutris, Heroic or Bottles. **Also Windows programs that are no games.** | off |
 | Emulators | RetroArch, Dolphin, PCSX2, PPSSPP, Ryujinx, DuckStation, mGBA, melonDS, Cemu, RPCS3, xemu | on |
 | Roblox | Roblox through Sober | on |
 | gamescope | everything started in gamescope | on |
+| Launchers | Game launchers while they are open, also in the tray: Lunar Client, Epic Games Launcher, Heroic, Badlion, NoRisk, Prism Launcher, MultiMC, PolyMC, Feather, Modrinth, GDLauncher, CurseForge. On for a kid that should use them only in play time (with "Network open for games: only while play time runs" the launcher opens the network too). | off |
 
 **Change or extend the groups:** **Screen time settings** (sidebar) → tab **General** → **Play groups**. Each group has:
 - `name`: letters, digits, space, `_` and `-`. It is shown by the sensor "Playing".

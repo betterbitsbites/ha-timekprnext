@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 import yaml
 
 from tk_budget import discovery
@@ -37,14 +39,14 @@ def test_parse_play_groups():
 
 
 def test_slugs():
-    assert [g.slug for g in DEFAULT_PLAY_GROUPS] == ["minecraft", "steam", "wine", "emulators", "roblox", "gamescope"]
+    assert [g.slug for g in DEFAULT_PLAY_GROUPS] == ["minecraft", "steam", "wine", "emulators", "roblox", "gamescope", "launchers"]
     assert PlayGroup("My Game-2", ("x",), False).slug == "my_game_2"
 
 
 def test_defaults_are_the_settings_defaults():
     from tk_budget.settings_doc import migrate
     assert parse_play_groups(migrate({})["play_groups"]) == DEFAULT_PLAY_GROUPS
-    assert [g.default for g in DEFAULT_PLAY_GROUPS] == [True, True, False, True, True, True]
+    assert [g.default for g in DEFAULT_PLAY_GROUPS] == [True, True, False, True, True, True, False]
 
 
 def test_load_options_reads_play_groups(tmp_path):
@@ -178,3 +180,64 @@ def test_placeholder_activity_for_play_time_on_demand(tmp_path):
     assert PLACEHOLDER_MASK in s.play_known.split(";")
     bus.publish(discovery.set_topic(KID, "play_group_steam"), "OFF")
     assert settings(bus).play_activities == ".*/tk-agent/tk-playtime[Play time]"  # no group on: still there
+
+
+LUNAR_JAVA = "/home/k/.lunarclient/jre/0123abcd/zulu21.54.201-ca-jre21.0.13.1-linux_x64/bin/java"
+
+
+@pytest.mark.parametrize("exe", ["/home/k/Applications/Lunar Client-3.8.10-ow.AppImage",
+                                 "/tmp/.mount_Lunar pOkCek/lunarclient",
+                                 "/tmp/.mount_Lunar pOkCek/chrome_crashpad_handler"])
+def test_lunar_client_open_in_the_tray_is_no_play(exe):
+    from tk_budget.play_groups import group_matching
+    g = group_matching(exe, DEFAULT_PLAY_GROUPS)
+    assert g is None or g.name == "Launchers"
+    # counted only where the parents switch Launchers on (its main process: lunarclient)
+    assert group_matching("/tmp/.mount_Lunar pOkCek/lunarclient", DEFAULT_PLAY_GROUPS).default is False
+
+
+def test_minecraft_started_by_lunar_client_is_play():
+    import re
+    from tk_budget.play_groups import LUNAR_MASK, group_matching
+    assert group_matching(LUNAR_JAVA, DEFAULT_PLAY_GROUPS).name == "Minecraft"
+    assert re.fullmatch(LUNAR_MASK, LUNAR_JAVA)  # also when the parents drop .*java.*
+    assert "\\" not in LUNAR_MASK  # timekpr gets the mask as is
+
+
+def test_lunar_mask_of_0_27_is_upgraded():
+    from tk_budget.play_groups import LUNAR_MASK, parse_play_groups
+    g = parse_play_groups([{"name": "Minecraft", "masks": ".*java.*; .*(L|l)unar.*", "default": True}])
+    assert g[0].masks == (".*java.*", LUNAR_MASK)
+
+
+OLD_MINECRAFT = (".*java.*;.*minecraft.*;.*Minecraft.*;.*(L|l)unar.*;.*(B|b)adlion.*;.*(N|n)o(R|r)isk.*;"
+                 ".*(P|p)rism(L|l)auncher.*;.*multimc.*;.*MultiMC.*;.*(P|p)oly(M|m)(C|c).*;.*(F|f)eather.*;"
+                 ".*(M|m)odrinth.*;.*(G|g)(D|d)(L|l)auncher.*;.*mcpelauncher.*;.*(C|c)urse(F|f)orge.*")
+
+
+@pytest.mark.parametrize("exe", ["/usr/lib/epic-games-launcher/bin/EpicGamesLauncher", "/app/bin/heroic/heroic",
+                                 "/opt/Heroic/heroic", "/usr/bin/prismlauncher", "/opt/modrinth-app/ModrinthApp"])
+def test_launchers_are_their_own_group(exe):
+    from tk_budget.play_groups import group_matching
+    assert group_matching(exe, DEFAULT_PLAY_GROUPS).name == "Launchers"
+
+
+def test_minecraft_of_0_27_is_split_into_games_and_launchers():
+    from tk_budget.play_groups import LAUNCHER_MASKS, MINECRAFT_MASKS, parse_play_groups
+    g = parse_play_groups([{"name": "Minecraft", "masks": OLD_MINECRAFT, "default": True},
+                           {"name": "Steam", "masks": ".*/x", "default": True}])
+    assert [(x.name, x.masks, x.default) for x in g] == [
+        ("Minecraft", MINECRAFT_MASKS, True), ("Steam", (".*/x",), True), ("Launchers", LAUNCHER_MASKS, False)]
+
+
+def test_a_changed_minecraft_group_is_not_split():
+    from tk_budget.play_groups import LUNAR_MASK, parse_play_groups
+    g = parse_play_groups([{"name": "Minecraft", "masks": OLD_MINECRAFT + ";.*/mine", "default": True}])
+    assert [x.name for x in g] == ["Minecraft"] and LUNAR_MASK in g[0].masks and ".*/mine" in g[0].masks
+
+
+def test_split_keeps_a_launchers_group_of_the_parents():
+    from tk_budget.play_groups import MINECRAFT_MASKS, parse_play_groups
+    g = parse_play_groups([{"name": "Minecraft", "masks": OLD_MINECRAFT, "default": True},
+                           {"name": "Launchers", "masks": ".*/mine", "default": True}])
+    assert [(x.name, x.masks) for x in g] == [("Minecraft", MINECRAFT_MASKS), ("Launchers", (".*/mine",))]
