@@ -193,6 +193,8 @@ class Agent:
         self._lock = threading.RLock()
         self._meter_factory = meter_factory
         self._users: list[str] = []  # last good timekpr user list (valid names only)
+        self._users_listed = False  # timekpr answered at least once since the start
+        self._waiting_logged = False  # "timekpr not ready yet" logged once at boot
         self._warned: set[str] = set()
         # per-user state, created when a user first appears in timekpr's list
         self._meters: dict[str, UsageMeter] = {}
@@ -285,8 +287,14 @@ class Agent:
         try:
             listed = self._tk.users()
         except Exception as e:
-            log.error("cannot list timekpr users (%s); keeping %s", e, self._users)
+            if self._users_listed:
+                log.error("cannot list timekpr users (%s); keeping %s", e, self._users)
+            elif not self._waiting_logged:
+                # at boot the agent may start before timekprd: not an error, it retries every tick
+                self._waiting_logged = True
+                log.warning("timekpr is not ready yet (%s); retrying", e)
             return
+        self._users_listed = True
         users = []
         for user in listed:
             if not _ID_RE.match(user) or user == self.cfg.host_id:

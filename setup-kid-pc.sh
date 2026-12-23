@@ -320,16 +320,50 @@ aur_install() {
     rm -rf "$dir"
 }
 
+# timekpr_works: timekpra runs and knows --getuserinfort (tk-agent needs it). Ubuntu 26.04's own
+# timekpr-next 0.5.4-3build1 is broken: its launchers are empty and timekprd crashes on Python 3.14.
+timekpr_works() {
+    timekpra --help 2>&1 | grep -q -- '--getuserinfort'
+}
+
+# ubuntu_based: Ubuntu or a derivative (Launchpad PPAs work there)
+ubuntu_based() {
+    local ID="" ID_LIKE="" id
+    # shellcheck disable=SC1090
+    [[ -r "$OS_RELEASE" ]] && . "$OS_RELEASE"
+    for id in $ID $ID_LIKE; do
+        [[ "$id" == ubuntu ]] && return 0
+    done
+    return 1
+}
+
+# timekpr_from_ppa: the PPA of the Timekpr-nExT author (ppa:mjasnik/ppa)
+timekpr_from_ppa() {
+    info "the timekpr-next package of this release does not work"
+    if ! ask_yn "Add the PPA of the Timekpr-nExT author (ppa:mjasnik/ppa) and install timekpr-next from it?" y; then
+        fail "Timekpr-nExT does not work (PPA declined); see https://launchpad.net/timekpr-next" essential
+        return 1
+    fi
+    apt-get install -y software-properties-common && add-apt-repository -y ppa:mjasnik/ppa \
+        && apt-get update && apt-get install -y timekpr-next \
+        || { fail "apt could not install timekpr-next from ppa:mjasnik/ppa" essential; return 1; }
+}
+
 install_timekpr() {
     head1 "Timekpr-nExT"
-    if command -v timekpra >/dev/null; then
+    if command -v timekpra >/dev/null && timekpr_works; then
         skip "Timekpr-nExT is installed"
     else
         case "$FAMILY" in
             debian)
-                info "installing timekpr-next with apt"
-                apt-get update && apt-get install -y timekpr-next \
-                    || { fail "apt could not install timekpr-next" essential; return 1; } ;;
+                if ! command -v timekpra >/dev/null; then
+                    info "installing timekpr-next with apt"
+                    apt-get update && apt-get install -y timekpr-next \
+                        || { fail "apt could not install timekpr-next" essential; return 1; }
+                fi
+                if ! timekpr_works && ubuntu_based; then
+                    timekpr_from_ppa || return 1
+                fi ;;
             fedora)
                 info "Fedora has no timekpr-next package; the COPR johanh/timekpr-next is a third-party repository"
                 if ! ask_yn "Enable the COPR johanh/timekpr-next and install timekpr-next?" y; then
@@ -347,12 +381,22 @@ install_timekpr() {
                 return 1 ;;
         esac
         command -v timekpra >/dev/null || { fail "timekpra is still missing after the installation" essential; return 1; }
+        timekpr_works || {
+            fail "the installed Timekpr-nExT does not work (timekpra --help shows no --getuserinfort); install 0.5.8 or newer from https://launchpad.net/timekpr-next" essential
+            return 1
+        }
         ok "Timekpr-nExT installed"
     fi
-    if systemctl enable --now timekpr; then
+    if ! systemctl enable --now timekpr; then
+        fail "cannot start the timekpr service (systemctl status timekpr)" essential
+        return 1
+    fi
+    # a broken timekprd starts and dies at once: check it is still running
+    [[ -n "$ROOT" ]] || sleep 3
+    if systemctl is-active --quiet timekpr; then
         ok "timekpr service enabled and running"
     else
-        fail "cannot start the timekpr service (systemctl status timekpr)" essential
+        fail "the timekpr service stopped right after the start (journalctl -u timekpr)" essential
         return 1
     fi
 }

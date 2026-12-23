@@ -127,7 +127,7 @@ def test_parse_args_collects_kids(tmp_path):
 def make_timekpra(tmp_path):
     """The package manager 'installs' timekpra: a stub that answers --userlist."""
     return f'cat > "{tmp_path}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{tmp_path}/calls.log"\n' \
-           f'echo "0 users in total:"\nX\nchmod +x "{tmp_path}/bin/timekpra"'
+           f'[[ "$1" == --help ]] && echo "  --getuserinfort"\necho "0 users in total:"\nX\nchmod +x "{tmp_path}/bin/timekpra"'
 
 
 def install_timekpr(tmp_path, os_release, env=None, yes=True):
@@ -137,7 +137,7 @@ def install_timekpr(tmp_path, os_release, env=None, yes=True):
 
 
 def test_timekpr_present_is_skipped(tmp_path):
-    stub(tmp_path, "timekpra")
+    stub(tmp_path, "timekpra", 'echo "  --getuserinfort"')
     p = install_timekpr(tmp_path, "ID=debian\n")
     assert "[SKIP]" in p.stdout and "rc=0" in p.stdout
     assert not [c for c in calls(tmp_path) if c.startswith("apt-get")]
@@ -151,6 +151,36 @@ def test_timekpr_debian(tmp_path):
     log = calls(tmp_path)
     assert log[:2] == ["apt-get update", "apt-get install -y timekpr-next"]
     assert "systemctl enable --now timekpr" in log
+
+
+BROKEN_TIMEKPRA = 'cat > "{t}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{t}/calls.log"\nX\nchmod +x "{t}/bin/timekpra"'
+
+
+def test_timekpr_broken_package_on_ubuntu_uses_the_ppa(tmp_path):
+    """Ubuntu 26.04's archive timekpr-next does not work: the author's PPA is added."""
+    stub(tmp_path, "apt-get", f'[[ "$*" == "install -y timekpr-next" ]] && {{ [[ -f "{tmp_path}/ppa" ]] && {{ {make_timekpra(tmp_path)}; }} || {{ {BROKEN_TIMEKPRA.format(t=tmp_path)}; }}; }}; true')
+    stub(tmp_path, "add-apt-repository", f'touch "{tmp_path}/ppa"')
+    p = install_timekpr(tmp_path, OS_RELEASE["ubuntu"])
+    assert "rc=0" in p.stdout, p.stdout + p.stderr
+    log = calls(tmp_path)
+    assert "add-apt-repository -y ppa:mjasnik/ppa" in log
+    assert log.count("apt-get install -y timekpr-next") == 2
+
+
+def test_timekpr_broken_package_on_debian_fails(tmp_path):
+    """No PPA on plain Debian: a broken timekpr is reported, not called OK."""
+    stub(tmp_path, "apt-get", f'[[ "$*" == "install -y timekpr-next" ]] && {{ {BROKEN_TIMEKPRA.format(t=tmp_path)}; }}; true')
+    p = install_timekpr(tmp_path, "ID=debian\n")
+    assert "rc=1" in p.stdout, p.stdout + p.stderr
+    assert "does not work" in p.stdout
+    assert not [c for c in calls(tmp_path) if c.startswith("add-apt-repository")]
+
+
+def test_timekpr_service_that_dies_fails(tmp_path):
+    stub(tmp_path, "timekpra", 'echo "  --getuserinfort"')
+    stub(tmp_path, "systemctl", '[[ "$1" == is-active ]] && exit 3; true')
+    p = call(tmp_path, 'YES=1; FAMILY=debian; install_timekpr; echo "rc=$ESSENTIAL_FAILED"')
+    assert "rc=1" in p.stdout and "stopped right after the start" in p.stdout, p.stdout + p.stderr
 
 
 def test_timekpr_fedora_enables_the_copr(tmp_path):
@@ -565,10 +595,10 @@ def test_full_run_with_stubs(tmp_path):
     tk = (f'cat > "{tmp_path}/bin/timekpra" <<\'X\'\n#!/bin/bash\necho "timekpra $*" >> "{tmp_path}/calls.log"\n'
           'case "$1" in --userlist) echo "1 users in total:"; echo parent; '
           f'grep -q "^useradd .*kid-a" "{tmp_path}/calls.log" && echo kid-a ;; '
-          '--getuserinfo) echo "PLAYTIME_ACTIVITIES: " ;; esac\nX\n'
+          '--getuserinfo) echo "PLAYTIME_ACTIVITIES: " ;; --help) echo "  --getuserinfort" ;; esac\nX\n'
           f'chmod +x "{tmp_path}/bin/timekpra"')
     stub(tmp_path, "apt-get", f'[[ "$*" == "install -y timekpr-next" ]] && {{ {tk}; }}; true')
-    stub(tmp_path, "systemctl", '[[ "$1" == is-active ]] && exit 1; true')
+    stub(tmp_path, "systemctl", '[[ "$1" == is-active && "$*" != *" timekpr" ]] && exit 1; true')
     stub(tmp_path, "useradd")
     stub(tmp_path, "chpasswd", "cat > /dev/null")
     tk_conf(tmp_path)

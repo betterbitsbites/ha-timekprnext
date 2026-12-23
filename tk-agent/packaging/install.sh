@@ -37,7 +37,7 @@ family() {
 timekpr_hint() {
     case "$1" in
         arch) echo "from the AUR: timekpr-next (e.g. yay -S timekpr-next or pamac build timekpr-next)" ;;
-        debian) echo "sudo apt install timekpr-next" ;;
+        debian) echo "sudo apt install timekpr-next (Ubuntu 26.04: its own package is broken, add the author's PPA first: sudo add-apt-repository ppa:mjasnik/ppa)" ;;
         fedora) echo "Fedora has no package; e.g. the COPR johanh/timekpr-next (sudo dnf copr enable johanh/timekpr-next && sudo dnf install timekpr-next), or upstream: https://launchpad.net/timekpr-next" ;;
         *) echo "see https://launchpad.net/timekpr-next" ;;
     esac

@@ -130,7 +130,7 @@ Runs on any Linux with systemd and Python 3.10+: tested on Ubuntu 22.04 and 24.0
 
 | Distribution | Command |
 |---|---|
-| Ubuntu, Debian, Mint | `sudo apt install timekpr-next` |
+| Ubuntu, Debian, Mint | `sudo apt install timekpr-next`; on Ubuntu 26.04 the archive package (0.5.4) does not work: add the author's PPA first (`sudo add-apt-repository ppa:mjasnik/ppa`) |
 | Arch, Manjaro, EndeavourOS, ... | from the AUR, e.g. `yay -S timekpr-next` or `pamac build timekpr-next` |
 | Fedora | no official package; e.g. the COPR `johanh/timekpr-next` (`sudo dnf copr enable johanh/timekpr-next && sudo dnf install timekpr-next`) or [upstream](https://launchpad.net/timekpr-next) |
 
@@ -199,7 +199,7 @@ sudo TK_MQTT_PASSWORD='<its password>' bash setup-kid-pc.sh --yes --kid <kid-use
 
 Worth knowing:
 
-- **Timekpr-nExT:** from the distribution on Ubuntu/Debian, from the COPR `johanh/timekpr-next` on Fedora (a third-party repository; the script asks first), built from the AUR on Arch as the account that ran `sudo`.
+- **Timekpr-nExT:** from the distribution on Ubuntu/Debian (on Ubuntu and derivatives from the author's PPA `ppa:mjasnik/ppa` when the distribution's package does not work, e.g. Ubuntu 26.04; the script asks first), from the COPR `johanh/timekpr-next` on Fedora (a third-party repository; the script asks first), built from the AUR on Arch as the account that ran `sudo`.
 - **The one file outside `timekpra`:** `timekpra` has no option for two global settings, so the script sets them in `/etc/timekpr/timekpr.conf` (backup `timekpr.conf.bak`) and restarts timekpr:
   - `TIMEKPR_PLAYTIME_ENABLED = True`: timekpr counts play only with this global switch on.
   - `TIMEKPR_FINAL_NOTIFICATION_TIME = 600`: with the time-up action "lock" the session stays, and timekpr repeats its critical "0 hours 0 minutes 0 seconds left" notification every 60 s by default. Desktops such as KDE Plasma keep critical notifications open until they are clicked away, so they piled up while the screen was locked. With 600 the notification first comes 10 minutes before the end and then every 10 minutes. This setting changes no other notification of timekpr, and nothing on the desktop.

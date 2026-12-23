@@ -2,6 +2,12 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.1 (setup script and tk-agent; add-on only the version)
+
+**Ubuntu 26.04: a broken Timekpr-nExT is no longer reported as OK.** Ubuntu 26.04's own `timekpr-next` 0.5.4 does not work (empty launchers, crash with Python 3.14). `setup-kid-pc.sh` now checks that `timekpra` works and that the timekpr service is still running a few seconds after the start. On Ubuntu and its derivatives it offers the PPA of the Timekpr-nExT author (`ppa:mjasnik/ppa`) when the distribution's package does not work. If a PC already has the broken package: run `setup-kid-pc.sh` again.
+
+**No ERROR at boot.** When tk-agent starts before timekpr, it logs one warning "timekpr is not ready yet" instead of an error on every boot.
+
 ## 0.27.0 (add-on and tk-agent)
 
 **Play time on demand.** Buttons **Start play time** and **Stop play time** and a select **Play duration** (15/30/60 min, until stopped) on the kid's card and the parents' cards, with the status **Started play time**. Start makes play time run at the PC where the kid is active, without a game (for browser, phone or console games); it is refused while the day waits for the unlock, without play time left, or when the kid is not active at any PC. It ends after the duration, when play time is used up, at logout or after 5 minutes of locked screen. **Stop also ends every game of the kid** on every PC (each process matching a play mask), also one hanging in the background. With ha-rbac, grant the kid control of `button.tk_<kid>_play_start`, `button.tk_<kid>_play_stop` and `select.tk_<kid>_play_duration`.

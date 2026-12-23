@@ -1,3 +1,3 @@
 """tk-agent: measures usage and enforces the shared budget through timekpr-next."""
 
-__version__ = "0.27.0"  # also in pyproject.toml and packaging/PKGBUILD (a test checks)
+__version__ = "0.27.1"  # also in pyproject.toml and packaging/PKGBUILD (a test checks)

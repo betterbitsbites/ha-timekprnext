@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import logging
 from datetime import datetime, timedelta
 
 from pathlib import Path
@@ -264,6 +265,31 @@ def test_userlist_failure_keeps_last_users(env):
     send_remaining(bus, 600)
     agent.tick()
     assert tk.writes == [(USER, 600)]
+
+
+def test_timekpr_not_ready_at_start_is_a_warning(env, caplog):
+    agent, bus, tk, _ = env
+    tk.fail_users = 3
+    with caplog.at_level(logging.WARNING, logger="tk_agent.agent"):
+        agent.start()
+        agent.tick()
+        agent.tick()
+        agent.tick()
+    msgs = [(r.levelno, r.getMessage()) for r in caplog.records if "timekpr" in r.getMessage()]
+    assert [m for m in msgs if m[0] >= logging.ERROR] == [], msgs
+    assert len([m for m in msgs if "not ready yet" in m[1]]) == 1, msgs
+    agent.tick()
+    assert KID in agent._users
+
+
+def test_timekpr_failing_later_is_an_error(env, caplog):
+    agent, bus, tk, _ = env
+    agent.start()
+    agent.tick()
+    tk.fail_users = 1
+    with caplog.at_level(logging.WARNING, logger="tk_agent.agent"):
+        agent.tick()
+    assert any(r.levelno == logging.ERROR and "cannot list timekpr users" in r.getMessage() for r in caplog.records)
 
 
 def test_usage_published_cumulative_and_retained(env):
