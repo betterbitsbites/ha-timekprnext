@@ -233,3 +233,19 @@ def test_start_refused_without_play_groups(tmp_path):
     at_pc(bus)
     press(bus, "play_start")
     assert actions(bus) == [] and state(bus)["play_session"] == "no play groups"
+
+
+def test_start_right_after_stop_counts_the_new_session(run):
+    bus, store, clock, svc, locks = run
+    press(bus, "play_start")
+    at_pc(bus, playing=PLAY_LABEL)
+    clock.set(clock.now() + timedelta(minutes=5))
+    press(bus, "play_stop")
+    at_pc(bus, playing="")  # the agent ended the placeholder
+    clock.set(clock.now() + timedelta(seconds=5))
+    press(bus, "play_start")  # changed their mind
+    clock.set(clock.now() + timedelta(seconds=3))
+    at_pc(bus, playing=PLAY_LABEL)  # the new placeholder, within the stop's quiet window
+    clock.set(clock.now() + timedelta(minutes=3))
+    svc.tick()
+    assert state(bus)["play_session"].startswith("runs until") and locks[-1] is False

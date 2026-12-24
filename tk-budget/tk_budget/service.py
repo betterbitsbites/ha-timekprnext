@@ -1288,6 +1288,7 @@ class BudgetService:
                               seconds=int((until - now).total_seconds())).to_json(), retain=False)
             self._play_sessions[kid] = (now, until, False)
             self._play_note.pop(kid, None)
+            self._play_stopped.pop(kid, None)  # play from now on is this session's, also in the stop's quiet
             log.info("play time on demand for %s until %s", kid, f"{until:%H:%M}")
             return
         log.info("play time on demand for %s refused: %s", kid, self._play_note[kid])
