@@ -2,6 +2,14 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.5 (add-on; tk-agent only the version)
+
+**Start play time right after Stop works.** Pressed within 15 seconds after **Stop play time**, the new play time counted as "not started" after 2 minutes, and with "Network open for games: only while play time runs" the network closed although play time ran.
+
+**"Until stopped" on the night of a clock change** now runs until midnight; before, the PC ended it an hour too late or too early.
+
+The README's screenshots show Start and Stop play time.
+
 ## 0.27.4 (add-on; tk-agent only the version)
 
 **New play group Windows games (on by default).** It counts Windows games through Wine or Proton from a game launcher: the Epic Games Launcher (measured), Heroic, Lutris, Bottles and Protons in `compatibilitytools.d` (by their usual folders). The system's Wine does not count here, so Notepad and other Windows programs are no play time. The group Wine (every Windows program) stays as it is: switch **Play: Wine** off for a kid where Windows games is enough. The update adds the group once to the stored play groups; if you remove it, it stays removed.
