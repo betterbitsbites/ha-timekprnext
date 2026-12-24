@@ -136,3 +136,9 @@ def test_app_card_asks_before_stopping_play_time():
     js = frontend.CARD.read_text()
     assert "if (confirm(t.play_stop_confirm)) this.press('play_stop')" in js
     assert js.count("play_stop_confirm:") == 2  # en and de
+
+
+def test_app_card_names_the_game_next_to_stop_when_no_session_was_started():
+    js = frontend.CARD.read_text()
+    # beside Stop: the started session's text, or what plays (not "not started" while a game runs)
+    assert "const note = running ? this.v('play_session') : (on ? `${t.playing} ${this.v('playing')}` : this.v('play_session'));" in js
