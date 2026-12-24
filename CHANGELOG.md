@@ -2,6 +2,12 @@
 
 Upgrade notes, newest first. tk-budget is the Home Assistant add-on, tk-agent runs on each PC (update it as in the README's install section).
 
+## 0.27.6 (add-on and tk-agent)
+
+**App card: the game beside Stop.** While a game makes play time run (not Start play time), the row beside **Stop play time** shows what plays ("playing Steam") instead of "not started".
+
+**tk-agent reads timekpr once per report** while play time on demand runs (it read the play activities twice). Updating the agents is optional.
+
 ## 0.27.5 (add-on; tk-agent only the version)
 
 **Start play time right after Stop works.** Pressed within 15 seconds after **Stop play time**, the new play time counted as "not started" after 2 minutes, and with "Network open for games: only while play time runs" the network closed although play time ran.
