@@ -1284,8 +1284,10 @@ class BudgetService:
             midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time())
             minutes = self._play_minutes(kid)
             until = min(now + timedelta(minutes=minutes), midnight) if minutes else midnight
+            # real seconds: across a clock change the local times differ by an hour more or less
+            seconds = int((until.astimezone() - now.astimezone()).total_seconds())
             self._bus.publish(topics.action(kid), Action(op="play_start", ts=now.isoformat(),
-                              seconds=int((until - now).total_seconds())).to_json(), retain=False)
+                              seconds=seconds).to_json(), retain=False)
             self._play_sessions[kid] = (now, until, False)
             self._play_note.pop(kid, None)
             self._play_stopped.pop(kid, None)  # play from now on is this session's, also in the stop's quiet

@@ -249,3 +249,24 @@ def test_start_right_after_stop_counts_the_new_session(run):
     clock.set(clock.now() + timedelta(minutes=3))
     svc.tick()
     assert state(bus)["play_session"].startswith("runs until") and locks[-1] is False
+
+
+@pytest.fixture
+def berlin(monkeypatch):
+    import time
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_until_stopped_over_the_clock_change_sends_real_seconds(tmp_path, berlin):
+    from datetime import datetime
+    bus, store, clock, svc, locks = make(tmp_path, mode="running")
+    clock.set(datetime(2027, 3, 28, 0, 30))  # clocks go forward at 02:00: 22.5 real hours to midnight
+    report(bus, "pc1", 60)
+    at_pc(bus)
+    press(bus, "play_duration", "until stopped")
+    press(bus, "play_start")
+    assert actions(bus)[-1].seconds == 22 * 3600 + 1800
