@@ -1993,3 +1993,20 @@ def test_play_stop_reports_again_at_once(odenv):
     agent.wake.clear()
     play_action(bus, "play_stop", clock)
     assert agent.wake.is_set() and USER not in agent._sess_sent
+
+
+def test_one_activities_read_per_report_while_the_placeholder_runs(env):
+    agent, bus, tk, clock = env
+    fs, fp, procs = FakeSessions(), FakePlay(), FakeProcs([("/usr/local/lib/tk-agent/tk-playtime", "tk-playtime 600")])
+    fs.by_user[USER] = [sess("1")]
+    tk.activities = PLAY_ACTS
+    agent = Agent(agent.cfg, bus, tk, agent._meter_factory, clock, fs, procs, play=fp, spawn=lambda job: job())
+    agent.start()
+    agent.tick()
+    play_action(bus, "play_start", clock, 600)
+    tk.run(60, playing=True)
+    agent.tick()
+    before = tk.activities_calls
+    tk.run(60, playing=True)
+    agent.tick()
+    assert fp.on and procs.calls and tk.activities_calls - before == 1  # read once, used by the placeholder watch and "Playing"

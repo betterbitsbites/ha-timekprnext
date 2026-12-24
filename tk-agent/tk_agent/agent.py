@@ -484,12 +484,13 @@ class Agent:
         self._play_warned.discard(user)
         return value
 
-    def _playing(self, user: str) -> str:
+    def _playing(self, user: str, acts: Callable[[], str] | None = None) -> str:
         """Names of the PlayTime activities running now; scanned only while timekpr counts one."""
         if self._procs is None or not self._activities.get(user):
             return ""
         try:
-            names = find_playing(parse_activities(self._tk.play_activities(user)), self._procs.processes(user))
+            field = acts() if acts is not None else self._tk.play_activities(user)
+            names = find_playing(parse_activities(field), self._procs.processes(user))
         except Exception as e:
             if user not in self._playing_warned:
                 self._playing_warned.add(user)
@@ -551,11 +552,17 @@ class Agent:
                      else "away" if p.state == "online" else "none")
             kind = p.type if p.type in GRAPHICAL else "tty"
         self._report_unmatched(user, p)
-        self._watch_play(user, p)
+        cache: list[str] = []
+
+        def acts() -> str:  # timekpra --getuserinfo once per report, for the watch and "Playing"
+            if not cache:
+                cache.append(self._tk.play_activities(user))
+            return cache[0]
+        self._watch_play(user, p, acts)
         window, app = self._window(user, p)
         report = Sessions(count=len(live), locked=sum(1 for s in live if s.locked), state=state,  # type: ignore[arg-type]
                           kind=kind, connect=connect_url(self.cfg, user, p, self._rustdesk()),  # type: ignore[arg-type]
-                          playing=self._playing(user) if live else "", window=window, window_app=app,
+                          playing=self._playing(user, acts) if live else "", window=window, window_app=app,
                           packages=self._pkg_state.get(user, ""))
         if self._sess_sent.get(user) != report:
             self._bus.publish(topics.sessions(self.cfg.host_id, user), report.to_json(), retain=True)
@@ -742,7 +749,7 @@ class Agent:
         except Exception as e:
             log.warning("play time for %s not started: %s", user, e)
 
-    def _watch_play(self, user: str, p: Session | None) -> None:
+    def _watch_play(self, user: str, p: Session | None, acts: Callable[[], str] | None = None) -> None:
         """End the placeholder at logout, after PLAY_LOCKED_MAX on a locked screen, or when its mask is gone."""
         if self._play is None or not self._play.running(user):
             self._play_locked_since.pop(user, None)
@@ -758,7 +765,7 @@ class Agent:
             self._play_locked_since.pop(user, None)
         if not why:
             try:
-                if PLACEHOLDER_MASK not in self._tk.play_activities(user):
+                if PLACEHOLDER_MASK not in (acts() if acts is not None else self._tk.play_activities(user)):
                     why = "play time on demand is off"
             except Exception:
                 pass  # cannot tell: keep it
